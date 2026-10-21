@@ -9,6 +9,7 @@ import SetupChecklist from '../components/SetupChecklist'
 import useWeather from '../hooks/useWeather'
 import useBackClose from '../hooks/useBackClose'
 import { weatherEmoji, weatherCondition } from '../lib/weather'
+import { cycleClock } from '../lib/harvestWindow'
 import { isActive, speciesEmoji, animalLabel } from './livestock/ui'
 import {
   X, Layers, Upload, ZoomIn, ZoomOut, Navigation,
@@ -201,13 +202,14 @@ export default function Field() {
       // Per-cycle computed data
       const cycleData = activeCycles.map(cycle => {
         const crop         = cropMaster.find(c => c.id === cycle.cropId)
-        const sowDate      = new Date(cycle.sowDate); sowDate.setHours(0, 0, 0, 0)
-        const daysSinceSow = Math.floor((today - sowDate) / 86400000)
-        const totalDays    = crop?.duration_days || 120
-        const windowOpenDay = totalDays - (crop?.harvest_window_days || 14)
-        const daysToWindow  = Math.max(0, windowOpenDay - daysSinceSow)
-        const isReady       = daysToWindow === 0
-        const progressPct   = Math.min(100, Math.round(daysSinceSow / totalDays * 100))
+        // Same clock as the Harvest screen — the cycle's own date, not the crop's.
+        const clock        = cycleClock(cycle, crop, today)
+        const daysSinceSow  = clock.daysSown
+        const totalDays     = clock.totalDays
+        const windowOpenDay = clock.windowOpenDay
+        const daysToWindow  = Math.max(0, clock.daysToWindow)
+        const isReady       = clock.isReady
+        const progressPct   = clock.pct
         const acres         = cycle.acres || Number(p.area_acres) || 0
         const inputCost     = issues.filter(i => i.cropCycleId === cycle.id).reduce((s, i) => s + (i.totalCost || 0), 0)
         const lCost         = labourLogs.filter(l => l.cropCycleId === cycle.id).reduce((s, l) => s + (l.totalCost || 0), 0)

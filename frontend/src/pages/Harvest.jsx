@@ -9,8 +9,7 @@ import OpeningCostBreakup from '../components/OpeningCostBreakup'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
-
-const daysAgo = (dateStr) => Math.floor((new Date() - new Date(dateStr)) / 86400000)
+import { cycleClock, earlyHarvestNote, localIsoDate } from '../lib/harvestWindow'
 
 function computeSeason(sowDateStr) {
   const d     = new Date(sowDateStr)
@@ -200,7 +199,7 @@ export default function Harvest() {
   // ── Non-cane harvest record ───────────────────────────────────────────────────
   const openRecord = (cycle) => {
     setSelected(cycle)
-    setForm({ date: new Date().toISOString().slice(0, 10), qtyQtl: '', quality: 'A', storageLocation: 'own_godown', moisturePct: '', notes: '' })
+    setForm({ date: localIsoDate(), qtyQtl: '', quality: 'A', storageLocation: 'own_godown', moisturePct: '', notes: '' })
     setWeighingSlip(null)
     setRecordError('')
     setModal('record')
@@ -208,8 +207,7 @@ export default function Harvest() {
 
   const confirmRecord = async () => {
     if (!form.qtyQtl || !selected || saving) return
-    const today = new Date().toISOString().slice(0, 10)
-    if (form.date > today) { setRecordError('Harvest date cannot be in the future.'); return }
+    if (form.date > localIsoDate()) { setRecordError('Harvest date cannot be in the future.'); return }
     if (!weighingSlip)     { setRecordError('Please attach the weighing slip — it is required.'); return }
     setRecordError('')
     setSaving(true)
@@ -509,13 +507,7 @@ export default function Harvest() {
         {/* ── Active crop cycles ─────────────────────────────────────────────── */}
         {shown.active.map(cycle => {
           const crop          = cropMaster.find(c => c.id === cycle.cropId)
-          const daysSown      = daysAgo(cycle.sowDate)
-          const totalDays     = crop?.duration_days || 120
-          const windowOpenDay = totalDays - (crop?.harvest_window_days || 14)
-          const daysToWindow  = windowOpenDay - daysSown
-          const isReady       = daysToWindow <= 0
-          const isNear        = !isReady && daysToWindow <= 14
-          const pct           = Math.min(100, Math.round(daysSown / totalDays * 100))
+          const { daysSown, daysToWindow, isReady, isNear, pct } = cycleClock(cycle, crop)
           const borderCls     = isReady ? 'border-[#8A9A5B]/50' : isNear ? 'border-[#BA7517]/40' : 'border-[var(--c-border)]'
 
           if (isCane(cycle)) {
@@ -627,11 +619,13 @@ export default function Harvest() {
               </div>
               <CycleProgress pct={pct} isReady={isReady} isNear={isNear} />
               <EstYield crop={crop} acres={cycle.acres} />
-              <button onClick={() => isReady && openRecord(cycle)} disabled={!isReady}
+              {/* Never locked: a crop can ripen before its window. Outlined until
+                  the window opens, and the form says how early it is. */}
+              <button onClick={() => openRecord(cycle)}
                 className={`w-full py-2.5 text-xs font-bold rounded-xl border transition-colors ${
-                  isReady ? 'bg-[#8A9A5B] text-white border-transparent cursor-pointer' : 'bg-[var(--c-card)] text-[var(--c-sub)] border-[var(--c-border-md)] opacity-60 cursor-not-allowed'
+                  isReady ? 'bg-[#8A9A5B] text-white border-transparent' : 'bg-[#8A9A5B]/15 text-[#8A9A5B] border-[#8A9A5B]/40'
                 }`}>
-                {isReady ? `Record Harvest${crop?.ratoonCropId ? ' · Ratoon auto-starts' : ''}` : `Harvest window opens in ${daysToWindow} day${daysToWindow !== 1 ? 's' : ''}`}
+                Record Harvest{crop?.ratoonCropId ? ' · Ratoon auto-starts' : ''}
               </button>
             </div>
           )
@@ -813,6 +807,18 @@ export default function Harvest() {
               <button onClick={() => !saving && setModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
             </div>
             {(() => {
+              // Measured on the harvest date entered, not today: back-dating
+              // a harvest can make it early even when today is in the window.
+              const crop = cropMaster.find(c => c.id === selected.cropId)
+              const note = form.date && earlyHarvestNote(cycleClock(selected, crop, new Date(`${form.date}T00:00`)).daysToWindow)
+              return note ? (
+                <div className="bg-[#BA7517]/10 border border-[#BA7517]/25 rounded-xl px-3 py-2.5 mb-4 flex items-start gap-2">
+                  <AlertTriangle size={14} className="text-[#BA7517] shrink-0 mt-0.5"/>
+                  <p className="text-xs text-[#BA7517]">Early harvest · {note}</p>
+                </div>
+              ) : null
+            })()}
+            {(() => {
               const crop = cropMaster.find(c => c.id === selected.cropId)
               return crop?.ratoonCropId ? (
                 <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl px-3 py-2.5 mb-4 flex items-start gap-2">
@@ -839,7 +845,7 @@ export default function Harvest() {
               <div>
                 <label className="text-xs text-[var(--c-sub)] block mb-1">Harvest date <span className="text-[#E24B4A]">*</span></label>
                 <input type="date" value={form.date}
-                  max={new Date().toISOString().slice(0, 10)}
+                  max={localIsoDate()}
                   onChange={e => { f('date', e.target.value); setRecordError('') }}
                   className="finput" style={{ colorScheme: 'dark' }}/>
               </div>
