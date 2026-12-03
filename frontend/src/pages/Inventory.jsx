@@ -670,7 +670,7 @@ function PurchaseLogs({ purchases, inventoryMaster }) {
         {showFilter && (
           <div className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-3 space-y-2">
             <FRow label="Vendor">
-              <input className="finput text-xs" placeholder="Search vendor" value={vendorFilter}
+              <input className="finput text-xs" placeholder="Search vendor…" value={vendorFilter}
                 onChange={e => setVendorFilter(e.target.value)} style={{ padding: '8px 10px' }} />
             </FRow>
             <div className="grid grid-cols-2 gap-2">
