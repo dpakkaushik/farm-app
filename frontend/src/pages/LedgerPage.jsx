@@ -23,6 +23,7 @@ import { buildVendorWorkbook } from '../lib/vendorWorkbook'
 import { pnlPosition, pendingExpected } from '../lib/pnlHeadline'
 import { cleanDescription } from '../lib/expenseRows'
 import SelectField from '../components/SelectField'
+import PageHeader from '../components/PageHeader'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
@@ -88,7 +89,7 @@ const TABS = [
   { id: 'cashbook', label: 'Cash Book' },
   { id: 'moneyin',  label: 'Money In'  },
   { id: 'moneyout', label: 'Money Out' },
-  { id: 'pnl',      label: 'P & L'     },
+  { id: 'pnl',      label: 'P&L'       },
 ]
 
 // ── Card wrapper ──────────────────────────────────────────────────────────────
@@ -3081,66 +3082,61 @@ export default function LedgerPage() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
-      {/* Header */}
-      <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-2">
-        <BookOpen size={17} color="#8A9A5B" />
-        <h1 className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>Accounts Ledger</h1>
-      </div>
-
-      {/* Tabs */}
-      <div className="shrink-0 flex gap-1.5 px-4 pb-2 overflow-x-auto"
-        style={{ msOverflowStyle: 'none', scrollbarWidth: 'none' }}>
-        {TABS.map(t => (
-          <button key={t.id}
-            onClick={() => setTab(t.id)}
-            className="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-            style={{
-              background: tab === t.id ? '#8A9A5B' : 'var(--c-ghost)',
-              color:      tab === t.id ? '#fff'    : 'var(--c-muted)',
-            }}>
-            {t.label}
+      {/* The shared page head (7 Dec): title, the period being read, Excel as
+          the head's one tool; the five tabs and the View control beneath. */}
+      <PageHeader title="Ledger" subtitle={periodLabel(fy)}
+        actions={
+          <button onClick={downloadExcel} className="head-btn" style={{ color: '#8A9A5B' }}>
+            <Download size={15} /> Excel
           </button>
-        ))}
-      </div>
+        }>
+        <div data-ledger-tabs className="flex gap-0.5 p-1 rounded-xl overflow-x-auto no-scrollbar" style={{ background: 'var(--c-ghost)' }}>
+          {TABS.map(t => (
+            <button key={t.id}
+              onClick={() => setTab(t.id)}
+              className="flex-1 px-1.5 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-all"
+              style={tab === t.id
+                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                : { background: 'transparent', color: 'var(--c-muted)' }}>
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-      {/* Period selector — applies to every tab. Two filters, coarse then
-          fine: Standing Crops sits above the FY years in the first; the
-          second drills into the chosen year month by month. */}
-      <div className="shrink-0 flex items-center gap-2 px-4 pb-3">
-        <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>View:</span>
-        <SelectField
-          value={yearSel}
-          onChange={e => { setYearSel(e.target.value); setMonthSel('') }}
-          title="Period"
-          className="px-2.5 py-1.5 rounded-xl text-xs font-medium outline-none min-w-0"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-text)', border: '0.5px solid var(--c-border)' }}>
-          <option value="all">Standing Crops · All</option>
-          {fyOptions().map(opt => (
-            <option key={opt} value={opt}>FY {fyLabel(opt)}</option>
-          ))}
-        </SelectField>
-        <SelectField
-          value={monthSel}
-          onChange={e => setMonthSel(e.target.value)}
-          disabled={yearSel === 'all'}
-          title="Month"
-          className="px-2.5 py-1.5 rounded-xl text-xs font-medium outline-none min-w-0"
-          style={{ background: 'var(--c-ghost)', border: '0.5px solid var(--c-border)',
-                   color: yearSel === 'all' ? 'var(--c-faint)' : 'var(--c-text)' }}>
-          <option value="">{yearSel === 'all' ? 'Month —' : 'All months'}</option>
-          {yearSel !== 'all' && fyMonths(yearSel).map(m => (
-            <option key={m} value={m}>{monthLabel(m)}</option>
-          ))}
-        </SelectField>
-        <button onClick={downloadExcel}
-          className="ml-auto flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium shrink-0"
-          style={{ background: 'var(--c-ghost)', color: '#8A9A5B', border: '0.5px solid var(--c-border)' }}>
-          <Download size={12} /> Excel
-        </button>
-      </div>
+        {/* Period selector — applies to every tab. Two filters, coarse then
+            fine: Standing Crops sits above the FY years in the first; the
+            second drills into the chosen year month by month. */}
+        <div className="flex items-center gap-2 mt-2.5">
+          <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>View</span>
+          <SelectField
+            value={yearSel}
+            onChange={e => { setYearSel(e.target.value); setMonthSel('') }}
+            title="Period"
+            className="flex-1 px-2.5 py-1.5 rounded-xl text-xs font-medium outline-none min-w-0"
+            style={{ background: 'var(--c-ghost)', color: 'var(--c-text)', border: '0.5px solid var(--c-border)' }}>
+            <option value="all">Standing Crops · All</option>
+            {fyOptions().map(opt => (
+              <option key={opt} value={opt}>FY {fyLabel(opt)}</option>
+            ))}
+          </SelectField>
+          <SelectField
+            value={monthSel}
+            onChange={e => setMonthSel(e.target.value)}
+            disabled={yearSel === 'all'}
+            title="Month"
+            className="flex-1 px-2.5 py-1.5 rounded-xl text-xs font-medium outline-none min-w-0"
+            style={{ background: 'var(--c-ghost)', border: '0.5px solid var(--c-border)',
+                     color: yearSel === 'all' ? 'var(--c-faint)' : 'var(--c-text)' }}>
+            <option value="">{yearSel === 'all' ? 'Month —' : 'All months'}</option>
+            {yearSel !== 'all' && fyMonths(yearSel).map(m => (
+              <option key={m} value={m}>{monthLabel(m)}</option>
+            ))}
+          </SelectField>
+        </div>
+      </PageHeader>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-4 pb-20">
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-20">
         {tab === 'summary'  && (
           <SummaryTab
             cashBalance={cashBalance}

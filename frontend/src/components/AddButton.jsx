@@ -1,14 +1,17 @@
 import { Plus } from 'lucide-react'
 
-// The one "add a record" row every register uses, at the TOP of its list — the
-// Herd tab's dashed "+ Add Animal", promoted to the app-wide shape (owner, 25 Aug:
-// "in my opinion this is better; assets and inventory should have a similar add").
-export default function AddButton({ onClick, children, className = '' }) {
+// The one "add a record" button, and where it goes: FIRST under the page head,
+// before any list, note or filter (owner, 7 Dec: "make sure buttons [are]
+// usually on top of the pages below the headings").
+//
+// It was a faint dashed outline (25 Aug) and nine hand-copied variants of it in
+// Admin; he was "still not happy with the buttons", so it is now the app's
+// solid primary — the same sage, height and glow as a form's Save.
+export default function AddButton({ onClick, children, className = '', icon: Icon = Plus, disabled }) {
   return (
-    <button onClick={onClick}
-      className={`w-full py-2.5 rounded-xl text-xs font-semibold border-2 border-dashed flex items-center justify-center gap-2 ${className}`}
-      style={{ borderColor: '#8A9A5B40', color: '#8A9A5B', background: '#8A9A5B08' }}>
-      <Plus size={14} /> {children}
+    <button onClick={onClick} disabled={disabled}
+      className={`btn-primary w-full ${className}`}>
+      <Icon size={17} strokeWidth={2.4} /> {children}
     </button>
   )
 }

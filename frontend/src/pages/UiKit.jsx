@@ -12,6 +12,11 @@ import Today from './Today'
 import Harvest from './Harvest'
 import ResourcesPage from './ResourcesPage'
 import Media from './Media'
+import Admin from './Admin'
+import Labour from './Labour'
+import Trees from './Trees'
+import Livestock from './Livestock'
+import LedgerPage from './LedgerPage'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
 import ProfileMenu from '../components/ProfileMenu'
@@ -272,6 +277,11 @@ const SCREENS = {
   harvest:   { label: 'Harvest',   Component: Harvest },
   resources: { label: 'Resources', Component: ResourcesPage },
   media:     { label: 'Media',     Component: Media },
+  ledger:    { label: 'Ledger',    Component: LedgerPage },
+  admin:     { label: 'Masters',   Component: Admin },
+  labour:    { label: 'Manpower',  Component: Labour },
+  trees:     { label: 'Trees',     Component: Trees },
+  livestock: { label: 'Livestock', Component: Livestock },
   pnl:       { label: 'P&L',       Component: PnlDemo },
   moneyout:  { label: 'Money Out', Component: MoneyOutDemo },
   plotdraw:  { label: 'Draw Plot', Component: PlotDrawDemo },

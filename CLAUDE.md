@@ -109,6 +109,25 @@ latest run → Artifacts → `farm-manager-apk`. **Its debug key differs from th
 so the old app must be UNINSTALLED first** (data is in Supabase; he logs in again). `gradlew`
 is committed `100755` for it. Until that APK is on the phone, haptics stay silent.
 
+**6th round — one head, one button language, everywhere.** *"headings of all pages needs to be
+in same design … still not happy with the buttons make sure buttons [are] on top of the pages
+below the headings … forms and buttons for master pages."* (1) **Today, Ledger and Media now use
+`PageHeader`** — every page but the Field map does. Ledger's 5 tabs are a segmented track sized
+to fit 360px (measured: scroll 328 = client 328 — **keep "P&L" short, a 6th tab will not fit**),
+Excel is the head's action. (2) **THE BUTTON RULE: a page's act is an `AddButton`, FIRST under
+the head; the head's corner holds only tools (filter, Excel, calendar).** `AddButton` is now the
+**solid** sage primary (was a dashed outline). Today's Log Activity/Log Expense left the day card
+for that slot; Harvest's New Cycle left the head's corner for it. (3) **Global button classes in
+`index.css`:** `.btn-primary` / `.btn-secondary` (a form's Save/Cancel — 48px, white on sage
+always; several Admin Saves used `--c-text`, dark-on-sage in light mode), `.head-btn` (head
+tools), `.row-btn` + `.row-btn-danger` (a record row's Edit/delete). **Admin: all 9 dashed adds →
+`AddButton`, first in their tab** (Staff/Regular/Activity-types notes moved below it), 13 Save/
+Cancel pairs → the classes, "Save to Database" → "Save", crop rows show their emoji on a tint of
+their colour. (4) **Dark `--c-input` is graphite `#232833`, was navy `#313d5e`** — every dark
+form looked like another app. Verified at 360px over `/uikit`, which gained Ledger, Masters
+(`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
+and show their error state there — a fixture is needed to look at them.
+
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.
 (1) **Record Harvest was disabled until the window opened**, so a crop that ripened early could

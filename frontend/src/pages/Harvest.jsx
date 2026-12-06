@@ -9,6 +9,7 @@ import OpeningCostBreakup from '../components/OpeningCostBreakup'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
 import FormSheet from '../components/FormSheet'
 import PageHeader from '../components/PageHeader'
+import AddButton from '../components/AddButton'
 import SelectField from '../components/SelectField'
 import { cycleClock, earlyHarvestNote, localIsoDate } from '../lib/harvestWindow'
 
@@ -473,18 +474,16 @@ export default function Harvest() {
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <PageHeader title="Harvest"
         subtitle={`${active.length} active${openSales.length > 0 ? ` · ${openSales.length} open sale${openSales.length !== 1 ? 's' : ''}` : ''}`}
-        actions={<>
-          <FilterSheet value={filters} onChange={setFilters}
-            groups={filterGroups} applyLabel={applyLabel} />
-          <button onClick={openNewCycle} className="flex items-center gap-1.5 h-9 px-3 bg-[#8A9A5B]/20 border border-[#8A9A5B]/40 rounded-xl text-xs text-[#8A9A5B] font-semibold">
-            <Plus size={13}/> New Cycle
-          </button>
-        </>} />
+        actions={<FilterSheet value={filters} onChange={setFilters}
+          groups={filterGroups} applyLabel={applyLabel} />} />
 
       <AppliedChips value={filters} groups={filterGroups} onChange={setFilters}
         className="shrink-0 px-4 pt-2" />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 space-y-3">
+        {/* The page's act, first under the head (7 Dec) — was a small tinted
+            chip squeezed beside the filter in the head's corner. */}
+        <AddButton onClick={openNewCycle}>New Crop Cycle</AddButton>
         {active.length === 0 && openSales.length === 0 && pastHarvests.length === 0 && (
           <p className="text-center text-[var(--c-faint)] text-sm py-8">No crop cycles yet.</p>
         )}

@@ -58,7 +58,8 @@ main > * {
   --c-bg:           #0f1117;
   --c-nav:          #161a23;
   --c-surface:      #1a2030;
-  --c-input:        #313d5e;
+  --c-input:        #232833;   /* neutral graphite — was navy #313d5e, which read as a
+                                  different app inside every dark form (7 Dec) */
   --c-card:         rgba(255,255,255,0.04);
   --c-card-info:    #0d1825;
   --c-card-danger:  #3b0f0f;
@@ -155,6 +156,42 @@ select:-webkit-autofill {
 
 .finput:focus { border-color: #8A9A5B; box-shadow: 0 0 0 3px rgba(138,154,91,0.18); }
 .finput { transition: border-color .15s ease, box-shadow .15s ease; min-height: 44px; }
+
+/* ── Form buttons — one pair for every form (7 Dec) ───────────────────────
+   .btn-primary  the act the form exists for (Save, Start Cycle)
+   .btn-secondary the way out (Cancel) — quieter, same height, so the pair
+                  reads as one row. Text on sage is always WHITE: several forms
+                  used --c-text, which turned it dark-on-sage in light mode. */
+.btn-primary, .btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 18px; border-radius: 14px;
+  font-size: 14px; font-weight: 600; line-height: 1.2;
+  transition: opacity .15s ease, box-shadow .15s ease;
+}
+.btn-primary {
+  background: #8A9A5B; color: #fff !important;
+  box-shadow: 0 6px 16px -6px rgba(138,154,91,0.65);
+}
+.btn-secondary { background: var(--c-ghost); color: var(--c-sub); }
+.btn-primary:disabled, .btn-secondary:disabled { opacity: .4; box-shadow: none; }
+
+/* A page head's tool buttons (Excel, calendar) — the PageHeader `actions` slot. */
+.head-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; min-width: 40px; padding: 0 12px; border-radius: 12px;
+  background: var(--c-card); border: 1px solid var(--c-border-md);
+  color: var(--c-sub); font-size: 13px; font-weight: 600; flex-shrink: 0;
+}
+
+/* A record row's own small buttons (Edit, delete) — one quiet shape. */
+.row-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; min-width: 34px; padding: 0 12px; border-radius: 10px;
+  background: var(--c-ghost); color: var(--c-sub);
+  font-size: 13px; font-weight: 600; flex-shrink: 0;
+}
+.row-btn-danger { padding: 0; color: var(--c-faint); }
+.row-btn-danger:hover, .row-btn-danger:active { color: #E24B4A; background: rgba(226,75,74,0.12); }
 
 .finput::placeholder {
   color: var(--c-faint);

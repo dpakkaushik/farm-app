@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
 import { Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet } from 'lucide-react'
 import FilterSelect from '../components/FilterSelect'
@@ -136,10 +136,7 @@ function CropsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <button onClick={() => { setEnterCustom(false); setForm({}) }}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <Plus size={14} /> Add Crop to Master
-      </button>
+      <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add Crop to Master</AddButton>
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit crop' : 'New crop'} onClose={() => { if (!saving) setForm(null) }}>
@@ -287,10 +284,10 @@ function CropsMaster() {
 
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
-              {saving ? 'Saving…' : form.id ? 'Update Crop' : 'Save to Database'}
+              className="flex-1 btn-primary">
+              {saving ? 'Saving…' : form.id ? 'Update Crop' : 'Save'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -299,9 +296,14 @@ function CropsMaster() {
         const activeCycles = cropCycles.filter(cc => cc.cropId === c.id && cc.status === 'active').length
         return (
           <div key={c.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg shrink-0" style={{ background: c.color }} />
+            {/* The crop's colour as a tint behind its emoji — the bare colour
+                square left an empty-looking gap whenever a crop had none. */}
+            <div className="relative w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xl overflow-hidden">
+              <span className="absolute inset-0" style={{ background: c.color || '#8A9A5B', opacity: 0.2 }} />
+              <span className="relative">{c.emoji || '🌱'}</span>
+            </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[var(--c-text)]">{c.emoji} {c.name}</p>
+              <p className="text-sm font-semibold text-[var(--c-text)]">{c.name}</p>
               <p className="text-[12px] text-[var(--c-muted)]">{c.duration_days}d · {c.yieldPerAcre} qtl/ac · ₹{c.pricePerQtl}/qtl</p>
               {activeCycles > 0 && <p className="text-[12px] text-[#8A9A5B] mt-0.5">{activeCycles} active cycle{activeCycles > 1 ? 's' : ''}</p>}
             </div>
@@ -311,10 +313,10 @@ function CropsMaster() {
                   setEnterCustom(!CROP_NAME_LIST.includes(c.name))
                   setForm({ id: c.id, name: c.name, emoji: c.emoji, color: c.color, duration_days: c.duration_days, harvest_window_days: c.harvest_window_days, season_type: c.season_type, yieldPerAcre: c.yieldPerAcre, pricePerQtl: c.pricePerQtl, varietyCategory: c.varietyCategory || null, residuals: c.residuals || [] })
                 }}
-                className="text-xs text-[#8A9A5B] px-2 py-1 border border-[#8A9A5B]/30 rounded-lg hover:bg-[#8A9A5B]/10 transition-colors">
+                className="row-btn">
                 Edit
               </button>
-              <button onClick={() => handleDelete(c.id, c.name)} className="text-[var(--c-faint)] hover:text-[#E24B4A] shrink-0">
+              <button onClick={() => handleDelete(c.id, c.name)} className="row-btn row-btn-danger">
                 <Trash2 size={15} />
               </button>
             </div>
@@ -387,10 +389,7 @@ function InventoryMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <button onClick={() => setForm({ category: 'fertilizer' })}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <Plus size={14} /> Add Inventory Item
-      </button>
+      <AddButton onClick={() => setForm({ category: 'fertilizer' })}>Add Inventory Item</AddButton>
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit item' : 'New inventory item'} onClose={() => { if (!saving) setForm(null) }}>
@@ -421,10 +420,10 @@ function InventoryMaster() {
           </div>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
-              {saving ? 'Saving…' : form.id ? 'Update Item' : 'Save to Database'}
+              className="flex-1 btn-primary">
+              {saving ? 'Saving…' : form.id ? 'Update Item' : 'Save'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -439,10 +438,10 @@ function InventoryMaster() {
           <div className="flex items-center gap-2 ml-3 shrink-0">
             <button
               onClick={() => setForm({ id: i.id, name: i.name, category: i.category, unit: i.unit, costPerUnit: i.costPerUnit, minThreshold: i.minThreshold })}
-              className="text-xs text-[#8A9A5B] px-2 py-1 border border-[#8A9A5B]/30 rounded-lg hover:bg-[#8A9A5B]/10 transition-colors">
+              className="row-btn">
               Edit
             </button>
-            <button onClick={() => handleDelete(i.id, i.name)} className="text-[var(--c-faint)] hover:text-[#E24B4A]">
+            <button onClick={() => handleDelete(i.id, i.name)} className="row-btn row-btn-danger">
               <Trash2 size={15} />
             </button>
           </div>
@@ -489,9 +488,10 @@ function ActivityTypesMaster() {
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
 
-      <p className="text-[13px] text-[var(--c-faint)] px-1">
-        Activity types used in Log Activity and crop templates. System types cannot be removed. Add custom types below.
-      </p>
+      <AddButton onClick={() => setForm({ label: '', emoji: '📋' })}>Add Custom Activity Type</AddButton>
+
+      <p className="text-[13px] text-[var(--c-faint)] px-1">System types cannot be removed.</p>
+
 
       {/* System types — display only */}
       <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide">System (built-in)</p>
@@ -506,10 +506,6 @@ function ActivityTypesMaster() {
 
       {/* Custom types */}
       <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mt-2">Custom</p>
-      <button onClick={() => setForm({ label: '', emoji: '📋' })}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <Plus size={14} /> Add Custom Activity Type
-      </button>
 
       {form !== null && (
         <FormSheet title="New activity type" onClose={() => { if (!saving) setForm(null) }}>
@@ -530,10 +526,10 @@ function ActivityTypesMaster() {
           </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving || !form.label.trim()}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-white text-xs font-bold rounded-xl disabled:opacity-40">
+              className="flex-1 btn-primary">
               {saving ? 'Saving…' : 'Save'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -541,7 +537,7 @@ function ActivityTypesMaster() {
       {customTypes.map(a => (
         <div key={a.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] px-4 py-3 flex items-center justify-between">
           <p className="text-sm font-semibold text-[var(--c-text)]">{a.emoji} {a.label}</p>
-          <button onClick={() => del(a.id, a.label)} className="text-[var(--c-faint)] hover:text-[#E24B4A]">
+          <button onClick={() => del(a.id, a.label)} className="row-btn row-btn-danger">
             <Trash2 size={15} />
           </button>
         </div>
@@ -603,7 +599,7 @@ function WorkTypesSection({ showToast }) {
       {workTypes.map(w => (
         <div key={w.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] px-4 py-3 flex items-center justify-between">
           <p className="text-sm font-semibold text-[var(--c-text)]">{w.name}</p>
-          <button onClick={() => del(w.id, w.name)} className="text-[var(--c-faint)] hover:text-[#E24B4A]">
+          <button onClick={() => del(w.id, w.name)} className="row-btn row-btn-danger">
             <Trash2 size={15} />
           </button>
         </div>
@@ -787,6 +783,7 @@ function LabourMaster() {
 
       {/* ── Permanent Staff ── */}
       {tab === 'staff' && (<>
+        <AddButton onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}>Add Staff Member</AddButton>
         <p className="text-[13px] text-[var(--c-faint)] px-1">Office staff with fixed monthly salary. Attendance tracked daily.</p>
         <div className="flex items-center justify-between bg-[var(--c-nav)] border border-[var(--c-border)] rounded-2xl px-4 py-2.5">
           <div>
@@ -804,13 +801,9 @@ function LabourMaster() {
           </div>
           {holidayEdit === null && (
             <button onClick={() => setHolidayEdit(String(manpowerSettings.staffMonthlyHolidays))}
-              className="text-[13px] text-[#8A9A5B] border border-[#8A9A5B]/30 px-3 py-1.5 rounded-lg hover:bg-[#8A9A5B]/10">Edit</button>
+              className="row-btn">Edit</button>
           )}
         </div>
-        <button onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}
-          className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-          <Plus size={14} /> Add Staff Member
-        </button>
         {form !== null && (
           <FormSheet title={form.id ? 'Edit staff member' : 'New staff member'}
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
@@ -850,10 +843,10 @@ function LabourMaster() {
             </FRow>
             <div className="flex gap-2">
               <button onClick={saveStaff} disabled={saving}
-                className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
-                {saving ? 'Saving…' : form.id ? 'Update' : 'Save to Database'}
+                className="flex-1 btn-primary">
+                {saving ? 'Saving…' : form.id ? 'Update' : 'Save'}
               </button>
-              <button onClick={() => { setForm(null); setPhotoFile(null) }} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+              <button onClick={() => { setForm(null); setPhotoFile(null) }} className="btn-secondary">Cancel</button>
             </div>
           </FormSheet>
         )}
@@ -875,11 +868,8 @@ function LabourMaster() {
 
       {/* ── Regular Labour ── */}
       {tab === 'regular' && (<>
+        <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add Regular Labourer</AddButton>
         <p className="text-[13px] text-[var(--c-faint)] px-1">Regular farm workers paid per day. Attendance tracked daily.</p>
-        <button onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}
-          className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-          <Plus size={14} /> Add Regular Labourer
-        </button>
         {form !== null && (
           <FormSheet title={form.id ? 'Edit labourer' : 'New regular labourer'}
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
@@ -913,10 +903,10 @@ function LabourMaster() {
             </FRow>
             <div className="flex gap-2">
               <button onClick={saveRegular} disabled={saving}
-                className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
-                {saving ? 'Saving…' : form.id ? 'Update Labourer' : 'Save to Database'}
+                className="flex-1 btn-primary">
+                {saving ? 'Saving…' : form.id ? 'Update Labourer' : 'Save'}
               </button>
-              <button onClick={() => { setForm(null); setPhotoFile(null) }} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+              <button onClick={() => { setForm(null); setPhotoFile(null) }} className="btn-secondary">Cancel</button>
             </div>
           </FormSheet>
         )}
@@ -945,10 +935,8 @@ function LabourMaster() {
         {allTracked.length === 0 ? (
           <p className="text-xs text-[var(--c-faint)] text-center py-6">Add staff or regular labour first to record advances.</p>
         ) : (<>
-          <button onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })}
-            className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#BA7517]/30 rounded-2xl text-xs text-[#BA7517] hover:border-[#BA7517]/60">
-            <Wallet size={14} /> Record Advance
-          </button>
+          <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record Advance</AddButton>
+
 
           {advForm !== null && (
             <FormSheet title="New salary advance" onClose={() => { if (!saving) setAdvForm(null) }}>
@@ -982,10 +970,10 @@ function LabourMaster() {
               </FRow>
               <div className="flex gap-2">
                 <button onClick={saveAdvance} disabled={saving || !advForm.labourerId || !advForm.amount}
-                  className="flex-1 py-2.5 bg-[#BA7517] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+                  className="flex-1 btn-primary">
                   {saving ? 'Saving…' : 'Record Advance'}
                 </button>
-                <button onClick={() => setAdvForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+                <button onClick={() => setAdvForm(null)} className="btn-secondary">Cancel</button>
               </div>
             </FormSheet>
           )}
@@ -1312,11 +1300,10 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
             </div>
             <div className="flex gap-2">
               <button onClick={handleAddHoliday} disabled={hSaving || !hForm.date || !hForm.name}
-                className="flex-1 py-2.5 text-xs font-bold text-[var(--c-text)] rounded-xl disabled:opacity-40"
-                style={{ background: '#7B2D8B' }}>
+                className="flex-1 btn-primary">
                 {hSaving ? 'Saving…' : 'Add Holiday'}
               </button>
-              <button onClick={() => setHForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+              <button onClick={() => setHForm(null)} className="btn-secondary">Cancel</button>
             </div>
           </FormSheet>
         )}
@@ -1328,7 +1315,7 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
                 <p className="text-xs font-semibold text-[var(--c-text)]">{h.name}</p>
                 <p className="text-[12px] text-[#7B2D8B]">{h.date}</p>
               </div>
-              <button onClick={() => deletePublicHoliday(h.id)} className="text-[var(--c-faint)] hover:text-[#E24B4A]"><Trash2 size={13} /></button>
+              <button onClick={() => deletePublicHoliday(h.id)} className="row-btn row-btn-danger"><Trash2 size={13} /></button>
             </div>
           ))
         }
@@ -1445,10 +1432,7 @@ function PlotsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <button onClick={() => openForm({ ...EMPTY_PLOT })}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <Plus size={14} /> Add New Plot
-      </button>
+      <AddButton onClick={() => openForm({ ...EMPTY_PLOT })}>Add New Plot</AddButton>
 
       {form !== null && step === STEPS.DETAILS && (
         <FormSheet title={form.id ? 'Edit plot' : 'New plot'} subtitle="Step 1 of 2 · details"
@@ -1489,10 +1473,10 @@ function PlotsMaster() {
 
           <div className="flex gap-2">
             <button onClick={next}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-white text-xs font-bold rounded-xl">
+              className="flex-1 btn-primary">
               {corners.length === 4 ? 'Next — check the boundary →' : 'Next — draw the boundary →'}
             </button>
-            <button onClick={closeForm} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={closeForm} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -1546,10 +1530,10 @@ function PlotsMaster() {
                   point_b_lat: String(plot.point_b_lat || ''), point_b_lng: String(plot.point_b_lng || ''),
                   point_c_lat: String(plot.point_c_lat || ''), point_c_lng: String(plot.point_c_lng || ''),
                   point_d_lat: String(plot.point_d_lat || ''), point_d_lng: String(plot.point_d_lng || ''),
-                })} className="text-xs text-[#8A9A5B] px-2 py-1 border border-[#8A9A5B]/30 rounded-lg hover:bg-[#8A9A5B]/10 transition-colors">
+                })} className="row-btn">
                   Edit
                 </button>
-                <button onClick={() => handleDelete(plot.id, plot.name)} className="text-[var(--c-faint)] hover:text-[#E24B4A]">
+                <button onClick={() => handleDelete(plot.id, plot.name)} className="row-btn row-btn-danger">
                   <Trash2 size={15} />
                 </button>
               </div>
@@ -1636,10 +1620,7 @@ export function UsersMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <button onClick={() => setForm({ email:'', password:'', full_name:'', role:'manager', phone:'' })}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <UserPlus size={14} /> Add New User
-      </button>
+      <AddButton onClick={() => setForm({ email:'', password:'', full_name:'', role:'manager', phone:'' })} icon={UserPlus}>Add New User</AddButton>
 
       {form !== null && (
         <FormSheet title="New user" onClose={() => { if (!saving) setForm(null) }}>
@@ -1679,10 +1660,10 @@ export function UsersMaster() {
           </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+              className="flex-1 btn-primary">
               {saving ? 'Creating…' : 'Create User'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -2082,10 +2063,10 @@ function BuyersMaster() {
           </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+              className="flex-1 btn-primary">
               {saving ? 'Saving…' : form.id ? 'Update Buyer' : 'Add Buyer'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -2110,7 +2091,7 @@ function BuyersMaster() {
               </div>
             </div>
             <button onClick={() => setForm({ id: b.id, name: b.name, address: b.address, contact: b.contact, type: b.type, buys: b.buys })}
-              className="text-xs text-[#8A9A5B] px-2 py-1 border border-[#8A9A5B]/30 rounded-lg hover:bg-[#8A9A5B]/10 shrink-0">
+              className="row-btn">
               Edit
             </button>
           </div>
@@ -2175,7 +2156,7 @@ function PartnersMaster() {
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[var(--c-text)]">{p.name}</p>
                 <button onClick={() => setEditRow({ id: p.id, name: p.name })}
-                  className="text-xs text-[#8A9A5B] px-2 py-1 border border-[#8A9A5B]/30 rounded-lg hover:bg-[#8A9A5B]/10">
+                  className="row-btn">
                   Edit
                 </button>
               </div>
@@ -2202,11 +2183,11 @@ function PartnersMaster() {
           </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+              className="flex-1 btn-primary">
               {saving ? 'Saving…' : 'Save'}
             </button>
             <button onClick={() => setEditRow(null)}
-              className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+              className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -2321,10 +2302,7 @@ function CyclesMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <button onClick={() => setForm({ sowDate: today })}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-[#8A9A5B]/30 rounded-2xl text-xs text-[#8A9A5B] hover:border-[#8A9A5B]/60">
-        <Plus size={14} /> Start New Crop Cycle
-      </button>
+      <AddButton onClick={() => setForm({ sowDate: today })}>Start New Crop Cycle</AddButton>
 
       {form !== null && (
         <FormSheet title="New crop cycle" onClose={() => { if (!saving) setForm(null) }}>
@@ -2399,10 +2377,10 @@ function CyclesMaster() {
 
           <div className="flex gap-2">
             <button onClick={save} disabled={saving || availablePlots.length === 0}
-              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+              className="flex-1 btn-primary">
               {saving ? 'Starting…' : 'Start Cycle'}
             </button>
-            <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
         </FormSheet>
       )}
@@ -2483,9 +2461,9 @@ function CyclesMaster() {
             )}
             <div className="flex gap-2">
               <button onClick={saveOpeningCost}
-                className="flex-1 py-2.5 bg-[#8A9A5B] text-white text-xs font-bold rounded-xl">Save</button>
+                className="flex-1 btn-primary">Save</button>
               <button onClick={() => setEditCost(null)}
-                className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+                className="btn-secondary">Cancel</button>
             </div>
           </FormSheet>
         )

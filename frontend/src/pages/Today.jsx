@@ -15,6 +15,8 @@ import DayCard from './today/DayCard'
 import TaskCalendar from './today/TaskCalendar'
 import HistorySheet from './today/HistorySheet'
 import SelectField from '../components/SelectField'
+import PageHeader from '../components/PageHeader'
+import AddButton from '../components/AddButton'
 import FormSheet from '../components/FormSheet'
 
 // Local date parts, never toISOString() — in IST that shift lands on yesterday
@@ -394,15 +396,10 @@ function TodayBoard() {
       {/* Header — name, then the weather. The waving hand is gone and so is the
           full date line: every day card below prints its own date, so the
           header was saying "Wednesday, 26 August" twice (owner, 26 Aug). */}
-      <div className="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold text-[var(--c-text)] truncate">
-            {greeting}, {profile?.full_name?.split(' ')[0] || 'there'}
-          </h1>
-          <p className="text-sm text-[var(--c-muted)] min-h-[20px] truncate">{weatherLine(weather) || ''}</p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+      <PageHeader border={false}
+        title={`${greeting}, ${profile?.full_name?.split(' ')[0] || 'there'}`}
+        subtitle={weatherLine(weather) || ' '}
+        actions={<>
           {/* History, as a filter on the day feed */}
           <button onClick={() => setShowHistory(true)} aria-label="Filter the feed by date"
             className="flex items-center gap-1.5 h-10 px-3 rounded-xl border text-xs font-semibold"
@@ -463,8 +460,16 @@ function TodayBoard() {
             </>
           )}
         </div>
+        </>} />
+
+      {/* The day's two acts, first under the head (owner, 7 Dec: buttons on top
+          of the page, below the heading). They lived inside today's day card. */}
+      {isManager(activeFarmRole) && (
+        <div className="px-4 pb-3 flex gap-2">
+          <AddButton className="flex-1" onClick={() => setShowModal(true)}>Log Activity</AddButton>
+          <AddButton className="flex-1" icon={Receipt} onClick={() => setShowExpenseModal(true)}>Log Expense</AddButton>
         </div>
-      </div>
+      )}
 
       {/* What the feed is showing, when it is not the default week */}
       {appliedRange && (
@@ -527,25 +532,7 @@ function TodayBoard() {
 
         {/* Tasks Due left this card for the calendar's Overdue tab (owner,
             27 Aug) — the badge above counts it, and Done lives there now. */}
-        <DayCard date={TODAY_STR} isToday bundle={todayBundle}
-          action={isManager(activeFarmRole) ? (
-            /* Twins, on the owner's word — identical weight, Log Activity
-               first (the first cut styled Log Expense as a red outline and he
-               read it as the odd one out). Both now wear the same button the
-               register cards use, on their own full-width row. */
-            <div className="flex gap-2">
-              <button onClick={() => setShowModal(true)}
-                className="flex-1 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5"
-                style={{ background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' }}>
-                <Plus size={13} strokeWidth={2.5} /> Log Activity
-              </button>
-              <button onClick={() => setShowExpenseModal(true)}
-                className="flex-1 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5"
-                style={{ background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' }}>
-                <Receipt size={13} strokeWidth={2.5} /> Log Expense
-              </button>
-            </div>
-          ) : null} />
+        <DayCard date={TODAY_STR} isToday bundle={todayBundle} />
 
         {/* The feed: a month by default, the picked range when there is one.
             Never both — the same day card twice reads as a bug. */}

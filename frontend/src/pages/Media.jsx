@@ -1,7 +1,8 @@
-﻿import React, { useState, useRef } from 'react'
+import React, { useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Camera, Video, X, Play, ChevronLeft, ChevronRight, ImageOff, Trash2 } from 'lucide-react'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
+import PageHeader from '../components/PageHeader'
 import imageCompression from 'browser-image-compression'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
@@ -344,20 +345,12 @@ export default function Media() {
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
 
       {/* ── Header ── */}
-      <div className="shrink-0 px-4 pt-4 pb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-[var(--c-text)] tracking-tight">Farm Media</h2>
-            <p className="text-xs text-[var(--c-muted)] mt-0.5">
-              {photoCount} photo{photoCount === 1 ? '' : 's'} · {videoCount} video{videoCount === 1 ? '' : 's'}
-            </p>
-          </div>
-          {/* One funnel for plot · activity · year · month · sort — the sheet
-              holds the sub-filters, so nothing but the photos sits below. */}
-          <FilterSheet value={filters} onChange={setFilters}
-            groups={filterGroups} applyLabel={applyLabel} />
-        </div>
-      </div>
+      {/* One funnel for plot · activity · year · month · sort — the sheet
+          holds the sub-filters, so nothing but the photos sits below. */}
+      <PageHeader border={false} title="Media"
+        subtitle={`${photoCount} photo${photoCount === 1 ? '' : 's'} · ${videoCount} video${videoCount === 1 ? '' : 's'}`}
+        actions={<FilterSheet value={filters} onChange={setFilters}
+          groups={filterGroups} applyLabel={applyLabel} />} />
 
       {/* Only drawn while something is applied — an unfiltered screen has no strip */}
       <AppliedChips value={filters} groups={filterGroups} onChange={setFilters}
