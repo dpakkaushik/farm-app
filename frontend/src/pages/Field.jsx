@@ -8,14 +8,17 @@ import { farmApi } from '../api/client'
 import SetupChecklist from '../components/SetupChecklist'
 import useWeather from '../hooks/useWeather'
 import useBackClose from '../hooks/useBackClose'
-import { weatherEmoji, weatherCondition } from '../lib/weather'
+import { weatherEmoji } from '../lib/weather'
 import { cycleClock } from '../lib/harvestWindow'
+import { cropGroups, farmTotals, divideGroups } from '../lib/fieldSummary'
+import WeatherSheet from '../components/WeatherSheet'
 import { isActive, speciesEmoji, animalLabel } from './livestock/ui'
 import {
-  X, Layers, Upload, ZoomIn, ZoomOut, Navigation,
+  X, Layers, Upload, Navigation,
   Eye, EyeOff, CheckCircle2, Clock,
-  Sprout, ChevronRight, Camera, ChevronDown,
-  SlidersHorizontal, Plus,
+  Sprout, ChevronRight, Camera,
+  SlidersHorizontal, Plus, Minus, ChevronLeft,
+  CalendarClock, Timer, Wallet, Wheat, IndianRupee, TreePine, PawPrint, Images, LandPlot, Users,
 } from 'lucide-react'
 
 // ── Farm infrastructure (boundary outline + internal channel) ─────────────────
@@ -150,8 +153,8 @@ export default function Field() {
   const [uploading, setUploading]               = useState(false)
   const [currentZoom, setCurrentZoom]           = useState(zoom)
   // Shared with the Today header — one fetch, one set of code→emoji maps.
-  const { current: weather, daily: forecast } = useWeather()
-  const [weatherExpanded, setWeatherExpanded] = useState(false)
+  const { current: weather, daily: forecast, hourly } = useWeather()
+  const [weatherOpen, setWeatherOpen] = useState(false)
   const [cropPanelOpen,   setCropPanelOpen]   = useState(false)
 
   const todayStr = new Date().toISOString().slice(0, 10)
@@ -292,29 +295,9 @@ export default function Field() {
   // the data: tap a second plot and it swaps, log an activity and it updates.
   const selectedPlot = selectedPlotId ? livePlots.find(p => p.id === selectedPlotId) : null
 
-  // ── Crop summary strip ─────────────────────────────────────────────────────
-  const cropSummary = useMemo(() => {
-    const groups = {}
-    livePlots.forEach(p => {
-      if (!p.current_crop || p.stage === 'fallow') return
-
-      const entries = p.isMixed && p.mixedCycles?.length
-        ? p.mixedCycles.map(c => ({ name: c.cropName, yield: c.estYield, rev: c.estRevenue, dtw: c.daysToWindow }))
-        : [{ name: p.current_crop, yield: p.est_yield_qtl || 0, rev: p.est_revenue || 0, dtw: p.days_to_harvest }]
-
-      entries.forEach(e => {
-        if (!groups[e.name]) groups[e.name] = { crop: e.name, acres: 0, daysToHarvest: null, estYield: 0, estRevenue: 0 }
-        groups[e.name].acres      += p.acres
-        groups[e.name].estYield   += e.yield
-        groups[e.name].estRevenue += e.rev
-        if (e.dtw != null) {
-          if (groups[e.name].daysToHarvest === null || e.dtw < groups[e.name].daysToHarvest)
-            groups[e.name].daysToHarvest = e.dtw
-        }
-      })
-    })
-    return Object.values(groups).sort((a, b) => b.acres - a.acres)
-  }, [livePlots])
+  // ── Active Crops panel — lib/fieldSummary ──────────────────────────────────
+  const cropSummary = useMemo(() => cropGroups(livePlots), [livePlots])
+  const totals      = useMemo(() => farmTotals(livePlots), [livePlots])
 
   const stageLegend = useMemo(() => {
     const seen  = new Set()
@@ -617,148 +600,100 @@ export default function Field() {
         <SetupChecklist />
       </div>
 
-      {/* Greeting + Weather — compact top-left pills */}
-      <div className="absolute top-3 left-3 flex flex-col gap-1.5 pointer-events-none" style={{ maxWidth: '175px' }}>
-        {/* Greeting pill */}
-        <div className="bg-black/70 backdrop-blur-md rounded-xl px-3 py-1.5 border border-white/10 self-start">
-          <p className="text-white text-[13px] font-semibold">🌾 Hi {useAuthStore.getState().profile?.full_name?.split(' ')[0] || 'there'} · {activeFarm?.name || 'Farm'}</p>
-          {todayWorkers > 0 && (
-            <p className="text-white/60 text-[12px] mt-0.5 leading-tight">
-              👷 {todayWorkers} working · {todayFields} field{todayFields !== 1 ? 's' : ''}
+      {/* ── Head, top-left: the farm, you, the weather (owner, 7 Dec: "farm
+          heading should also be in fields on top left with user name and
+          weather"). The old "🌾 Hi Jishnu · Farm" pill and the "z 15.0" zoom
+          badge are gone. Dark glass in both themes — it sits on a satellite
+          photo, not on the app's background. Tap the weather for the sheet. */}
+      <div className="absolute top-3 left-3 z-30 pointer-events-auto" style={{ maxWidth: 'calc(100% - 76px)' }}>
+        <div className="map-glass rounded-2xl flex items-center gap-1 pl-3.5 pr-1.5 py-1.5">
+          <div className="min-w-0 pr-1">
+            <p className="text-[15px] font-bold text-white truncate leading-tight">{activeFarm?.farm_name || activeFarm?.name || 'Farm'}</p>
+            <p className="text-[12px] text-white/65 truncate leading-tight mt-0.5">
+              {useAuthStore.getState().profile?.full_name?.split(' ')[0] || 'You'}
+              {activeFarm?.total_acres ? ` · ${activeFarm.total_acres} ac` : ''}
+              {todayWorkers > 0 ? ` · ${todayWorkers} at work` : ''}
             </p>
+          </div>
+          {weather && (
+            <button onClick={() => setWeatherOpen(true)} aria-label="Weather"
+              className="shrink-0 flex items-center gap-1 h-10 pl-2 pr-2.5 rounded-xl"
+              style={{ background: 'rgba(255,255,255,0.12)' }}>
+              <span className="text-[20px] leading-none">{weatherEmoji(weather.weather_code)}</span>
+              <span className="text-[15px] font-bold text-white tabular-nums">{Math.round(weather.temperature_2m)}°</span>
+            </button>
           )}
         </div>
-
-        {/* Weather pill — tap to expand */}
-        {weather && (
-          <div className="pointer-events-auto">
-            <button onClick={() => setWeatherExpanded(v => !v)}
-              className="bg-black/70 backdrop-blur-md rounded-xl px-3 py-1.5 border border-white/10 flex items-center gap-2 hover:bg-black/80 transition-colors">
-              <span className="text-lg leading-none">{weatherEmoji(weather.weather_code)}</span>
-              <span className="text-white font-bold text-sm">{Math.round(weather.temperature_2m)}°C</span>
-              <span className="text-white/45 text-[12px]">{weatherCondition(weather.weather_code)}</span>
-              <ChevronDown size={11} className={`text-white/40 shrink-0 transition-transform duration-200 ${weatherExpanded ? 'rotate-180' : ''}`} />
-            </button>
-
-            {/* Expanded: details + 7-day */}
-            {weatherExpanded && (
-              <div className="mt-1.5 bg-black/70 backdrop-blur-md rounded-xl p-3 border border-white/10" style={{ width: '230px' }}>
-                <div className="flex gap-3 text-[12px] text-white/45 mb-2.5 pb-2 border-b border-white/8">
-                  <span>💧 {weather.relative_humidity_2m}%</span>
-                  <span>💨 {Math.round(weather.wind_speed_10m)} km/h</span>
-                </div>
-                {forecast && (
-                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar">
-                    {forecast.time?.map((date, i) => (
-                      <div key={date} className="flex flex-col items-center gap-0.5 min-w-[30px]">
-                        <span className="text-[11px] text-white/40 font-medium">{i === 0 ? 'Now' : DAYS[new Date(date + 'T00:00:00').getDay()]}</span>
-                        <span className="text-base leading-snug">{weatherEmoji(forecast.weather_code?.[i] ?? 0)}</span>
-                        <span className="text-[12px] font-bold text-white">{Math.round(forecast.temperature_2m_max?.[i] ?? 0)}°</span>
-                        <span className="text-[11px] text-white/30">{Math.round(forecast.temperature_2m_min?.[i] ?? 0)}°</span>
-                        {(forecast.precipitation_probability_max?.[i] ?? 0) > 20 && (
-                          <span className="text-[10px] text-blue-400">{forecast.precipitation_probability_max[i]}%</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Zoom badge */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1 text-xs text-white/70 pointer-events-none">
-        z {currentZoom}
-      </div>
-
-      {/* Crop summary drawer — handle on left edge */}
+      {/* ── Active Crops — a full-height panel from the left edge, opened by the
+          tab on that edge (owner, 7 Dec: "reimagined, with more info and
+          divisions"). Head: cropped / fallow acres and the money; then the crops
+          in three divisions — Ready, Within 30 days, Growing — each with its
+          progress, harvest clock, yield, value and the plots it stands on (tap a
+          plot to open it); then the fallow plots. Figures: lib/fieldSummary. */}
       {cropSummary.length > 0 && (<>
-        {/* Tap-outside backdrop */}
-        {cropPanelOpen && (
-          <div className="absolute inset-0 z-10" onClick={() => setCropPanelOpen(false)} />
+        {cropPanelOpen && <div className="absolute inset-0 z-40 bg-black/30" onClick={() => setCropPanelOpen(false)} />}
+        <CropsPanel open={cropPanelOpen} groups={cropSummary} totals={totals}
+          onClose={() => setCropPanelOpen(false)}
+          onPlot={id => { setCropPanelOpen(false); setSelectedPlotId(id) }} />
+        {!cropPanelOpen && (
+          <button onClick={() => setCropPanelOpen(true)} aria-label="Active crops"
+            className="absolute left-0 z-20 flex flex-col items-center gap-1 py-2.5 pl-1.5 pr-2 rounded-r-2xl"
+            style={{ top: '42%', background: '#8A9A5B', boxShadow: '2px 4px 14px rgba(0,0,0,0.35)' }}>
+            <Sprout size={16} className="text-white" />
+            <span className="text-[12px] font-bold text-white tabular-nums">{cropSummary.length}</span>
+            <ChevronRight size={13} className="text-white/80" />
+          </button>
         )}
-
-        {/* Sliding panel */}
-        <div className={`absolute top-0 bottom-0 left-0 z-20 flex transition-transform duration-300 ease-out ${cropPanelOpen ? 'translate-x-0' : '-translate-x-full'}`}
-          style={{ width: cropSummary.length > 4 ? '268px' : '180px' }}>
-          <div className="flex-1 bg-black/80 backdrop-blur-md border-r border-white/10 p-3 overflow-y-auto">
-            <p className="text-[11px] text-white/35 uppercase tracking-widest mb-2.5 font-semibold">Active Crops</p>
-            <div className={`grid gap-2 ${cropSummary.length > 4 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              {cropSummary.map(g => (
-                <div key={g.crop} className="bg-white/8 rounded-xl p-2.5 border border-white/10">
-                  <p className="text-xs font-bold text-white truncate">{g.crop}</p>
-                  <p className="text-[12px] text-white/45 mt-0.5">{g.acres.toFixed(1)} ac</p>
-                  <p className="text-[12px] text-[#8A9A5B] font-semibold">~{g.estYield} qtl</p>
-                  <p className="text-[12px] text-white/35">₹{(g.estRevenue/1000).toFixed(0)}k est.</p>
-                  {g.daysToHarvest !== null && (
-                    <p className="text-[12px] text-[#BA7517] font-medium mt-0.5">
-                      {g.daysToHarvest <= 0 ? '🎯 Ready' : `${g.daysToHarvest}d left`}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Handle tab — always visible on left edge */}
-        <button
-          onClick={() => setCropPanelOpen(v => !v)}
-          className="absolute z-20 flex items-center justify-center rounded-r-xl pointer-events-auto"
-          style={{
-            background: '#ffffff',
-            boxShadow: '2px 0 8px rgba(0,0,0,0.35)',
-            width: '22px', height: '56px',
-            left: cropPanelOpen ? (cropSummary.length > 4 ? '268px' : '180px') : '0px',
-            top: '50%', transform: 'translateY(-50%)',
-            transition: 'left 0.3s ease-out',
-          }}>
-          <ChevronRight size={13} className={`text-[#8A9A5B] transition-transform duration-300 ${cropPanelOpen ? 'rotate-180' : ''}`} />
-        </button>
       </>)}
 
-      {/* Right controls */}
-      {/* One button, expanding to four. Four permanent buttons ran a fifth of
-          the way down the phone and hid the field behind them — the map is the
-          screen, so the tools fold away until asked for.
-          z-30 keeps these above the plot card's tap-to-close backdrop (z-10);
-          without it, zooming while a card is open just closed the card. */}
-      {/* items-end, not the flex default of stretch: the Add Plot pill below is
-          wider than the 36px tool buttons, and stretch would blow them up to
-          match it. */}
-      <div className="absolute top-3 right-3 z-30 flex flex-col items-end gap-2">
+      {/* ── Right column: map tools, then Add plot. Tools fold into one button
+          (his 21 Sep ask); open, they are ONE labelled card to the left of the
+          column — zoom as a −/+ pair, then Go to a point and Plan overlay —
+          instead of four bare icons stacked down the map. z-30 keeps them above
+          the plot card's tap-to-close backdrop. */}
+      <div className="absolute top-3 right-3 z-30 flex flex-col items-center gap-2">
         <button onClick={toggleTools} aria-label={toolsOpen ? 'Hide map tools' : 'Map tools'} aria-expanded={toolsOpen}
-          className={`map-btn ${overlay ? 'ring-1 ring-[#8A9A5B]' : ''}`}>
-          {toolsOpen ? <X size={16}/> : <SlidersHorizontal size={16}/>}
+          className={`map-btn ${toolsOpen ? 'map-btn-on' : ''} ${overlay ? 'ring-2 ring-[#8A9A5B]' : ''}`}>
+          {toolsOpen ? <X size={18}/> : <SlidersHorizontal size={18}/>}
         </button>
-        {toolsOpen && (<>
-          <button onClick={zoomIn}  aria-label="Zoom in"  className="map-btn"><ZoomIn  size={16}/></button>
-          <button onClick={zoomOut} aria-label="Zoom out" className="map-btn"><ZoomOut size={16}/></button>
-          <button onClick={() => { setShowCoordPanel(v=>!v); setShowOverlayPanel(false) }} aria-label="Go to coordinates" className="map-btn"><Navigation size={16}/></button>
-          <button onClick={() => { setShowOverlayPanel(v=>!v); setShowCoordPanel(false) }} aria-label="Plot layout overlay" className={`map-btn ${overlay ? 'ring-1 ring-[#8A9A5B]' : ''}`}><Layers size={16}/></button>
-        </>)}
-
-        {/* Add Plot sits LAST in this column, not first, and that ordering is
-            load-bearing: the coordinate and overlay panels anchor at top-3 and
-            open only while the tools are expanded, so keeping the pill beneath
-            them is what stops a panel from opening on top of it. Collapsed, it
-            lands just under the tools button — where he pointed. */}
         {canAddPlot && (
-          <button onClick={goAddPlot}
-            className="flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-[13px] font-bold shadow-lg"
-            style={{ background: '#8A9A5B', color: '#fff' }}>
-            <Plus size={15} strokeWidth={2.75}/> Add Plot
+          <button onClick={goAddPlot} aria-label="Add plot"
+            className="flex flex-col items-center justify-center w-11 h-[52px] rounded-2xl shadow-lg"
+            style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 4px 14px rgba(138,154,91,0.5)' }}>
+            <Plus size={19} strokeWidth={2.6}/>
+            <span className="text-[10px] font-bold leading-none mt-0.5">Plot</span>
           </button>
         )}
       </div>
 
+      {toolsOpen && !showCoordPanel && !showOverlayPanel && (
+        <div className="absolute top-3 right-[64px] z-30 w-[200px] map-glass rounded-2xl p-2 space-y-1">
+          <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: 'rgba(255,255,255,0.08)' }}>
+            <span className="flex-1 pl-2 text-[12px] font-semibold text-white/70">Zoom</span>
+            <button onClick={zoomOut} aria-label="Zoom out" className="w-9 h-9 rounded-lg flex items-center justify-center text-white active:bg-white/15"><Minus size={17}/></button>
+            <span className="w-px h-5 bg-white/15" />
+            <button onClick={zoomIn} aria-label="Zoom in" className="w-9 h-9 rounded-lg flex items-center justify-center text-white active:bg-white/15"><Plus size={17}/></button>
+          </div>
+          <button onClick={() => setShowCoordPanel(true)}
+            className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-xl text-left text-[13px] font-semibold text-white active:bg-white/10">
+            <Navigation size={16} className="text-white/75"/> Go to a point
+            <ChevronRight size={14} className="ml-auto text-white/40"/>
+          </button>
+          <button onClick={() => setShowOverlayPanel(true)}
+            className="w-full flex items-center gap-2.5 h-10 px-2.5 rounded-xl text-left text-[13px] font-semibold text-white active:bg-white/10">
+            <Layers size={16} className={overlay ? 'text-[#8A9A5B]' : 'text-white/75'}/> Plan overlay
+            {overlay && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#8A9A5B] text-white">ON</span>}
+            <ChevronRight size={14} className="ml-auto text-white/40"/>
+          </button>
+        </div>
+      )}
       {/* Coordinate panel */}
       {showCoordPanel && (
-        <div className="absolute top-3 right-14 z-30 bg-[var(--c-nav)]/95 backdrop-blur-sm rounded-xl p-4 w-64 max-w-[calc(100vw-72px)] shadow-xl border border-white/10">
+        <div className="absolute top-3 right-[64px] z-30 map-glass rounded-2xl p-4 w-64 max-w-[calc(100vw-80px)]">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-xs font-semibold text-white uppercase tracking-wide">Go to Coordinates</span>
+            <button onClick={() => setShowCoordPanel(false)} className="flex items-center gap-1 text-[13px] font-bold text-white"><ChevronLeft size={15}/> Go to a point</button>
             <button onClick={() => setShowCoordPanel(false)} className="text-white/40 hover:text-white"><X size={14}/></button>
           </div>
           <form onSubmit={flyToCoords} className="space-y-2">
@@ -771,9 +706,9 @@ export default function Field() {
 
       {/* Overlay panel */}
       {showOverlayPanel && (
-        <div className="absolute top-3 right-14 z-30 bg-[var(--c-nav)]/95 backdrop-blur-sm rounded-xl p-4 w-72 max-w-[calc(100vw-72px)] shadow-xl border border-white/10">
+        <div className="absolute top-3 right-[64px] z-30 map-glass rounded-2xl p-4 w-72 max-w-[calc(100vw-80px)]">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-xs font-semibold text-white uppercase tracking-wide">Plot Layout Overlay</span>
+            <button onClick={() => setShowOverlayPanel(false)} className="flex items-center gap-1 text-[13px] font-bold text-white"><ChevronLeft size={15}/> Plan overlay</button>
             <button onClick={() => setShowOverlayPanel(false)} className="text-white/40 hover:text-white"><X size={14}/></button>
           </div>
           {!overlay ? (
@@ -813,8 +748,8 @@ export default function Field() {
 
       {/* Legend */}
       {/* Legend sits above the floating nav pill, which overlays the map. */}
-      <div className="absolute left-3 bg-black/60 backdrop-blur-sm rounded-xl p-3 text-xs space-y-1.5"
-        style={{ bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))' }}>
+      <div className="absolute left-3 map-glass rounded-2xl p-3 text-xs space-y-1.5"
+        style={{ bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))' }}>
         <p className="text-white/40 text-[12px] uppercase tracking-wide mb-1.5">Crop</p>
         {stageLegend.map(({ label, color, isMixed }) => (
           <div key={label} className="flex items-center gap-2">
@@ -845,6 +780,11 @@ export default function Field() {
         )}
       </div>
 
+      {weatherOpen && (
+        <WeatherSheet current={weather} daily={forecast} hourly={hourly}
+          place={activeFarm?.farm_location || activeFarm?.farm_name} onClose={() => setWeatherOpen(false)} />
+      )}
+
       {selectedPlot && (
         <PlotDetailPanel
           plot={selectedPlot}
@@ -854,7 +794,9 @@ export default function Field() {
       )}
 
       <style>{`
-        .map-btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:rgba(26,31,46,0.9);border:1px solid var(--c-border-md);color:#fff;cursor:pointer;backdrop-filter:blur(4px);transition:background 0.15s;}
+        .map-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:16px;background:rgba(18,22,14,0.72);border:1px solid rgba(255,255,255,0.14);color:#fff;cursor:pointer;backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,0.3);transition:background 0.15s;}
+        .map-btn-on{background:#8A9A5B;border-color:#8A9A5B;}
+        .map-glass{background:rgba(18,22,14,0.74);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 22px rgba(0,0,0,0.35);}
         .map-btn:hover{background:rgba(138,154,91,0.4);}
         @keyframes slide-up{from{transform:translateY(100%)}to{transform:translateY(0)}}
         .animate-slide-up{animation:slide-up 0.25s ease-out;}
@@ -915,208 +857,221 @@ const STAGE = {
   mixed:         { label: 'Mixed crop',  color: '#4169E1' },
 }
 
+// Themed (var(--c-*)), not white-on-glass: the old sheet hard-coded white text
+// over var(--c-nav), which in light mode is white — the card was blank.
+//
+//   [crop tile] Plot name                 [photos] [✕]
+//               ● Growing   4.2 ac   Cane
+//   ┌ crop card: emoji · name · status pill
+//   │ progress bar · Day 120 of 300
+//   │ 🌱 Sown 15 Jun   📅 Harvest ~15 Oct   ⏱ 45 days left
+//   └
+//   [Spent] [Yield] [Value]   + margin bar
+//   Trees / Livestock / Activity sections, each with its own icon
+//   [ Photos ]  [ Harvest ]
 function PlotDetailPanel({ plot, trees, stock, onClose }) {
   const navigate = useNavigate()
 
-  const cycles  = plot.mixedCycles || []
+  const cycles  = (plot.mixedCycles || []).slice().sort((a, b) => b.totalDays - a.totalDays)
   const isReady = cycles.some(c => c.isReady)
   const stage   = STAGE[plot.stage] || STAGE.growing
+  const tint    = plot.crop_color || '#888780'
 
   useBackClose(onClose)   // back gesture closes the plot sheet, not the app
 
   return (
     <>
-      {/* Tapping the map outside the card closes it. The card used to be
-          dismissable only by the ✕, which on a phone is a small target in a
-          corner. z-40/z-50: the sheet must cover the floating nav pill, not
-          slide up behind it. */}
       <div className="absolute inset-0 z-40" onClick={onClose} />
 
-      <div className="absolute bottom-0 left-0 right-0 z-50 flex flex-col bg-[var(--c-nav)]/97 backdrop-blur-md rounded-t-2xl shadow-2xl border-t border-white/10 animate-slide-up max-h-[78vh]">
-        {/* Header sits outside the scroll area, so ✕ never scrolls away on a
-            plot with a lot on it. */}
-        <div className="shrink-0 flex items-start gap-2 px-5 pt-4 pb-3 border-b border-white/8">
+      <div className="absolute bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-[28px] animate-slide-up max-h-[80vh]"
+        style={{ background: 'var(--c-nav)', boxShadow: '0 -12px 40px rgba(0,0,0,0.35)' }}>
+        <div className="flex justify-center pt-2.5"><span className="w-10 h-1 rounded-full" style={{ background: 'var(--c-border-md)' }} /></div>
+
+        {/* Head */}
+        <div className="shrink-0 flex items-center gap-3 px-5 pt-3 pb-3.5 border-b" style={{ borderColor: 'var(--c-border)' }}>
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-[26px] shrink-0"
+            style={{ background: `${tint}26`, border: `1px solid ${tint}40` }}>
+            {cycles.length ? (plot.crop_emoji || '🌾') : <LandPlot size={22} style={{ color: 'var(--c-muted)' }} />}
+          </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-white truncate">{plot.label}</h2>
-              <span className="text-[12px] font-bold px-2 py-0.5 rounded-full border shrink-0"
-                style={{ color: stage.color, borderColor: `${stage.color}40`, background: `${stage.color}18` }}>
-                {stage.label}
+            <h2 className="text-[18px] font-bold truncate leading-tight" style={{ color: 'var(--c-text)' }}>{plot.label}</h2>
+            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full"
+                style={{ color: stage.color, background: `${stage.color}1F` }}>
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: stage.color }} />{stage.label}
+              </span>
+              <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+                {plot.acres} ac
               </span>
             </div>
-            <p className="text-xs text-white/45 mt-0.5 truncate">
-              {plot.acres} acres{plot.current_crop ? ` · ${plot.current_crop}` : ''}
-            </p>
           </div>
-          <button onClick={() => navigate(`/media?plot=${plot.id}`)}
-            className="shrink-0 flex items-center gap-1 text-[13px] text-white/40 hover:text-[#8A9A5B] px-2 py-1 rounded-lg transition-colors">
-            <Camera size={13}/> Photos
-          </button>
-          <button onClick={onClose} className="shrink-0 text-white/40 hover:text-white p-1"><X size={18}/></button>
+          <button onClick={onClose} aria-label="Close"
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}><X size={17}/></button>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 space-y-3">
+        <div className="overflow-y-auto px-4 pt-3.5 pb-5 space-y-3">
           {cycles.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/4 px-3 py-2.5">
-              <Sprout size={14} className="text-white/30 shrink-0"/>
-              <p className="text-xs text-white/45">No crop growing here right now.</p>
+            <div className="flex items-center gap-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+              <span className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--c-ghost)' }}>
+                <Sprout size={17} style={{ color: 'var(--c-faint)' }} />
+              </span>
+              <div>
+                <p className="text-[14px] font-semibold" style={{ color: 'var(--c-text)' }}>Fallow</p>
+                <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>No crop standing here</p>
+              </div>
             </div>
-          ) : (
-            cycles
-              .slice()
-              .sort((a, b) => b.totalDays - a.totalDays)
-              .map(c => <CropRow key={c.cycleId} c={c} showAcres={cycles.length > 1} />)
-          )}
+          ) : cycles.map(c => <CropRow key={c.cycleId} c={c} showAcres={cycles.length > 1} />)}
 
-          {cycles.length > 0 && (
-            <MoneyStrip cost={plot.season_cost} yieldQtl={plot.est_yield_qtl} revenue={plot.est_revenue} />
-          )}
+          {cycles.length > 0 && <MoneyStrip cost={plot.season_cost} yieldQtl={plot.est_yield_qtl} revenue={plot.est_revenue} />}
 
           <TreeBlock trees={trees} />
           <StockBlock stock={stock} />
 
           {(plot.today_task || plot.last_task) && (
-            <div className="space-y-2">
-              {plot.today_task && (
-                <TimelineRow icon={<Clock size={13} className="text-[#BA7517]"/>}
-                  label={plot.today_note ? `${plot.today_task} — "${plot.today_note}"` : plot.today_task}
-                  sub="Today" highlight />
-              )}
-              {plot.last_task && (
-                <TimelineRow icon={<CheckCircle2 size={13} className="text-[#8A9A5B]"/>}
-                  label={plot.last_task.label}
-                  sub={plot.last_task.days_ago === 0 ? 'Today' : `${plot.last_task.days_ago}d ago`} done />
-              )}
-            </div>
+            <Section Icon={Clock} title="Activity">
+              <div className="space-y-1.5">
+                {plot.today_task && (
+                  <TimelineRow icon={<Clock size={14} style={{ color: '#BA7517' }}/>}
+                    label={plot.today_note ? `${plot.today_task} — "${plot.today_note}"` : plot.today_task}
+                    sub="Today" highlight />
+                )}
+                {plot.last_task && (
+                  <TimelineRow icon={<CheckCircle2 size={14} style={{ color: '#8A9A5B' }}/>}
+                    label={plot.last_task.label}
+                    sub={plot.last_task.days_ago === 0 ? 'Today' : `${plot.last_task.days_ago}d ago`} />
+                )}
+              </div>
+            </Section>
           )}
 
-          {/* Log Work and Issue Inputs are GONE at his ask (27 Aug). Both only
-              jumped to another screen, and this sheet is for reading the plot.
-              (They had already replaced two in-place modals that wrote bad data
-              — a Log Activity that ignored the picked date and an issue form
-              that bypassed contract labour. Do not resurrect either.) Harvest
-              stays: it is the one act the plot itself says is due. */}
-          {isReady && (
-            <div className="flex pt-1">
-              <button onClick={() => navigate('/harvest')}
-                className="flex-1 py-2.5 text-xs font-bold rounded-xl text-[#8A9A5B] border border-[#8A9A5B]/30 bg-[#8A9A5B]/12 hover:bg-[#8A9A5B]/20 transition-colors">
-                🎯 Harvest
+          {/* Photos and, when the plot says it is due, Harvest. Log Work and Issue
+              Inputs stay GONE (his 27 Aug ask) — this sheet is for reading. */}
+          <div className="flex gap-2 pt-1">
+            <button onClick={() => navigate(`/media?plot=${plot.id}`)} className="flex-1 btn-secondary flex items-center justify-center gap-2">
+              <Images size={16}/> Photos
+            </button>
+            {isReady && (
+              <button onClick={() => navigate('/harvest')} className="flex-1 btn-primary flex items-center justify-center gap-2">
+                <Wheat size={16}/> Harvest
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </>
   )
 }
 
-// One row per crop cycle, so a single-crop plot and a mixed plot are the same
-// code path — the mixed card used to be a separate component with a 2-up grid.
+// One card per crop cycle, so single and mixed plots share one path.
 function CropRow({ c, showAcres }) {
   const harvestOn = dayPlus(c.sowDate, c.windowOpenDay)
   const sownOn    = fmtDay(c.sowDate)
   return (
-    <div className="rounded-xl border p-3"
-      style={{ borderColor: `${c.cropColor}35`, background: `${c.cropColor}10` }}>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-base leading-none">{c.cropEmoji}</span>
-          <p className="text-sm font-bold text-white truncate">{c.cropName}</p>
-          {showAcres && <span className="text-[12px] text-white/35 shrink-0">{c.acres} ac</span>}
+    <div className="rounded-2xl border p-3.5" style={{ borderColor: `${c.cropColor}40`, background: `${c.cropColor}12` }}>
+      <div className="flex items-center gap-2.5">
+        <span className="text-[22px] leading-none">{c.cropEmoji}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-bold truncate" style={{ color: 'var(--c-text)' }}>{c.cropName}</p>
+          {showAcres && <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>{c.acres} ac</p>}
         </div>
-        <span className="text-[13px] font-bold shrink-0"
-          style={{ color: c.isReady ? '#8A9A5B' : c.cropColor }}>
-          {c.isReady ? '🎯 Ready' : `${c.daysToWindow}d to harvest`}
+        <span className="text-[12px] font-bold px-2.5 py-1 rounded-full shrink-0"
+          style={c.isReady ? { background: '#8A9A5B', color: '#fff' } : { background: `${c.cropColor}26`, color: 'var(--c-text)' }}>
+          {c.isReady ? 'Ready to harvest' : `${c.daysToWindow} days to go`}
         </span>
       </div>
 
-      <div className="h-1.5 bg-black/25 rounded-full overflow-hidden">
-        <div className="h-full rounded-full transition-all"
-          style={{ width: `${c.progressPct}%`, background: c.cropColor }}/>
+      <div className="mt-3 h-2 rounded-full overflow-hidden" style={{ background: 'var(--c-ghost)' }}>
+        <div className="h-full rounded-full" style={{ width: `${c.progressPct}%`, background: c.cropColor }}/>
+      </div>
+      <div className="flex justify-between text-[11px] mt-1" style={{ color: 'var(--c-faint)' }}>
+        <span>Day {c.daysSinceSow} of {c.totalDays}</span><span>{c.progressPct}%</span>
       </div>
 
-      <div className="flex items-center justify-between text-[12px] text-white/40 mt-1.5">
-        <span>Day {c.daysSinceSow} of {c.totalDays}</span>
-        {sownOn && <span>Sown {sownOn}{harvestOn ? ` → ${harvestOn}` : ''}</span>}
+      <div className="grid grid-cols-2 gap-2 mt-2.5">
+        <Fact Icon={Sprout} label="Sown" value={sownOn || '—'} />
+        <Fact Icon={CalendarClock} label="Harvest from" value={harvestOn || '—'} />
       </div>
     </div>
   )
 }
 
-// Cost is real (issues + labour actually logged); yield and value are the crop
-// master's estimate. The margin is the one number the owner opens this card for,
-// so it gets its own line rather than being left as mental arithmetic.
+function Fact({ Icon, label, value, color }) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 min-w-0" style={{ background: 'var(--c-card)' }}>
+      <Icon size={15} className="shrink-0" style={{ color: color || 'var(--c-muted)' }} />
+      <div className="min-w-0">
+        <p className="text-[10px] uppercase tracking-wide font-semibold" style={{ color: 'var(--c-faint)' }}>{label}</p>
+        <p className="text-[13px] font-bold truncate tabular-nums" style={{ color: color || 'var(--c-text)' }}>{value}</p>
+      </div>
+    </div>
+  )
+}
+
+// Cost is real (issues + labour + pre-app spend); yield and value are the crop
+// master's estimate. The margin is the number the owner opens this for.
 function MoneyStrip({ cost, yieldQtl, revenue }) {
   const margin = Number(revenue || 0) - Number(cost || 0)
-  const good   = margin >= 0
-  const tone   = good ? '#8A9A5B' : '#E24B4A'
+  const tone   = margin >= 0 ? '#8A9A5B' : '#E24B4A'
+  const spentPct = Number(revenue) > 0 ? Math.min(100, Math.round((Number(cost || 0) / Number(revenue)) * 100)) : 0
   return (
-    <div>
+    <div className="rounded-2xl border p-3" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="Season cost" value={moneyK(cost)} />
-        <Stat label="Est. yield"  value={`${yieldQtl || 0} qtl`} />
-        <Stat label="Est. value"  value={moneyK(revenue)} />
+        <Fact Icon={Wallet} label="Spent" value={moneyK(cost)} color="#E24B4A" />
+        <Fact Icon={Wheat} label="Yield" value={`${yieldQtl || 0} q`} />
+        <Fact Icon={IndianRupee} label="Value" value={moneyK(revenue)} color="#8A9A5B" />
       </div>
       {Number(revenue || 0) > 0 && (
-        <div className="flex items-center justify-between mt-2 px-3 py-2 rounded-xl border"
-          style={{ borderColor: `${tone}25`, background: `${tone}10` }}>
-          <span className="text-[13px] text-white/55">Expected margin</span>
-          <span className="text-xs font-bold" style={{ color: tone }}>
-            {good ? '+' : '−'}{moneyK(Math.abs(margin))}
-          </span>
+        <div className="mt-2.5">
+          <div className="flex justify-between text-[12px]">
+            <span style={{ color: 'var(--c-muted)' }}>Expected margin</span>
+            <span className="font-bold" style={{ color: tone }}>{margin >= 0 ? '+' : '−'}{moneyK(Math.abs(margin))}</span>
+          </div>
+          <div className="mt-1.5 h-1.5 rounded-full overflow-hidden" style={{ background: '#8A9A5B33' }}>
+            <div className="h-full rounded-full" style={{ width: `${spentPct}%`, background: '#E24B4A' }} />
+          </div>
+          <p className="text-[11px] mt-1" style={{ color: 'var(--c-faint)' }}>{spentPct}% of expected value spent</p>
         </div>
       )}
     </div>
   )
 }
 
-// Trees are attached to a plot in the database (tree_plantings.plot_id) and were
-// already counted on the map label. This is the same figure, broken out.
 function TreeBlock({ trees }) {
   if (!trees?.total) return null
   return (
-    <Section icon="🌳" title="Trees on this plot" right={`${trees.total.toLocaleString('en-IN')} trees`}>
+    <Section Icon={TreePine} title="Trees" right={`${trees.total.toLocaleString('en-IN')}`}>
       <div className="flex flex-wrap gap-1.5">
-        {trees.fruit  > 0 && <Chip color="#86EFAC">🥭 Fruit {trees.fruit.toLocaleString('en-IN')}</Chip>}
-        {trees.timber > 0 && <Chip color="#E0B080">🪵 Timber {trees.timber.toLocaleString('en-IN')}</Chip>}
+        {trees.fruit  > 0 && <Chip color="#8A9A5B">Fruit {trees.fruit.toLocaleString('en-IN')}</Chip>}
+        {trees.timber > 0 && <Chip color="#BA7517">Timber {trees.timber.toLocaleString('en-IN')}</Chip>}
       </div>
       {trees.names?.length > 0 && (
-        <p className="text-[12px] text-white/35 leading-relaxed mt-2">{trees.names.join(' · ')}</p>
+        <p className="text-[12px] leading-relaxed mt-2" style={{ color: 'var(--c-muted)' }}>{trees.names.join(' · ')}</p>
       )}
     </Section>
   )
 }
 
-// Livestock standing on the plot — livestock_master.plot_id, added in 0021.
-// Named animals are grouped by species so "🐃 Buffalo · Rani, Kali" is one line;
-// a flock is a number and gets its own line with its count.
 function StockBlock({ stock }) {
   const herd   = Object.values(stock?.herd || {})
   const flocks = stock?.flocks || []
   if (!herd.length && !flocks.length) return null
-
-  const counts = [
-    stock.head  ? `${stock.head} head`   : null,
-    stock.birds ? `${stock.birds} birds` : null,
-  ].filter(Boolean).join(' · ')
-
+  const counts = [stock.head ? `${stock.head} head` : null, stock.birds ? `${stock.birds} birds` : null].filter(Boolean).join(' · ')
   return (
-    <Section icon="🐄" title="Livestock kept here" right={counts}>
+    <Section Icon={PawPrint} title="Livestock" right={counts}>
       <div className="space-y-1.5">
         {herd.map(g => (
           <div key={g.label} className="flex items-center gap-2 text-[13px] min-w-0">
             <span className="shrink-0">{g.emoji}</span>
-            <span className="text-white/70 capitalize shrink-0">{g.label}</span>
-            <span className="text-white/20 shrink-0">·</span>
-            <span className="text-white/45 truncate">{g.names.join(', ')}</span>
+            <span className="capitalize shrink-0 font-semibold" style={{ color: 'var(--c-text)' }}>{g.label}</span>
+            <span className="truncate" style={{ color: 'var(--c-muted)' }}>{g.names.join(', ')}</span>
           </div>
         ))}
         {flocks.map(f => (
           <div key={f.id} className="flex items-center gap-2 text-[13px] min-w-0">
             <span className="shrink-0">{f.emoji}</span>
-            <span className="text-white/70 truncate">{f.name}</span>
-            <span className="text-white/20 shrink-0">·</span>
-            <span className="text-white/45 shrink-0">{f.count} birds</span>
+            <span className="truncate font-semibold" style={{ color: 'var(--c-text)' }}>{f.name}</span>
+            <span className="shrink-0" style={{ color: 'var(--c-muted)' }}>{f.count} birds</span>
           </div>
         ))}
       </div>
@@ -1124,14 +1079,17 @@ function StockBlock({ stock }) {
   )
 }
 
-function Section({ icon, title, right, children }) {
+function Section({ Icon, title, right, children }) {
   return (
-    <div className="rounded-xl bg-white/4 border border-white/8 p-3">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="text-[13px] font-semibold text-white/70 flex items-center gap-1.5">
-          <span>{icon}</span>{title}
+    <div className="rounded-2xl border p-3.5" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <p className="text-[13px] font-bold flex items-center gap-2" style={{ color: 'var(--c-text)' }}>
+          <span className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--c-ghost)' }}>
+            <Icon size={14} style={{ color: '#8A9A5B' }} />
+          </span>
+          {title}
         </p>
-        {right && <span className="text-[12px] font-bold text-white/50 shrink-0">{right}</span>}
+        {right && <span className="text-[12px] font-bold shrink-0" style={{ color: 'var(--c-muted)' }}>{right}</span>}
       </div>
       {children}
     </div>
@@ -1140,29 +1098,138 @@ function Section({ icon, title, right, children }) {
 
 function Chip({ color, children }) {
   return (
-    <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full"
-      style={{ color, background: `${color}18`, border: `1px solid ${color}30` }}>
+    <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full" style={{ color, background: `${color}1F` }}>
       {children}
     </span>
   )
 }
 
-function TimelineRow({ icon, label, sub, done, highlight }) {
+function TimelineRow({ icon, label, sub, highlight }) {
   return (
-    <div className={`flex items-center gap-3 px-3 py-2 rounded-lg ${highlight ? 'bg-[#BA7517]/10 border border-[#BA7517]/20' : 'bg-white/4'}`}>
+    <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl"
+      style={{ background: highlight ? '#BA751714' : 'var(--c-ghost)' }}>
       <span className="shrink-0">{icon}</span>
-      <span className={`flex-1 text-xs min-w-0 truncate ${done ? 'text-white/50' : highlight ? 'text-white' : 'text-white/70'}`}>{label}</span>
-      <span className={`text-[12px] shrink-0 ${highlight ? 'text-[#BA7517] font-semibold' : 'text-white/30'}`}>{sub}</span>
+      <span className="flex-1 text-[13px] min-w-0 truncate" style={{ color: 'var(--c-text)' }}>{label}</span>
+      <span className="text-[12px] shrink-0 font-semibold" style={{ color: highlight ? '#BA7517' : 'var(--c-faint)' }}>{sub}</span>
     </div>
   )
 }
 
-function Stat({ label, value, color }) {
+// ── Active Crops panel ────────────────────────────────────────────────────────
+const DIVISIONS = [
+  ['ready',   'Ready to harvest', '#8A9A5B'],
+  ['soon',    'Within 30 days',   '#BA7517'],
+  ['growing', 'Growing',          '#4169E1'],
+]
+
+function CropsPanel({ open, groups, totals, onClose, onPlot }) {
+  const div = divideGroups(groups)
   return (
-    <div className="bg-white/5 rounded-xl p-3 border border-white/8">
-      <p className="text-[12px] text-white/40 mb-1">{label}</p>
-      <p className="text-sm font-semibold" style={color ? { color } : { color:'#fff' }}>{value}</p>
+    <div className="absolute top-0 bottom-0 left-0 z-40 flex flex-col transition-transform duration-300 ease-out"
+      style={{ width: 'min(330px, 88vw)', background: 'var(--c-nav)', transform: open ? 'none' : 'translateX(-105%)',
+               boxShadow: open ? '8px 0 32px rgba(0,0,0,0.35)' : 'none' }}>
+      <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-3 border-b" style={{ borderColor: 'var(--c-border)' }}>
+        <Sprout size={18} style={{ color: '#8A9A5B' }} />
+        <p className="flex-1 text-[16px] font-bold" style={{ color: 'var(--c-text)' }}>Active crops</p>
+        <button onClick={onClose} aria-label="Close"
+          className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
+          <ChevronLeft size={17}/>
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3.5 pt-3 space-y-3"
+        style={{ paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }}>
+        {/* Farm head */}
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            ['Cropped', `${totals.cropped} ac`, '#8A9A5B'],
+            ['Fallow',  `${totals.fallowAcres} ac`, '#888780'],
+            ['Ready',   `${div.ready.reduce((s, g) => s + g.ready, 0)} plots`, '#BA7517'],
+          ].map(([l, v, c]) => (
+            <div key={l} className="rounded-xl p-2.5 text-center border" style={{ background: `${c}1A`, borderColor: `${c}33` }}>
+              <p className="text-[11px]" style={{ color: 'var(--c-muted)' }}>{l}</p>
+              <p className="text-[13px] font-bold tabular-nums" style={{ color: c }}>{v}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl border px-3 py-2.5 flex items-center justify-between text-[12px]"
+          style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+          <span style={{ color: 'var(--c-muted)' }}>Spent <b style={{ color: '#E24B4A' }}>{moneyK(totals.cost)}</b></span>
+          <span style={{ color: 'var(--c-muted)' }}>Expected <b style={{ color: '#8A9A5B' }}>{moneyK(totals.revenue)}</b></span>
+        </div>
+
+        {DIVISIONS.map(([key, title, color]) => div[key].length > 0 && (
+          <div key={key} className="space-y-2">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider pt-1" style={{ color }}>
+              <span className="w-2 h-2 rounded-full" style={{ background: color }} />{title}
+              <span className="ml-auto text-[11px] font-semibold normal-case tracking-normal" style={{ color: 'var(--c-faint)' }}>
+                {div[key].reduce((s, g) => s + g.acres, 0).toFixed(1)} ac
+              </span>
+            </p>
+            {div[key].map(g => <CropGroupCard key={g.crop} g={g} onPlot={onPlot} />)}
+          </div>
+        ))}
+
+        {totals.fallow.length > 0 && (
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider pt-1" style={{ color: 'var(--c-faint)' }}>
+              <span className="w-2 h-2 rounded-full" style={{ background: '#888780' }} />Fallow
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {totals.fallow.map(f => (
+                <button key={f.id} onClick={() => onPlot(f.id)}
+                  className="text-[12px] font-semibold px-2.5 py-1 rounded-full"
+                  style={{ background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+                  {f.name}{f.acres ? ` · ${f.acres} ac` : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
+function CropGroupCard({ g, onPlot }) {
+  const margin = g.estRevenue - g.cost
+  return (
+    <div className="rounded-2xl border p-3" style={{ borderColor: `${g.color}40`, background: `${g.color}10` }}>
+      <div className="flex items-center gap-2.5">
+        <span className="text-[22px] leading-none">{g.emoji}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-bold truncate" style={{ color: 'var(--c-text)' }}>{g.crop}</p>
+          <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>{g.acres} ac · {g.plots.length} {g.plots.length === 1 ? 'plot' : 'plots'}</p>
+        </div>
+        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0"
+          style={g.stage === 'ready' ? { background: '#8A9A5B', color: '#fff' } : { background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+          {g.stage === 'ready' ? 'Ready' : `${g.nearestDays}d`}
+        </span>
+      </div>
+      <div className="mt-2.5 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--c-ghost)' }}>
+        <div className="h-full rounded-full" style={{ width: `${g.progress}%`, background: g.color }} />
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
+        {[
+          ['Yield', `${g.estYield} q`, 'var(--c-text)'],
+          ['Value', moneyK(g.estRevenue), '#8A9A5B'],
+          ['Margin', `${margin >= 0 ? '+' : '−'}${moneyK(Math.abs(margin))}`, margin >= 0 ? '#8A9A5B' : '#E24B4A'],
+        ].map(([l, v, c]) => (
+          <div key={l} className="rounded-lg py-1.5" style={{ background: 'var(--c-card)' }}>
+            <p className="text-[10px] uppercase font-semibold" style={{ color: 'var(--c-faint)' }}>{l}</p>
+            <p className="text-[12px] font-bold tabular-nums" style={{ color: c }}>{v}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1 mt-2.5">
+        {g.plots.map(pl => (
+          <button key={pl.id + (pl.days ?? '')} onClick={() => onPlot(pl.id)}
+            className="text-[11px] font-semibold px-2 py-1 rounded-full flex items-center gap-1"
+            style={{ background: 'var(--c-card)', color: 'var(--c-sub)', border: '1px solid var(--c-border)' }}>
+            {pl.name}<span style={{ color: pl.ready ? '#8A9A5B' : 'var(--c-faint)' }}>{pl.ready ? '✓' : `${pl.days}d`}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

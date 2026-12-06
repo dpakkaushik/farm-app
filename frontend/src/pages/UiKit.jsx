@@ -18,6 +18,7 @@ import Labour from './Labour'
 import Livestock from './Livestock'
 import LedgerPage from './LedgerPage'
 import Trees from './Trees'
+import Field from './Field'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
 import ProfileMenu from '../components/ProfileMenu'
@@ -42,20 +43,26 @@ const d = (n) => {
 }
 const TODAY_STR = d(0)
 
+// Corners near the real farm, so the Field screen draws them on the map.
+const sq = (lng, lat, w = 0.0012, h = 0.0009) => ({
+  point_a_lng: lng, point_a_lat: lat + h, point_b_lng: lng + w, point_b_lat: lat + h,
+  point_c_lng: lng + w, point_c_lat: lat, point_d_lng: lng, point_d_lat: lat,
+})
 const PLOTS = [
-  { id: 'p1', name: 'Plot E1', area_acres: 4.5 },
-  { id: 'p2', name: 'Plot F',  area_acres: 6 },
-  { id: 'p3', name: 'Back field', area_acres: 3.2 },
+  { id: 'p1', name: 'Plot E1', area_acres: 4.5, ...sq(80.4840, 28.5070) },
+  { id: 'p2', name: 'Plot F',  area_acres: 6,   ...sq(80.4855, 28.5070) },
+  { id: 'p3', name: 'Back field', area_acres: 3.2, ...sq(80.4840, 28.5058) },
+  { id: 'p4', name: 'Plot K',  area_acres: 2.4, ...sq(80.4855, 28.5058) },
 ]
 
 const CROPS = [
   { id: 'c1', name: 'Sugarcane', emoji: '🎋', duration_days: 330, harvest_window_days: 30,
-    yield_per_acre: 350, pricePerQtl: 370, varietyCategory: 'early',
+    yield_per_acre: 350, yieldPerAcre: 350, color: '#4FA36B', pricePerQtl: 370, varietyCategory: 'early',
     activities: [{ day: 45, type: 'weeding', label: 'First weeding' }, { day: 90, type: 'fertilizer', label: 'Fertilizer' }] },
   { id: 'c2', name: 'Paddy', emoji: '🌾', duration_days: 120, harvest_window_days: 14,
-    yield_per_acre: 25, pricePerQtl: 2300, activities: [{ day: 20, type: 'irrigation', label: 'Irrigation' }] },
+    yield_per_acre: 25, yieldPerAcre: 25, color: '#D4B44A', pricePerQtl: 2300, activities: [{ day: 20, type: 'irrigation', label: 'Irrigation' }] },
   { id: 'c3', name: 'Wheat', emoji: '🌾', duration_days: 140, harvest_window_days: 14,
-    yield_per_acre: 20, pricePerQtl: 2400, activities: [{ day: 30, type: 'fertilizer', label: 'Top dressing' }] },
+    yield_per_acre: 20, yieldPerAcre: 20, color: '#C98A3A', pricePerQtl: 2400, activities: [{ day: 30, type: 'fertilizer', label: 'Top dressing' }] },
 ]
 
 const CYCLES = [
@@ -328,6 +335,7 @@ function DrawerDemo() {
 
 const SCREENS = {
   drawer:    { label: 'Drawer',    Component: DrawerDemo },
+  field:     { label: 'Field',     Component: Field },
   today:     { label: 'Today',     Component: Today },
   harvest:   { label: 'Harvest',   Component: Harvest },
   resources: { label: 'Resources', Component: ResourcesPage },

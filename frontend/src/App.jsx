@@ -209,7 +209,7 @@ export default function App() {
             tabs instead, and px-1 matches py-1 so the inset is the same 4px on
             all four sides — the pill reads as nested in the bar, not adrift in
             it. */}
-        <div className="pointer-events-auto w-full max-w-[380px] flex items-center justify-between rounded-full px-1.5 py-1 shadow-2xl backdrop-blur-md"
+        <div className="pointer-events-auto flex items-center justify-center gap-1 rounded-full p-1.5 shadow-2xl backdrop-blur-md"
           style={{ background: 'rgba(32,37,19,0.92)', border: '1px solid rgba(255,255,255,0.10)',
                    boxShadow: '0 8px 28px rgba(0,0,0,0.4)' }}>
           {NAV.map(({ to, label, Icon }) => (
@@ -219,12 +219,12 @@ export default function App() {
                 // stay icon-only (owner, 27 Aug — he missed the labels, and the
                 // bar had to get smaller, so only one label is ever drawn). The
                 // label replaces the dot that used to mark the active tab.
-                <div className="nav-tab flex items-center gap-1.5 h-9 rounded-full"
+                <div className="nav-tab flex items-center gap-2 h-12 rounded-full"
                   style={{ background: isActive ? '#8A9A5B' : 'transparent',
                            boxShadow: isActive ? '0 2px 10px rgba(138,154,91,0.45)' : 'none',
-                           padding: isActive ? '0 14px' : '0 16px' }}>
+                           padding: isActive ? '0 18px 0 16px' : '0 15px' }}>
                   <span className={`relative flex items-center justify-center ${isActive ? 'nav-pop' : ''}`}>
-                    <Icon size={17} strokeWidth={isActive ? 2.3 : 1.8}
+                    <Icon size={22} strokeWidth={isActive ? 2.3 : 1.8}
                       style={{ color: isActive ? '#fff' : 'rgba(255,255,255,0.55)' }} />
                     {to === '/media' && mediaUnread > 0 && (
                       <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] bg-[#E24B4A] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-0.5">
@@ -233,7 +233,7 @@ export default function App() {
                     )}
                   </span>
                   {isActive && (
-                    <span className="nav-label text-[12px] font-bold text-white whitespace-nowrap overflow-hidden">{label}</span>
+                    <span className="nav-label text-[14px] font-bold text-white whitespace-nowrap overflow-hidden">{label}</span>
                   )}
                 </div>
               )}

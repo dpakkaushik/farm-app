@@ -45,18 +45,26 @@ const WORK_ITEMS = [
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
 ]
 
-// Masters opens like Livestock: one page per master under /admin/<slug>.
-// Users left this list for Team & access (/admin/users still works).
+// Masters is ALL of farm setup now (owner, 7 Dec: "teams and roles, opening
+// balances also in masters … open the category completely under farm setup,
+// divide the sections into right parts"). One row expands to four sections;
+// a child with `panel`/`action` opens in place instead of a page.
 const MASTERS_ITEM = {
   to: '/admin', label: 'Masters', Icon: Database, param: 'tab', defaultGroup: 'crops', children: [
+    { section: 'Land & crops' },
+    { group: 'plots',     label: 'Plots',     Icon: LandPlot  },
     { group: 'crops',     label: 'Crops',     Icon: Sprout    },
     { group: 'cycles',    label: 'Cycles',    Icon: RefreshCw },
-    { group: 'plots',     label: 'Plots',     Icon: LandPlot  },
-    { group: 'inventory', label: 'Inventory', Icon: Package   },
+    { section: 'People' },
+    { panel: 'team',      label: 'Team & Roles', Icon: UsersRound },
     { group: 'manpower',  label: 'Manpower',  Icon: Users     },
+    { section: 'Stock & work' },
+    { group: 'inventory', label: 'Inventory', Icon: Package   },
     { group: 'activity',  label: 'Activity',  Icon: Activity  },
+    { section: 'Money' },
     { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
     { group: 'partners',  label: 'Partners',  Icon: Briefcase },
+    { action: 'opening',  label: 'Opening balances', Icon: ClipboardList },
   ],
 }
 
@@ -184,11 +192,25 @@ export default function ProfileMenu() {
         <Row icon={Icon} label={label} onClick={() => toggleNav(to)}
           active={onPath(to)}
           trailing={<Chevron size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
-        {expanded && children.map(child => (
-          <Row key={child.group} indent icon={child.Icon} label={child.label}
-            onClick={() => go(`${to}/${child.group}`)}
-            active={isChildActive(item, child)} />
-        ))}
+        {expanded && children.map((child, i) => {
+          if (child.section) return (
+            <p key={`s${i}`} className="pl-[2.6rem] pr-4 pt-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider"
+              style={{ color: 'var(--c-faint)' }}>{child.section}</p>
+          )
+          if (child.panel) return (
+            <Row key={child.panel} indent icon={child.Icon} label={child.label}
+              onClick={() => setPanel(child.panel)} trailing={<Opens />} />
+          )
+          if (child.action === 'opening') return (
+            <Row key="opening" indent icon={child.Icon} label={child.label}
+              onClick={openOpening} active={location.pathname === '/go-live'} />
+          )
+          return (
+            <Row key={child.group} indent icon={child.Icon} label={child.label}
+              onClick={() => go(`${to}/${child.group}`)}
+              active={isChildActive(item, child)} />
+          )
+        })}
       </div>
     )
   }
@@ -343,10 +365,7 @@ export default function ProfileMenu() {
               {admin && (
                 <>
                   <SectionLabel>Farm setup</SectionLabel>
-                  <Row icon={UsersRound}  label="Team & Roles" onClick={() => setPanel('team')} trailing={<Opens />} />
                   {renderItem(MASTERS_ITEM)}
-                  <Row icon={ClipboardList} label="Opening balances" onClick={openOpening}
-                    active={location.pathname === '/go-live'} />
                   {profile?.is_super_admin && (
                     <Row icon={Shield} label="Super admin"
                       onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />

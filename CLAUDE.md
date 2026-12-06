@@ -11,7 +11,7 @@
 > every session; the `docs/HANDOFF-*.md` files do not. So the state that must never be lost
 > lives here, and the long reasoning lives in the handoff this section points at.
 
-**Last updated:** 2026-12-07, 9th round (**farms live in the drawer's switcher, Team & Roles rebuilt, Go-live folded into Opening balances, quick filters on every register, profile panel redesigned**) · 8th round: one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
+**Last updated:** 2026-12-07, 10th round (**the Field map rebuilt — head, tools, Add plot, weather sheet, plot sheet, Active Crops panel; Masters holds all of farm setup; bigger nav**) · 9th round (**farms live in the drawer's switcher, Team & Roles rebuilt, Go-live folded into Opening balances, quick filters on every register, profile panel redesigned**) · 8th round: one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
 
 **Just done (7 Dec) — four asks in one message.** (1) **Bottom nav smaller**: 32px pills in a
 40px bar, 16px icons, 12px label, and the bar is capped at **300px and centred**, not phone-wide.
@@ -127,6 +127,41 @@ their colour. (4) **Dark `--c-input` is graphite `#232833`, was navy `#313d5e`**
 form looked like another app. Verified at 360px over `/uikit`, which gained Ledger, Masters
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
+
+**10th round — the Field map, rebuilt.** His list: *"teams and roles, opening balances also in
+masters … divide the sections into right parts … hi jishnu farms should be removed, z.15.0 thing
+should be removed … top right filter option … add plot better button and placement … weather
+widget … proper details … clicking on plot … reimagined completely … farm heading … top left
+with user name and weather … navbar bigger but icons closer"*, then *"active crops panel
+reimagined with more info and divisions"*. (1) **Drawer: Farm setup = one Masters row** in four
+sections — Land & crops (Plots, Crops, Cycles) · People (**Team & Roles** › panel, Manpower) ·
+Stock & work (Inventory, Activity) · Money (Buyers, Partners, **Opening balances** → its sheet).
+A MASTERS_ITEM child is `{section}` | `{panel}` | `{action:'opening'}` | `{group}`. (2) **Field
+head, top-left**: farm name over `first name · acres · N at work`, and a weather chip (icon +
+temp) that opens [`WeatherSheet`](frontend/src/components/WeatherSheet.jsx) — hero, **farm calls**
+(spray? irrigate? heat? frost? — `farmCalls` in `lib/weather.js`), next 24 hours, 8 detail tiles
+(humidity, wind + compass + gusts, rain today, UV, water loss ET₀, rain this week, sunrise,
+sunset), 7-day rows with a range bar. The Open-Meteo URL now asks for hourly + more daily fields;
+`useWeather` returns `hourly`. **The "Hi … · Farm" pill and the `z 15.0` badge are deleted.**
+(3) **Right column**: the tools button (44px glass) opens ONE labelled card beside it — Zoom −/+,
+Go to a point ›, Plan overlay › (ON badge) — and the coordinate/overlay panels open in that place
+with a ‹ back; **Add plot is a 44×52 sage tile "+ Plot" directly under the tools button.** Map
+chrome shares `.map-glass` (dark glass in both themes — it sits on a photo). (4) **The plot
+sheet is themed** — it hard-coded white text on `var(--c-nav)`, so in LIGHT mode it was blank:
+crop tile + name + stage/acres chips, a card per cycle (status pill, progress, Sown / Harvest from),
+Spent·Yield·Value tiles with a spent-of-value bar, icon-headed Trees / Livestock / Activity
+sections, Photos + (when ready) Harvest buttons. (5) **Active Crops panel** — a full-height
+themed panel from a sage edge tab (sprout + count): Cropped / Fallow / Ready tiles, Spent vs
+Expected, then **Ready to harvest · Within 30 days · Growing** with a card per crop (acres, plots,
+progress, yield/value/margin, plot chips that open the plot sheet), then Fallow plot chips. Logic
+in [`lib/fieldSummary.js`](frontend/src/lib/fieldSummary.js) (**7 specs with the weather helpers,
+497 green**) — and it fixes a real fault: **a mixed plot used to credit EACH crop with the whole
+plot's acres**; a crop's acres are its cycle's. (6) **Nav**: 48px pills, 22px icons, 14px label,
+the bar hugs its tabs (`gap-1`, no full width); page tail clearance 76→86px, Field legend 104px.
+**`/uikit?screen=field` now exists** (fixture plots got corners near the farm and a fallow Plot K)
+— the Field map was never visible to the harness before; live Open-Meteo data loads there.
+Checked at 360px: head, tools card, crops panel, plot sheet dark + light, weather sheet, Masters
+sections — zero page errors. **Not visually checked: the nav** (`/uikit` renders no App shell).
 
 **9th round — the drawer's setup half, rebuilt; quick filters everywhere.** His asks: *"merge farm
 option … with the heading under view profile, should not be a separate page … add farm from
