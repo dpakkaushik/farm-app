@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { hapticTarget, registerHaptics } from '../haptics'
+import { hapticTarget, registerHaptics, TAP_MS } from '../haptics'
 
 // A minimal element: `control` is what closest(CONTROL) resolves to (itself,
 // an ancestor, or null); `inDisabledFieldset` answers the fieldset check.
@@ -39,23 +39,33 @@ describe('registerHaptics', () => {
     return (target) => handler?.({ target })
   }
 
-  it('uses the native impact inside the app', () => {
+  const settle = () => new Promise(r => setTimeout(r, 0))
+
+  it('uses the native impact inside the app', async () => {
     const impact = vi.fn(); const vibrate = vi.fn()
     const click = wire({ isNative: () => true, impact, vibrate })
-    click(el())
+    click(el()); await settle()
     expect(impact).toHaveBeenCalledTimes(1)
     expect(vibrate).not.toHaveBeenCalled()
   })
-  it('falls back to a short vibrate on the web', () => {
+  it('falls back to vibrate when the native plugin is missing from the APK', async () => {
+    const vibrate = vi.fn()
+    const click = wire({ isNative: () => true,
+      impact: () => Promise.reject(new Error('not implemented')), vibrate })
+    click(el()); await settle()
+    expect(vibrate).toHaveBeenCalledWith(TAP_MS)
+  })
+  it('buzzes long enough to feel on the web — 8ms was imperceptible', () => {
     const vibrate = vi.fn()
     const click = wire({ isNative: () => false, impact: vi.fn(), vibrate })
     click(el())
-    expect(vibrate).toHaveBeenCalledWith(8)
+    expect(vibrate).toHaveBeenCalledWith(TAP_MS)
+    expect(TAP_MS).toBeGreaterThanOrEqual(20)
   })
-  it('does nothing for a click that is not on a control', () => {
+  it('does nothing for a click that is not on a control', async () => {
     const impact = vi.fn()
     const click = wire({ isNative: () => true, impact })
-    click(plain)
+    click(plain); await settle()
     expect(impact).not.toHaveBeenCalled()
   })
   it('registers no listener where there is no motor at all', () => {
@@ -63,8 +73,10 @@ describe('registerHaptics', () => {
     registerHaptics({ isNative: () => false, impact: vi.fn(), listen })
     expect(listen).not.toHaveBeenCalled()
   })
-  it('never lets a motor failure escape into the click', () => {
-    const click = wire({ isNative: () => true, impact: () => { throw new Error('no motor') } })
+  it('never lets a motor failure escape into the click', async () => {
+    const click = wire({ isNative: () => true, impact: () => { throw new Error('no motor') },
+      vibrate: () => { throw new Error('no motor either') } })
     expect(() => click(el())).not.toThrow()
+    await settle()
   })
 })

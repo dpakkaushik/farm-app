@@ -1,9 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { X, Database, Settings, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3, Sun, Moon, LogOut, Pencil, Info, LifeBuoy, ClipboardList, ChevronDown, ChevronUp } from 'lucide-react'
+import { X, Database, Settings, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3, LogOut, Pencil, Info, LifeBuoy, ClipboardList, ChevronDown, ChevronUp, Sprout, RefreshCw, LandPlot, Activity, UserCog, Handshake, Briefcase } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
-import { useThemeStore } from '../store/theme'
 import ManageFarmsModal from './ManageFarmsModal'
 import AboutModal from './AboutModal'
 import useBackClose from '../hooks/useBackClose'
@@ -17,7 +16,7 @@ const SUPPORT_EMAIL = 'deepakkaushik@pallitrans.com'
 const NAV_ITEMS = [
   { to: '/resources', label: 'Resources', Icon: Package    },
   { to: '/labour',     label: 'People',    Icon: Users      },
-  { to: '/livestock',  label: 'Livestock', Icon: PawPrint, children: [
+  { to: '/livestock',  label: 'Livestock', Icon: PawPrint, param: 'group', defaultGroup: 'animals', children: [
       { group: 'pets',    label: 'Pets',    Icon: Dog  },
       { group: 'birds',   label: 'Birds',   Icon: Bird },
       { group: 'animals', label: 'Animals', Icon: Beef },
@@ -26,6 +25,22 @@ const NAV_ITEMS = [
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
   { to: '/reports',    label: 'Reports',   Icon: BarChart3  },
 ]
+
+// Masters opens like Livestock: one page per master under /admin/<slug>
+// (owner, 7 Dec). The old /admin?tab=Plots form still lands on the right child.
+const MASTERS_ITEM = {
+  to: '/admin', label: 'Masters', Icon: Database, param: 'tab', defaultGroup: 'crops', children: [
+    { group: 'crops',     label: 'Crops',     Icon: Sprout    },
+    { group: 'cycles',    label: 'Cycles',    Icon: RefreshCw },
+    { group: 'plots',     label: 'Plots',     Icon: LandPlot  },
+    { group: 'inventory', label: 'Inventory', Icon: Package   },
+    { group: 'manpower',  label: 'Manpower',  Icon: Users     },
+    { group: 'activity',  label: 'Activity',  Icon: Activity  },
+    { group: 'users',     label: 'Users',     Icon: UserCog   },
+    { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
+    { group: 'partners',  label: 'Partners',  Icon: Briefcase },
+  ],
+}
 
 // Harvest and Reports are read-only views the owner needs — everything else in
 // NAV_ITEMS is a manager-only workflow.
@@ -72,12 +87,10 @@ export default function ProfileMenu() {
   const location = useLocation()
 
   const { profile, farms, activeFarmId, switchFarm, logout } = useAuthStore()
-  const { theme, toggle } = useThemeStore()
   // Compute role directly — Zustand getters don't survive set() shallow-merge
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
   const admin   = isAdmin(activeFarmRole)
   const manager = isManager(activeFarmRole)
-  const isDark  = theme === 'dark'
 
   // Stays mounted behind the avatar, so the drawer's own flag says when it counts
   useBackClose(() => setOpen(false), open)
@@ -104,10 +117,36 @@ export default function ProfileMenu() {
   const toggleNav = to => setNavOpen(isNavOpen(to) ? '' : to)
 
   // The child is a page, so it is current whenever you are on it — whichever of
-  // its own tabs you happen to have open. Bare /livestock falls back to the herd,
-  // which is the page it renders.
-  const isChildActive = (parent, child) => location.pathname === `${parent.to}/${child.group}`
-    || (location.pathname === parent.to && child.group === 'animals')
+  // its own tabs you happen to have open. A bare parent path falls back to its
+  // query param (?group= / ?tab=), then to its default child — the page it renders.
+  const isChildActive = (parent, child) => {
+    if (location.pathname === `${parent.to}/${child.group}`) return true
+    if (location.pathname !== parent.to) return false
+    const q = new URLSearchParams(location.search).get(parent.param)
+    return (q ? q.toLowerCase() : parent.defaultGroup) === child.group
+  }
+
+  // One renderer for a plain row and an expandable one, so Masters and
+  // Livestock open the same way.
+  const renderItem = (item) => {
+    const { to, label, Icon, children } = item
+    if (!children)
+      return <Row key={to} icon={Icon} label={label} onClick={() => go(to)} active={location.pathname === to} />
+    const expanded = isNavOpen(to)
+    const Chevron  = expanded ? ChevronUp : ChevronDown
+    return (
+      <div key={to}>
+        <Row icon={Icon} label={label} onClick={() => toggleNav(to)}
+          active={onPath(to)}
+          trailing={<Chevron size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
+        {expanded && children.map(child => (
+          <Row key={child.group} indent icon={child.Icon} label={child.label}
+            onClick={() => go(`${to}/${child.group}`)}
+            active={isChildActive(item, child)} />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div ref={ref}>
@@ -173,31 +212,12 @@ export default function ProfileMenu() {
             onClick={() => { setShowManage(true); setOpen(false) }} />
 
           <SectionLabel>Go to</SectionLabel>
-          {NAV_ITEMS.filter(item => VIEWER_PATHS.has(item.to) || manager).map(item => {
-            const { to, label, Icon, children } = item
-            if (!children)
-              return <Row key={to} icon={Icon} label={label} onClick={() => go(to)} active={location.pathname === to} />
-            const expanded = isNavOpen(to)
-            const Chevron  = expanded ? ChevronUp : ChevronDown
-            return (
-              <div key={to}>
-                <Row icon={Icon} label={label} onClick={() => toggleNav(to)}
-                  active={onPath(to)}
-                  trailing={<Chevron size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
-                {expanded && children.map(child => (
-                  <Row key={child.group} indent icon={child.Icon} label={child.label}
-                    onClick={() => go(`${to}/${child.group}`)}
-                    active={isChildActive(item, child)} />
-                ))}
-              </div>
-            )
-          })}
+          {NAV_ITEMS.filter(item => VIEWER_PATHS.has(item.to) || manager).map(renderItem)}
 
           {admin && (
             <>
               <SectionLabel>Admin</SectionLabel>
-              <Row icon={Database} label="Masters"
-                onClick={() => go('/admin')} active={location.pathname === '/admin'} />
+              {renderItem(MASTERS_ITEM)}
               <Row icon={Settings} label="Settings"
                 onClick={() => go('/settings')} active={location.pathname === '/settings'} />
               {/* Mid-year onboarding for a farm that's already set up — the
@@ -216,9 +236,9 @@ export default function ProfileMenu() {
             </>
           )}
 
-          {/* Preferences and support need no headings — three plain rows. */}
+          {/* Support needs no heading — two plain rows. Light/dark moved to the
+              top bar's switch (owner, 7 Dec). */}
           <div className="mx-5 my-3 border-t" style={{ borderColor: 'var(--c-border)' }} />
-          <Row icon={isDark ? Sun : Moon} label={isDark ? 'Light mode' : 'Dark mode'} onClick={toggle} />
           <Row icon={Info} label="About" onClick={() => { setShowAbout(true); setOpen(false) }} />
           <Row icon={LifeBuoy} label="Help"
             onClick={() => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Farm Manager — help request')}` }} />

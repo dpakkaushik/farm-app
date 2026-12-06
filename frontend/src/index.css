@@ -13,6 +13,35 @@ main > * {
   padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
+/* ── Bottom nav motion (owner, 7 Dec: "animate the icons in navbar") ────────
+   The chosen tab's icon pops — shrinks, overshoots with a small twist, settles —
+   and its label slides in beside it. Every tab dips under the finger. The
+   classes are applied only while a tab is active, so switching re-runs them. */
+.nav-tab { transition: background-color .25s ease, padding .25s ease, box-shadow .25s ease; }
+.nav-tab:active { transform: scale(0.9); transition: transform .08s ease; }
+@keyframes nav-pop {
+  0%   { transform: scale(.55) rotate(-14deg); }
+  55%  { transform: scale(1.22) rotate(6deg); }
+  80%  { transform: scale(.94) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.nav-pop { animation: nav-pop .45s cubic-bezier(.34,1.56,.64,1); }
+@keyframes nav-label {
+  from { opacity: 0; max-width: 0; transform: translateX(-4px); }
+  to   { opacity: 1; max-width: 80px; transform: none; }
+}
+.nav-label { animation: nav-label .3s ease-out; }
+
+/* The light/dark knob glides; its icon spins into place on every change. */
+.theme-knob { transition: transform .35s cubic-bezier(.34,1.56,.64,1); }
+@keyframes theme-spin { from { transform: rotate(-120deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.theme-knob-icon { animation: theme-spin .4s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-pop, .nav-label, .theme-knob-icon { animation: none; }
+  .theme-knob, .nav-tab { transition: none; }
+}
+
 /* MapLibre's bottom-anchored controls (scale bar, attribution) climb above
    the pill for the same reason. */
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right {

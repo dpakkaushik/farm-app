@@ -28,7 +28,9 @@ registerNativeBack({
 // @capacitor/haptics plugin compiled in), navigator.vibrate on the web.
 registerHaptics({
   isNative: () => Capacitor.isNativePlatform(),
-  impact:   () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}) },
+  // Medium, not Light — Light was too faint to feel (owner, 7 Dec). A rejection
+  // (plugin missing from an older APK) is caught in registerHaptics → vibrate.
+  impact:   () => Haptics.impact({ style: ImpactStyle.Medium }),
   vibrate:  typeof navigator !== 'undefined' && navigator.vibrate
               ? (ms) => navigator.vibrate(ms) : undefined,
   listen:   (fn) => document.addEventListener('click', fn, true),

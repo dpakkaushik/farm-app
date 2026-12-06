@@ -34,12 +34,24 @@ export function hapticTarget(target) {
   return el
 }
 
-/** @param {{isNative: ()=>boolean, impact: ()=>void, vibrate?: (ms:number)=>void,
+// How long the web/fallback buzz lasts. 8ms (the first cut) was below what most
+// phone motors can even spin up to — the owner felt nothing ("haptics not
+// working properly, make it stronger", 7 Dec). 30ms is a firm, short tick.
+export const TAP_MS = 30
+
+/** @param {{isNative: ()=>boolean, impact: ()=>(Promise<void>|void),
+ *           vibrate?: (ms:number)=>void,
  *           listen: (fn:(e:{target:Element})=>void)=>void}} env */
 export function registerHaptics(env) {
+  const buzz = env.vibrate ? () => env.vibrate(TAP_MS) : null
+  // Native first; if the plugin is not compiled into the installed APK (an
+  // older build), the call REJECTS — fall back to the plain vibrate instead of
+  // going silent.
   const tap = env.isNative()
-    ? env.impact
-    : (env.vibrate ? () => env.vibrate(8) : null)
+    ? () => Promise.resolve()
+        .then(() => env.impact())
+        .catch(() => { try { buzz?.() } catch { /* no motor */ } })
+    : buzz
   if (!tap) return
   env.listen((e) => {
     if (!hapticTarget(e.target)) return

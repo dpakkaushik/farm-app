@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react'
+import { useParams, useLocation } from 'react-router-dom'
 import { Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet } from 'lucide-react'
 import FilterSelect from '../components/FilterSelect'
 import AddButton from '../components/AddButton'
@@ -15,7 +16,7 @@ import PlotDrawScreen from '../components/PlotDrawScreen'
 import { cornersFromPlot } from '../lib/plotCorners'
 import { detailsError, resolveAreaAcres, saveBlock } from '../lib/plotDraft'
 
-const TABS = ['Crops', 'Cycles', 'Inventory', 'Manpower', 'Activity', 'Plots', 'Users', 'Buyers', 'Partners']
+import { adminTabFor } from '../lib/adminSections'
 
 const PALETTE_COLORS = [
   '#DCBC28','#8A9A5B','#BA7517','#4169E1','#C23B22',
@@ -40,26 +41,21 @@ const CROP_NAME_LIST = [
   'Cauliflower', 'Cabbage', 'Brinjal', 'Bitter Gourd', 'Bottle Gourd',
 ]
 
+// Each master is its own page now — /admin/crops, /admin/plots … — reached from
+// the profile drawer's Masters dropdown, exactly as Livestock's Pets/Birds/
+// Animals are (owner, 7 Dec: "masters … should become a dropdown list menu like
+// livestock dividing section into pages"). The tab strip is gone.
+// The old ?tab=Plots form still resolves (lib/adminSections.js, tested), so every
+// deep link made before the split keeps working.
 export default function Admin() {
-  // ?tab=Cycles deep-links straight to a master — the opening-balances
-  // checklist points its "Standing crops" row here instead of duplicating
-  // the cycle form. Initial-state only; in-page switching stays local.
-  const requested = new URLSearchParams(window.location.search).get('tab')
-  const [tab, setTab] = useState(TABS.includes(requested) ? requested : 'Crops')
+  const { section } = useParams()
+  const location = useLocation()
+  const tab = adminTabFor(section, location.search)
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
-      <div className="shrink-0 px-4 pt-4 pb-0">
-        <h2 className="text-lg font-bold text-[var(--c-text)]">Admin — Masters</h2>
-        <p className="text-xs text-[var(--c-muted)] mb-3">Manage crop types, cycles, inventory, labour</p>
-        <div className="flex gap-2 border-b border-[var(--c-border)] overflow-x-auto no-scrollbar">
-          {TABS.map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors
-                ${tab === t ? 'border-[#8A9A5B] text-[#8A9A5B]' : 'border-transparent text-[var(--c-muted)]'}`}>
-              {t}
-            </button>
-          ))}
-        </div>
+      <div className="shrink-0 px-4 pt-4 pb-3 border-b border-[var(--c-border)]">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--c-faint)]">Masters</p>
+        <h2 className="text-lg font-bold text-[var(--c-text)]">{tab}</h2>
       </div>
       <div className="flex-1 overflow-y-auto">
         {tab === 'Crops'     && <CropsMaster />}

@@ -32,6 +32,19 @@ month (1st → yesterday; today has its own card), forward stops at this month. 
 `monthFeedRange`/`shiftMonth` in `period.js` — **real last day, never '-31'**, because the range
 goes to Postgres for advances and Postgres refuses `2026-11-31`. History filter unchanged and
 still overrides the month. Not visually checked in a browser this round.
+**Same day, 2nd round:** (a) **haptics stronger** — Medium impact (Light was unfelt), web/fallback
+buzz `TAP_MS = 30` (8ms was imperceptible), and **a native rejection now falls back to
+`navigator.vibrate`** so an APK without the plugin is no longer silent. (b) **Masters is a
+dropdown like Livestock** — one page per master at `/admin/<slug>` (`/admin/:section` route,
+`lib/adminSections.js` `adminTabFor`, 4 specs, **451 green**); the in-page tab strip is GONE.
+**`/admin?tab=Plots&new=1` still resolves** — Field's Add Plot door depends on it; do not drop
+the query fallback. The drawer's expand logic is one `renderItem` with `param`/`defaultGroup`
+per parent, shared by Livestock and Masters. (c) **Nav wider** (max 380px, 36px pills, 17px
+icons) and **animated**: `nav-pop` (scale + twist) on the chosen icon, `nav-label` slide-in,
+press dip — keyframes in `index.css`, off under reduced-motion. (d) **Light/dark is a switch in
+the top bar's right corner** ([`ThemeToggle.jsx`](frontend/src/components/ThemeToggle.jsx)):
+sliding white knob, sun/moon spins in; fixed white/glass colours because it sits on the sage bar
+in both themes. Its drawer row is deleted.
 
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.

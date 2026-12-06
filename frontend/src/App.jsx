@@ -25,6 +25,7 @@ import Profile       from './pages/Profile'
 import ResetPassword from './pages/ResetPassword'
 import SuperAdmin    from './pages/SuperAdmin'
 import ProfileMenu   from './components/ProfileMenu'
+import ThemeToggle   from './components/ThemeToggle'
 
 const NAV = [
   { to: '/field', label: 'Fields', Icon: Map        },
@@ -137,11 +138,13 @@ export default function App() {
   return (
     <div className="relative flex flex-col" style={{ height: '100dvh', background: 'var(--c-bg)' }}>
 
-      {/* Top bar — profile menu only; farm switching, admin, theme, logout all live in its drawer */}
-      <div className="shrink-0 flex items-center px-3 py-1.5 border-b"
+      {/* Top bar — the profile drawer on the left, the light/dark switch on
+          the right (owner, 7 Dec). Everything else lives in the drawer. */}
+      <div className="shrink-0 flex items-center justify-between px-3 py-1.5 border-b"
         style={{ background: '#8A9A5B', borderColor: 'rgba(255,255,255,0.15)',
                  paddingTop: 'calc(0.375rem + env(safe-area-inset-top, 0px))' }}>
         <ProfileMenu />
+        <ThemeToggle />
       </div>
 
       <main className="flex-1 overflow-hidden min-h-0">
@@ -168,6 +171,7 @@ export default function App() {
           <Route path="/go-live"      element={admin ? <GoLive /> : <Navigate to="/field" replace />} />
           <Route path="/super-admin"  element={profile?.is_super_admin ? <SuperAdmin /> : <Navigate to="/field" replace />} />
           <Route path="/admin"        element={admin ? <Admin /> : <Navigate to="/field" replace />} />
+          <Route path="/admin/:section" element={admin ? <Admin /> : <Navigate to="/field" replace />} />
           {/* Legacy redirects */}
           <Route path="/inventory"    element={<Navigate to="/resources" replace />} />
           <Route path="/assets"       element={<Navigate to="/resources" replace />} />
@@ -185,10 +189,12 @@ export default function App() {
           page, so the map runs underneath it instead of stopping at a white
           band. Every page root keeps its tail clear via the main > * rule in
           index.css; page-level bottom sheets and modals sit above it (z-50). */}
-      {/* Smaller again (owner, 7 Dec — "make it smaller"): 32px pills inside a
-          40px bar, 16px icons, and the bar no longer spans the phone — it is
-          capped at 300px and centred, so it reads as a floating control. */}
-      <nav className="absolute inset-x-0 bottom-0 z-40 px-6 pointer-events-none flex justify-center"
+      {/* 7 Dec, two rounds: first "make it smaller" (32px pills, 16px icons),
+          then "make navbar wider and animate the icons" — so it stays short but
+          runs up to 380px, and the tab you pick POPS (scale + a small twist)
+          while its label slides in; every icon dips when pressed. Keyframes in
+          index.css (nav-pop / nav-label), off under prefers-reduced-motion. */}
+      <nav className="absolute inset-x-0 bottom-0 z-40 px-4 pointer-events-none flex justify-center"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}>
         {/* justify-BETWEEN, not around: around banks half a gap at each end, so
             the active pill floated off the bar's edge whenever the first or last
@@ -196,7 +202,7 @@ export default function App() {
             tabs instead, and px-1 matches py-1 so the inset is the same 4px on
             all four sides — the pill reads as nested in the bar, not adrift in
             it. */}
-        <div className="pointer-events-auto w-full max-w-[300px] flex items-center justify-between rounded-full px-1 py-1 shadow-2xl backdrop-blur-md"
+        <div className="pointer-events-auto w-full max-w-[380px] flex items-center justify-between rounded-full px-1.5 py-1 shadow-2xl backdrop-blur-md"
           style={{ background: 'rgba(32,37,19,0.92)', border: '1px solid rgba(255,255,255,0.10)',
                    boxShadow: '0 8px 28px rgba(0,0,0,0.4)' }}>
           {NAV.map(({ to, label, Icon }) => (
@@ -206,11 +212,12 @@ export default function App() {
                 // stay icon-only (owner, 27 Aug — he missed the labels, and the
                 // bar had to get smaller, so only one label is ever drawn). The
                 // label replaces the dot that used to mark the active tab.
-                <div className="flex items-center gap-1.5 h-8 rounded-full transition-all"
+                <div className="nav-tab flex items-center gap-1.5 h-9 rounded-full"
                   style={{ background: isActive ? '#8A9A5B' : 'transparent',
-                           padding: isActive ? '0 11px' : '0 12px' }}>
-                  <span className="relative flex items-center justify-center">
-                    <Icon size={16} strokeWidth={isActive ? 2.3 : 1.8}
+                           boxShadow: isActive ? '0 2px 10px rgba(138,154,91,0.45)' : 'none',
+                           padding: isActive ? '0 14px' : '0 16px' }}>
+                  <span className={`relative flex items-center justify-center ${isActive ? 'nav-pop' : ''}`}>
+                    <Icon size={17} strokeWidth={isActive ? 2.3 : 1.8}
                       style={{ color: isActive ? '#fff' : 'rgba(255,255,255,0.55)' }} />
                     {to === '/media' && mediaUnread > 0 && (
                       <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] bg-[#E24B4A] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-0.5">
@@ -219,7 +226,7 @@ export default function App() {
                     )}
                   </span>
                   {isActive && (
-                    <span className="text-[12px] font-bold text-white whitespace-nowrap">{label}</span>
+                    <span className="nav-label text-[12px] font-bold text-white whitespace-nowrap overflow-hidden">{label}</span>
                   )}
                 </div>
               )}
