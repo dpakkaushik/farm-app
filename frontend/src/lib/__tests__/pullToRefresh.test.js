@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { canStartPull, pullDistance, shouldRefresh, PTR_THRESHOLD, PTR_MAX } from '../pullToRefresh'
+import { canStartPull, pullDistance, shouldRefresh, abandonsPull, PTR_THRESHOLD, PTR_MAX } from '../pullToRefresh'
+
+describe('abandonsPull — a real finger jitters as it lands', () => {
+  it('a pixel or two upward does NOT cancel the pull (the phone bug)', () => {
+    expect(abandonsPull(-1)).toBe(false)
+    expect(abandonsPull(-6)).toBe(false)
+  })
+  it('a clear upward move does — that is a scroll', () => {
+    expect(abandonsPull(-25)).toBe(true)
+  })
+})
 
 const box = (o = {}) => ({ scrollTop: 0, fixed: false, map: false, noPtr: false, ...o })
 

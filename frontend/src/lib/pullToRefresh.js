@@ -34,3 +34,10 @@ export function pullDistance(dy, dx = 0) {
 }
 
 export const shouldRefresh = (distance) => distance >= PTR_THRESHOLD
+
+// How far UP a finger may drift before the pull is abandoned. A real finger
+// jitters a pixel or two as it lands; the first cut dropped the pull on ANY
+// upward move, which is why it worked under a synthetic test drag and never on
+// the owner's phone (7 Dec: "refresh not working on pages").
+export const UP_TOLERANCE = 10
+export const abandonsPull = (dy) => dy < -UP_TOLERANCE

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { canStartPull, pullDistance, shouldRefresh } from '../lib/pullToRefresh'
+import { canStartPull, pullDistance, shouldRefresh, abandonsPull } from '../lib/pullToRefresh'
 
 // Wires the pull-to-refresh rules (lib/pullToRefresh.js) to a page root's
 // touches. Returns the indicator's travel and whether a refresh is running.
@@ -45,9 +45,11 @@ export default function usePullToRefresh(root, onRefresh = reload) {
     const onMove = (e) => {
       if (!start.current) return
       const t = e.touches[0]
-      const d = pullDistance(t.clientY - start.current.y, t.clientX - start.current.x)
-      // An upward move first means the user is scrolling — drop the pull.
-      if (d === 0 && t.clientY < start.current.y) start.current = null
+      const dy = t.clientY - start.current.y
+      const d = pullDistance(dy, t.clientX - start.current.x)
+      // A clear upward move means the user is scrolling — drop the pull. A
+      // pixel or two of landing jitter does not count (abandonsPull).
+      if (abandonsPull(dy)) start.current = null
       dist.current = d
       setDistance(d)
     }

@@ -99,6 +99,16 @@ Harvest, Log Supply, New Cycle, drawer → Add New User all rise from the bottom
 them on the same page; **zero page errors**. Not visually checked: Admin masters' sheets, Labour
 payment, CreateFarmModal's map drag on a phone.
 
+**5th round — the two phone bugs.** (1) **Pull-to-refresh never fired on a real finger:** the
+hook dropped the pull on ANY upward move, and a landing finger jitters a pixel up — synthetic
+drags never do. Now `abandonsPull(dy)` (`UP_TOLERANCE = 10`px, 2 specs, **463 green**).
+(2) **The APK is built in the CLOUD now** —
+[`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml) (node 22, temurin 21,
+`assembleDebug`), on push to anything native or by hand. Get it: GitHub → Actions → Android APK →
+latest run → Artifacts → `farm-manager-apk`. **Its debug key differs from the old local build,
+so the old app must be UNINSTALLED first** (data is in Supabase; he logs in again). `gradlew`
+is committed `100755` for it. Until that APK is on the phone, haptics stay silent.
+
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.
 (1) **Record Harvest was disabled until the window opened**, so a crop that ripened early could
