@@ -1,54 +1,108 @@
-// The one card shape every register in the app uses — Inventory stock today,
-// Machinery and Farm Assets alongside it (owner, 25 Aug: "should look same
-// across all pages"). One component, so the pages cannot drift apart:
+// The one card shape every register in the app uses — Inventory stock,
+// Machinery and Farm Assets (owner, 25 Aug: "should look same across all
+// pages"), and since 7 Dec the Livestock pages and Trees too ("fix their cards
+// as well … make them similar"). One component, so the pages cannot drift:
 //
-//   [thumb] Title                         42   ← the one figure that matters
+//   [thumb] Title ✎                       42   ← the one figure that matters
 //           subline                      unit
-//                                   ● status
-//   [ ──────────── action ──────────── ]
+//           chips                    ● status
+//   [ action ] [ action ] [ action ]
+//   ── children (an expanded panel) ──
 //
 // Pages only decide WHAT goes in each slot; the layout is decided here.
+import { Pencil } from 'lucide-react'
+
+const TONES = {
+  primary: { background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' },
+  warn:    { background: '#BA751718', borderColor: '#BA751740', color: '#BA7517' },
+  danger:  { background: '#E24B4A12', borderColor: '#E24B4A35', color: '#E24B4A' },
+  neutral: { background: 'var(--c-ghost)', borderColor: 'var(--c-border)', color: 'var(--c-sub)' },
+}
+
+/** The 44px tile on the left of a card: a photo when there is one, else an emoji.
+ *  Pass onClick to make it a button (photo pick / view). */
+export function CardThumb({ photoUrl, emoji, onClick, alt = '' }) {
+  const body = photoUrl
+    ? <img src={photoUrl} alt={alt} className="w-11 h-11 rounded-xl object-cover" />
+    : <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl"
+        style={{ background: 'var(--c-ghost)' }}>{emoji}</div>
+  return onClick
+    ? <button onClick={e => { e.stopPropagation(); onClick() }} className="shrink-0" aria-label="Photo">{body}</button>
+    : <div className="shrink-0">{body}</div>
+}
+
 export default function RegisterCard({
-  thumb,            // optional node on the left of the title (photo / emoji tile)
+  thumb,            // optional node on the left of the title (use CardThumb)
   title,
+  onEdit,           // optional — a small pencil beside the title
   subline,          // optional muted line under the title
+  chips,            // optional node under the subline (health, due, notes)
   figure,           // the big number on the right
   figureColor,      // colour for that number; defaults to text colour
   figureLabel,      // small line under the figure ("ltr", "Qty")
   status,           // optional { text, color } — one coloured line under the label
-  action,           // optional { label, onClick, disabled, tone: 'primary' | 'warn' }
+  action,           // one button: { label, onClick, disabled, tone }
+  actions,          // or several, side by side — same shape; falsy entries skipped
   onClick,          // tapping the card body (buttons inside stop propagation)
   borderColor,      // override for the card border (low / out / repair tints)
   dimmed,           // retired items fade
+  id,
+  children,         // an expanded panel under the actions
 }) {
-  const tone = action?.tone === 'warn'
-    ? { background: '#BA751718', borderColor: '#BA751740', color: '#BA7517' }
-    : { background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' }
+  const acts = (actions || (action ? [action] : [])).filter(Boolean)
   return (
-    <div onClick={onClick}
-      className={`rounded-2xl border p-4 transition-colors ${onClick ? 'cursor-pointer active:bg-[var(--c-ghost)]' : ''}`}
+    <div id={id} onClick={onClick}
+      className={`rounded-2xl border overflow-hidden transition-colors ${onClick ? 'cursor-pointer active:bg-[var(--c-ghost)]' : ''}`}
       style={{ background: 'var(--c-nav)', borderColor: borderColor || 'var(--c-border)', opacity: dimmed ? 0.6 : 1 }}>
-      <div className={`flex items-start justify-between gap-3 ${action ? 'mb-3' : ''}`}>
-        <div className="flex items-center gap-3 min-w-0">
-          {thumb}
-          <div className="min-w-0">
-            <p className="text-sm font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</p>
-            {subline && <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--c-muted)' }}>{subline}</p>}
+      <div className="p-4">
+        <div className={`flex items-start justify-between gap-3 ${acts.length ? 'mb-3' : ''}`}>
+          <div className="flex items-center gap-3 min-w-0">
+            {thumb}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <p className="text-sm font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</p>
+                {onEdit && (
+                  <button onClick={e => { e.stopPropagation(); onEdit() }} aria-label="Edit details"
+                    className="p-1 -m-1 shrink-0" style={{ color: 'var(--c-muted)' }}>
+                    <Pencil size={12} />
+                  </button>
+                )}
+              </div>
+              {subline && <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--c-muted)' }}>{subline}</p>}
+              {chips && <div className="flex items-center gap-1 flex-wrap mt-1">{chips}</div>}
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: figureColor || 'var(--c-text)' }}>{figure}</p>
+            {figureLabel && <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>{figureLabel}</p>}
+            {status && <p className="text-[12px] font-semibold" style={{ color: status.color }}>{status.text}</p>}
           </div>
         </div>
-        <div className="text-right shrink-0">
-          <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: figureColor || 'var(--c-text)' }}>{figure}</p>
-          {figureLabel && <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>{figureLabel}</p>}
-          {status && <p className="text-[12px] font-semibold" style={{ color: status.color }}>{status.text}</p>}
-        </div>
+        {acts.length > 0 && (
+          <div className="flex gap-2">
+            {acts.map(a => (
+              <button key={a.label} onClick={e => { e.stopPropagation(); a.onClick() }} disabled={a.disabled}
+                className={`${a.grow === false ? 'px-3' : 'flex-1'} py-2 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1 disabled:opacity-30`}
+                style={TONES[a.tone] || TONES.primary}>
+                {a.icon}{a.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      {action && (
-        <button onClick={e => { e.stopPropagation(); action.onClick() }} disabled={action.disabled}
-          className="w-full py-2 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1 disabled:opacity-30"
-          style={tone}>
-          {action.label}
-        </button>
+      {children && (
+        <div className="border-t" style={{ borderColor: 'var(--c-border)' }} onClick={e => e.stopPropagation()}>
+          {children}
+        </div>
       )}
     </div>
+  )
+}
+
+/** A small tinted chip for a card's chips slot. */
+export function CardChip({ color, children }) {
+  return (
+    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap"
+      style={{ background: `${color}18`, color }}>{children}</span>
   )
 }

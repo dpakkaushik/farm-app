@@ -109,7 +109,7 @@ export default function Labour() {
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
       {/* Header */}
       {/* Same segmented control as Resources, Livestock and Trees (7 Dec) */}
-      <PageHeader title="Manpower" subtitle="Attendance · Work logs · Payments">
+      <PageHeader title="Manpower">
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {[['attendance','📋 Attendance'], ['salary','💰 Salary']].map(([k, lbl]) => (
             <button key={k} onClick={() => setSubTab(k)}

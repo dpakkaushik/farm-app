@@ -7,15 +7,15 @@
 // inside it.
 //
 // They still share this component and the tables underneath, which is what keeps
-// the split from costing anything: the Herd page's Health tab has an "All animals"
+// the split from costing anything: every page's Health tab has an "All animals"
 // toggle, so the single vet trip that sees the buffalo and the dog is one entry;
 // and the farm-wide livestock total stays answerable on Ledger → P&L rather than
 // needing all three pages added up.
 //
-// Only Herd has that tab. Birds and Pets carry health on the card — the pill opens
-// the visit history and a Log visit button — with the cross-animal "Checkups due"
-// list above the cards, since that is the one part of health a single card cannot
-// hold. See the note on GROUPS in ./livestock/ui.
+// Since 7 Dec all three pages carry the same tabs in the same order — list,
+// Health, Revenue, Expenses (Pets have no Revenue) — and health lives only on
+// its tab; a card's Health button opens it filtered (?tab=health&animal=id).
+// See the note on GROUPS in ./livestock/ui.
 //
 // This file is the shell: URL state, photo plumbing, toast, header, tabs. The
 // tabs themselves live in ./livestock/*.
@@ -31,7 +31,7 @@ import AnimalsTab from './livestock/animals'
 import FinanceTab from './livestock/finance'
 import { AddLivestockModal, EditLivestockModal, CountModal, CloseModal } from './livestock/modals'
 import {
-  GROUP_KEYS, groupOf, faceOf, isActive, costToDate, animalLabel, fmtK,
+  GROUP_KEYS, groupOf, faceOf, isActive, animalLabel,
 } from './livestock/ui'
 
 // Which tabs a page has is a property of the face, declared on GROUPS — the faces
@@ -74,7 +74,10 @@ export default function Livestock() {
   // the group there has to have it written back — otherwise the first tab tap drops
   // ?group=birds and quietly moves you to the herd.
   const keepGroup = routeGroup ? {} : GROUP_KEYS.includes(params.get('group')) ? { group } : {}
-  const setTab = t => setParams({ ...keepGroup, ...(t === 'animals' ? {} : { tab: t }) }, { replace: true })
+  const setTab = (t, extra = {}) => setParams({ ...keepGroup, ...(t === 'animals' ? {} : { tab: t }), ...extra }, { replace: true })
+  // The card's Health button: the Health tab, filtered to that animal.
+  const focusId  = params.get('animal')
+  const openHealth = l => setTab('health', { animal: l.id })
 
   const [editModal,  setEditModal]  = useState(null)
   const [countModal, setCountModal] = useState(null)
@@ -183,25 +186,6 @@ export default function Livestock() {
   const groupClosed = groupAll.filter(l => !isActive(l))
   const checkups    = pendingCheckups(groupActive, livestockHealthLogs)
 
-  // What the header counts is the first thing that has to differ between the
-  // faces: a herd is worth something, a flock is a headcount, a pet is a bill.
-  const chips = (() => {
-    const n = groupActive.length
-    if (group === 'birds') {
-      const birds = groupActive.reduce((s, l) => s + (l.currentCount || 0), 0)
-      return [{ text: `${n} ${n === 1 ? 'flock' : 'flocks'}` },
-              birds ? { text: `${birds} birds`, color: '#4169E1' } : null]
-    }
-    if (group === 'pets') {
-      const spend = groupActive.reduce((s, l) => s + costToDate(l, farmExpenses), 0)
-      return [{ text: `${n} ${n === 1 ? 'pet' : 'pets'}` },
-              spend ? { text: `${fmtK(spend)} to date`, color: '#E24B4A' } : null]
-    }
-    const value = groupActive.reduce((s, l) => s + (l.purchasePrice || 0), 0)
-    return [{ text: `${n} head` },
-            value ? { text: `${fmtK(value)} book value`, color: '#8A9A5B' } : null]
-  })().filter(Boolean)
-
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
       <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
@@ -223,19 +207,18 @@ export default function Livestock() {
           onRemove={() => removePhoto(photoView.table, photoView.item.id, photoView.item.photoUrl)} />
       )}
 
-      {/* The shared page head: group name as the title, its counts as the one
-          quiet subtitle line (they used to be chips beside the title). */}
-      <PageHeader eyebrow="Livestock" title={face.title}
-        subtitle={chips.map(c => c.text).join(' · ') || null}>
+      {/* The shared page head — its counts moved into the list tab's total box
+          (owner, 7 Dec: no subheadings). */}
+      <PageHeader eyebrow="Livestock" title={face.title}>
 
         {/* No group switcher here by design. Pets, Birds and Herd are three
             pages reached from the profile menu; listing all three names on each
             of them is what made them read as one shared screen. */}
-        {/* Four tabs on a phone need the smaller type to stay on one line each. */}
+
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {face.tabs.map(({ key, label }) => (
             <button key={key} onClick={() => setTab(key)}
-              className={`flex-1 py-1.5 rounded-lg font-semibold whitespace-nowrap transition-all ${face.tabs.length > 3 ? 'text-[12px]' : 'text-[13px]'}`}
+              className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all"
               style={tab === key
                 ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
                 : { background: 'transparent', color: 'var(--c-muted)' }}>
@@ -250,7 +233,7 @@ export default function Livestock() {
             which is where the Checkups due block lives on those faces. */}
         {tab !== 'health' && (
           <CheckupBanner checkups={checkups}
-            onOpen={() => setTab(face.tabs.some(t => t.key === 'health') ? 'health' : 'animals')} />
+            onOpen={() => setTab('health')} />
         )}
       </PageHeader>
 
@@ -265,9 +248,10 @@ export default function Livestock() {
             onCount={(animal, changeType) => setCountModal({ animal, changeType })}
             onPhoto={handlePhotoClick}
             onAdd={() => setAddModal(true)}
-            onClose={setCloseModal} />
+            onClose={setCloseModal}
+            onHealth={openHealth} />
         )}
-        {tab === 'health' && <HealthTab animals={groupActive} allAnimals={livestockMaster} face={face} />}
+        {tab === 'health' && <HealthTab key={focusId || 'all'} animals={groupActive} allAnimals={livestockMaster} face={face} focusId={focusId} />}
         {(tab === 'revenue' || tab === 'expenses') && (
           <FinanceTab animals={groupAll} face={face} mode={tab} />
         )}

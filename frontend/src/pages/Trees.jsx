@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { TreePine, Plus, Pencil, Trash2, ChevronDown, ChevronRight, MapPin, CalendarOff } from 'lucide-react'
+import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, ChevronRight, MapPin, CalendarOff } from 'lucide-react'
 import FilterSelect from '../components/FilterSelect'
 import AddButton from '../components/AddButton'
 import { useTreeStore } from '../store/trees'
@@ -13,8 +13,14 @@ import { uploadAttachment, deleteAttachment } from '../lib/attachments'
 import SelectField from '../components/SelectField'
 import FormSheet from '../components/FormSheet'
 import PageHeader from '../components/PageHeader'
+import RegisterCard, { CardThumb } from '../components/RegisterCard'
+import StatGrid from '../components/StatGrid'
+import { treeEmoji } from '../lib/treeIcon'
+import { localIsoDate } from '../lib/harvestWindow'
+import { AddExpenseModal } from './Expenses'
+import { MoneyRow } from './livestock/finance'
 
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = localIsoDate()   // LOCAL — toISOString() is yesterday on an Indian evening
 const YEAR  = new Date().getFullYear()
 const SIDES = ['north', 'east', 'south', 'west']
 
@@ -27,7 +33,7 @@ const CHANGE_TYPES = [
 ]
 
 const PURPOSE = {
-  fruit:  { emoji: '🍍🍉', label: 'Fruit',  color: '#8A9A5B' },
+  fruit:  { emoji: '🌳', label: 'Fruit',  color: '#8A9A5B' },
   timber: { emoji: '🪵', label: 'Timber', color: '#BA7517' },
 }
 
@@ -35,7 +41,7 @@ const PURPOSE = {
 // one lump sum — so they are the same row, and each maps to the kind of tree it can
 // possibly cover.
 const REVENUE = {
-  fruit_lease: { emoji: '🍍🍉', label: 'Fruit lease', color: '#8A9A5B', purpose: 'fruit'  },
+  fruit_lease: { emoji: '🧺', label: 'Fruit lease', color: '#8A9A5B', purpose: 'fruit'  },
   timber_sale: { emoji: '🪵', label: 'Timber sale', color: '#BA7517', purpose: 'timber' },
 }
 
@@ -47,7 +53,7 @@ const PAY = {
 
 const money = n => `₹${Math.round(n || 0).toLocaleString('en-IN')}`
 
-const inp = 'w-full px-3 py-2.5 rounded-xl text-sm border outline-none bg-[var(--c-ghost)] border-[var(--c-border)] text-[var(--c-text)]'
+const inp = 'finput'   // the app's one form field (index.css)
 
 function Modal({ title, subtitle, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
@@ -139,7 +145,7 @@ function SpeciesModal({ species, onClose, onCreated }) {
       </FRow>
       <FRow label="Type">
         <Choice
-          options={[['fruit', '🍍🍉 Fruiting'], ['timber', '🪵 Timber']]}
+          options={[['fruit', '🌳 Fruiting'], ['timber', '🪵 Timber']]}
           value={form.purpose} onChange={v => set('purpose', v)} />
       </FRow>
       <FRow label="Notes (optional)">
@@ -147,8 +153,7 @@ function SpeciesModal({ species, onClose, onCreated }) {
           onChange={e => set('notes', e.target.value)} />
       </FRow>
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : species ? 'Save changes' : 'Add tree'}
       </button>
     </Modal>
@@ -251,8 +256,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
       </FRow>
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : editing ? 'Save changes' : 'Add planting'}
       </button>
     </Modal>
@@ -324,8 +328,7 @@ function CountModal({ planting, speciesName, onClose }) {
       </FRow>
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : 'Record change'}
       </button>
     </Modal>
@@ -381,10 +384,9 @@ function PlantingRow({ planting, speciesName, canEdit, onEdit, onCount }) {
 
         {canEdit && (
           <div className="flex items-center gap-1 shrink-0">
-            <button onClick={onCount} className="px-2 py-1 rounded-lg text-[12px] font-semibold"
-              style={{ background: '#8A9A5B18', color: '#8A9A5B' }}>Count</button>
-            <button onClick={onEdit} className="p-1" style={{ color: 'var(--c-muted)' }}><Pencil size={13} /></button>
-            <button onClick={remove} className="p-1" style={{ color: 'var(--c-muted)' }}><Trash2 size={13} /></button>
+            <button onClick={onCount} className="row-btn" style={{ color: '#8A9A5B' }}>Count</button>
+            <button onClick={onEdit} className="row-btn" style={{ padding: 0 }} aria-label="Edit planting"><Pencil size={13} /></button>
+            <button onClick={remove} className="row-btn row-btn-danger" aria-label="Delete planting"><Trash2 size={13} /></button>
           </div>
         )}
       </div>
@@ -411,103 +413,6 @@ function PlantingRow({ planting, speciesName, canEdit, onEdit, onCount }) {
               })}
         </div>
       )}
-    </div>
-  )
-}
-
-// ── Species card ──────────────────────────────────────────────────────────────
-function SpeciesCard({ species, plantings, canEdit, onPhoto }) {
-  const deleteSpecies = useTreeStore(s => s.deleteSpecies)
-  const [open, setOpen]           = useState(false)
-  const [editSpecies, setEdit]    = useState(false)
-  const [newPlanting, setNew]     = useState(false)
-  const [editPlanting, setEditPl] = useState(null)
-  const [countPlanting, setCount] = useState(null)
-
-  const total = plantings.reduce((s, p) => s + p.count, 0)
-  const p     = PURPOSE[species.purpose]
-
-  // One name per card. The Hindi name used to print beneath the English one,
-  // but it is nearly always the same word in another script (Safeda / सफेदा),
-  // so it read as a repeat — the owner's call. It stays in the data and in the
-  // edit form; the card just stops saying things twice.
-  const name = displayName(species)
-
-  async function remove() {
-    if (!confirm(`Delete ${name} and all ${total} of its trees?`)) return
-    try { await deleteSpecies(species.id) } catch (e) { alert(e.message) }
-  }
-
-  return (
-    <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-      {/* The photo slot is its own button (like the livestock cards) — it can't
-          nest inside the expand button, and tapping a mango's photo shouldn't
-          also fold the card open. */}
-      <div className="w-full flex items-center gap-3 p-4">
-        {canEdit ? (
-          <button onClick={() => onPhoto(species)} className="shrink-0">
-            {species.photoUrl
-              ? <img src={species.photoUrl} alt={name} className="w-11 h-11 rounded-xl object-cover" />
-              : <div className="w-11 h-11 rounded-xl flex items-center justify-center text-base leading-none whitespace-nowrap border border-dashed"
-                  style={{ background: 'var(--c-ghost)', borderColor: 'var(--c-border)' }}>
-                  {p.emoji}
-                </div>}
-          </button>
-        ) : (
-          species.photoUrl
-            ? <img src={species.photoUrl} alt={name} className="w-11 h-11 rounded-xl object-cover shrink-0" />
-            : <span className="text-base whitespace-nowrap shrink-0">{p.emoji}</span>
-        )}
-        <button onClick={() => setOpen(v => !v)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
-          <div className="flex-1 min-w-0">
-            <p className="font-semibold text-sm truncate" style={{ color: 'var(--c-text)' }}>{name}</p>
-            <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>
-              {plantings.length} {plantings.length === 1 ? 'planting' : 'plantings'}
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <p className="text-base font-bold" style={{ color: p.color }}>{total}</p>
-            <p className="text-[11px]" style={{ color: 'var(--c-muted)' }}>{p.label}</p>
-          </div>
-          {open ? <ChevronDown size={15} style={{ color: 'var(--c-muted)' }} />
-                : <ChevronRight size={15} style={{ color: 'var(--c-muted)' }} />}
-        </button>
-      </div>
-
-      {open && (
-        <div className="px-4 pb-4 space-y-2">
-          {plantings.map(pl => (
-            <PlantingRow key={pl.id} planting={pl} speciesName={name} canEdit={canEdit}
-              onEdit={() => setEditPl(pl)} onCount={() => setCount(pl)} />
-          ))}
-
-          {canEdit && (
-            <div className="flex gap-2 pt-1">
-              <button onClick={() => setNew(true)}
-                className="flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 border"
-                style={{ borderColor: '#8A9A5B', color: '#8A9A5B' }}>
-                <Plus size={13} /> Add planting
-              </button>
-              <button onClick={() => setEdit(true)} className="px-3 py-2 rounded-xl border"
-                style={{ borderColor: 'var(--c-border)', color: 'var(--c-muted)' }}>
-                <Pencil size={13} />
-              </button>
-              <button onClick={remove} className="px-3 py-2 rounded-xl border"
-                style={{ borderColor: 'var(--c-border)', color: 'var(--c-muted)' }}>
-                <Trash2 size={13} />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {editSpecies   && <SpeciesModal  species={species} onClose={() => setEdit(false)} />}
-      {newPlanting   && <PlantingModal speciesId={species.id} speciesName={name}
-                                       onClose={() => setNew(false)} />}
-      {editPlanting  && <PlantingModal speciesId={species.id} speciesName={name}
-                                       planting={editPlanting} onClose={() => setEditPl(null)} />}
-      {countPlanting && <CountModal planting={countPlanting} speciesName={name}
-                                    onClose={() => setCount(null)} />}
     </div>
   )
 }
@@ -581,7 +486,7 @@ function SaleModal({ onClose }) {
     <Modal title="Record a sale" onClose={onClose}>
       <FRow label="What kind">
         <Choice
-          options={[['fruit_lease', '🍍🍉 Fruit lease'], ['timber_sale', '🪵 Timber sale']]}
+          options={[['fruit_lease', '🧺 Fruit lease'], ['timber_sale', '🪵 Timber sale']]}
           value={form.revenueType} onChange={setType} />
       </FRow>
 
@@ -726,8 +631,7 @@ function SaleModal({ onClose }) {
       </FRow>
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : 'Record sale'}
       </button>
     </Modal>
@@ -790,16 +694,84 @@ function PaymentModal({ sale, onClose }) {
       )}
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : 'Save'}
       </button>
     </Modal>
   )
 }
 
-// ── Sale row ──────────────────────────────────────────────────────────────────
-function SaleRow({ sale, canEdit }) {
+// ── Species card ──────────────────────────────────────────────────────────────
+// The shared register card (owner, 7 Dec: "fix their cards as well … make them
+// similar") — the same shape as a stock item, a machine or a buffalo: the
+// tree's own icon, its name, how many stand, and its plantings behind a fold.
+function SpeciesCard({ species, plantings, canEdit, onPhoto }) {
+  const deleteSpecies = useTreeStore(s => s.deleteSpecies)
+  const [open, setOpen]           = useState(false)
+  const [editSpecies, setEdit]    = useState(false)
+  const [newPlanting, setNew]     = useState(false)
+  const [editPlanting, setEditPl] = useState(null)
+  const [countPlanting, setCount] = useState(null)
+
+  const total = plantings.reduce((s, p) => s + p.count, 0)
+  const p     = PURPOSE[species.purpose] || PURPOSE.fruit
+
+  // One name per card — the local name stays in the data and the edit form.
+  const name = displayName(species)
+
+  async function remove() {
+    if (!confirm(`Delete ${name} and all ${total} of its trees?`)) return
+    try { await deleteSpecies(species.id) } catch (e) { alert(e.message) }
+  }
+
+  return (
+    <>
+      <RegisterCard
+        thumb={<CardThumb photoUrl={species.photoUrl} emoji={treeEmoji(species)} alt={name}
+          onClick={canEdit ? () => onPhoto(species) : undefined} />}
+        title={name}
+        onEdit={canEdit ? () => setEdit(true) : undefined}
+        subline={`${p.label} · ${plantings.length} ${plantings.length === 1 ? 'planting' : 'plantings'}`}
+        figure={total.toLocaleString('en-IN')}
+        figureColor={p.color}
+        figureLabel="trees"
+        onClick={() => setOpen(v => !v)}
+        actions={[
+          { label: open ? 'Hide plantings' : 'Plantings', tone: 'neutral',
+            icon: open ? <ChevronUp size={12} /> : <ChevronDown size={12} />, onClick: () => setOpen(v => !v) },
+          canEdit && { label: 'Add planting', icon: <Plus size={12} />, onClick: () => setNew(true) },
+        ]}>
+        {open && (
+          <div className="p-3 space-y-2">
+            {plantings.length === 0 && (
+              <p className="text-[12px] px-1" style={{ color: 'var(--c-faint)' }}>No plantings yet</p>
+            )}
+            {plantings.map(pl => (
+              <PlantingRow key={pl.id} planting={pl} speciesName={name} canEdit={canEdit}
+                onEdit={() => setEditPl(pl)} onCount={() => setCount(pl)} />
+            ))}
+            {canEdit && (
+              <button onClick={remove} className="row-btn row-btn-danger w-full" style={{ padding: '0 12px' }}>
+                <Trash2 size={13} /> Delete {name}
+              </button>
+            )}
+          </div>
+        )}
+      </RegisterCard>
+
+      {editSpecies   && <SpeciesModal  species={species} onClose={() => setEdit(false)} />}
+      {newPlanting   && <PlantingModal speciesId={species.id} speciesName={name}
+                                       onClose={() => setNew(false)} />}
+      {editPlanting  && <PlantingModal speciesId={species.id} speciesName={name}
+                                       planting={editPlanting} onClose={() => setEditPl(null)} />}
+      {countPlanting && <CountModal planting={countPlanting} speciesName={name}
+                                    onClose={() => setCount(null)} />}
+    </>
+  )
+}
+
+// ── Sale card ─────────────────────────────────────────────────────────────────
+function SaleCard({ sale, canEdit }) {
   const { species, plantings, deleteRevenue } = useTreeStore()
   const [open, setOpen] = useState(false)
   const [pay, setPay]   = useState(false)
@@ -813,137 +785,106 @@ function SaleRow({ sale, canEdit }) {
     return sp ? displayName(sp) : 'Tree'
   }))]
   const outstanding = sale.amount - sale.amountReceived
+  const icon = covered.length
+    ? treeEmoji(species.find(s => s.id === covered[0].speciesId))
+    : meta.emoji
 
   async function remove() {
     if (!confirm(`Delete this ${meta.label.toLowerCase()} of ${money(sale.amount)}? Any felled trees stay felled.`)) return
     try { await deleteRevenue(sale.id) } catch (e) { alert(e.message) }
   }
 
-  return (
-    <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-      <button onClick={() => setOpen(v => !v)} className="w-full flex items-center gap-3 p-4 text-left">
-        <span className="text-xl shrink-0">{meta.emoji}</span>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-sm truncate" style={{ color: 'var(--c-text)' }}>
-            {sale.buyerName || 'Buyer not named'}
-          </p>
-          <p className="text-[12px] truncate" style={{ color: 'var(--c-muted)' }}>
-            {meta.label}{sale.seasonYear ? ` · ${sale.seasonYear}` : ''}
-            {names.length ? ` · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}` : ''}
-          </p>
-        </div>
-        <div className="text-right shrink-0">
-          <p className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>{money(sale.amount)}</p>
-          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
-            style={{ background: `${status.color}18`, color: status.color }}>
-            {status.label}
-          </span>
-        </div>
-        {open ? <ChevronDown size={15} style={{ color: 'var(--c-muted)' }} />
-              : <ChevronRight size={15} style={{ color: 'var(--c-muted)' }} />}
-      </button>
+  const fact = (label, value, color) => value ? (
+    <div className="min-w-0"><span style={{ color: 'var(--c-muted)' }}>{label} </span>
+      <span style={{ color: color || 'var(--c-text)' }}>{value}</span></div>
+  ) : null
 
-      {open && (
-        <div className="px-4 pb-4 space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--c-border)' }}>
-          <div className="grid grid-cols-2 gap-2 text-[13px]">
-            {sale.agreementDate && (
-              <div><span style={{ color: 'var(--c-muted)' }}>Agreed </span>
-                <span style={{ color: 'var(--c-text)' }}>{sale.agreementDate}</span></div>
+  return (
+    <>
+      <RegisterCard
+        thumb={<CardThumb emoji={icon} />}
+        title={sale.buyerName || 'Buyer not named'}
+        subline={[meta.label, sale.seasonYear, names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '')]
+          .filter(Boolean).join(' · ')}
+        figure={money(sale.amount)}
+        figureColor="#8A9A5B"
+        status={{ text: status.label, color: status.color }}
+        onClick={() => setOpen(v => !v)}
+        actions={[
+          { label: open ? 'Hide details' : 'Details', tone: 'neutral',
+            icon: open ? <ChevronUp size={12} /> : <ChevronDown size={12} />, onClick: () => setOpen(v => !v) },
+          canEdit && sale.paymentStatus !== 'paid' && { label: 'Update payment', onClick: () => setPay(true) },
+        ]}>
+        {open && (
+          <div className="p-4 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2 text-[13px]">
+              {fact('Agreed', sale.agreementDate)}
+              {(sale.startDate || sale.endDate) && fact('Season', `${sale.startDate || '?'} → ${sale.endDate || '?'}`)}
+              {sale.amountReceived > 0 && fact('Received', money(sale.amountReceived), '#8A9A5B')}
+              {outstanding > 0 && fact('Outstanding', money(outstanding), '#E24B4A')}
+              {fact('Paid on', sale.paymentDate)}
+            </div>
+
+            {covered.length > 0 && (
+              <div className="space-y-1">
+                <p className="form-label" style={{ marginBottom: 0 }}>Trees covered</p>
+                {covered.map(p => {
+                  const sp = species.find(s => s.id === p.speciesId)
+                  return (
+                    <div key={p.id} className="flex items-center gap-2 text-[13px]">
+                      <span>{treeEmoji(sp)}</span>
+                      <span style={{ color: 'var(--c-text)' }}>{sp ? displayName(sp) : 'Tree'}</span>
+                      {p.notes && <span style={{ color: 'var(--c-muted)' }}>({p.notes})</span>}
+                      <span className="ml-auto font-semibold" style={{ color: 'var(--c-muted)' }}>{p.count} standing</span>
+                    </div>
+                  )
+                })}
+              </div>
             )}
-            {(sale.startDate || sale.endDate) && (
-              <div><span style={{ color: 'var(--c-muted)' }}>Season </span>
-                <span style={{ color: 'var(--c-text)' }}>{sale.startDate || '?'} → {sale.endDate || '?'}</span></div>
-            )}
-            {sale.amountReceived > 0 && (
-              <div><span style={{ color: 'var(--c-muted)' }}>Received </span>
-                <span style={{ color: '#8A9A5B' }}>{money(sale.amountReceived)}</span></div>
-            )}
-            {outstanding > 0 && (
-              <div><span style={{ color: 'var(--c-muted)' }}>Outstanding </span>
-                <span style={{ color: '#E24B4A' }}>{money(outstanding)}</span></div>
-            )}
-            {sale.paymentDate && (
-              <div><span style={{ color: 'var(--c-muted)' }}>Paid on </span>
-                <span style={{ color: 'var(--c-text)' }}>{sale.paymentDate}</span></div>
+
+            {sale.notes && <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>{sale.notes}</p>}
+
+            {canEdit && (
+              <div className="flex gap-2 pt-1">
+                {sale.paymentStatus === 'paid' && (
+                  <button onClick={() => setPay(true)} className="row-btn flex-1">Edit payment</button>
+                )}
+                <button onClick={remove} className="row-btn row-btn-danger" aria-label="Delete sale"><Trash2 size={14} /></button>
+              </div>
             )}
           </div>
-
-          {covered.length > 0 && (
-            <div className="space-y-1">
-              <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>
-                Trees covered
-              </p>
-              {covered.map(p => {
-                const sp = species.find(s => s.id === p.speciesId)
-                return (
-                  <div key={p.id} className="flex items-center gap-2 text-[13px]">
-                    <span style={{ color: 'var(--c-text)' }}>{sp ? displayName(sp) : 'Tree'}</span>
-                    {p.notes && <span style={{ color: 'var(--c-muted)' }}>({p.notes})</span>}
-                    <span className="ml-auto font-semibold" style={{ color: 'var(--c-muted)' }}>{p.count} standing</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {sale.notes && (
-            <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>{sale.notes}</p>
-          )}
-
-          {canEdit && (
-            <div className="flex gap-2 pt-1">
-              <button onClick={() => setPay(true)}
-                className="flex-1 py-2 rounded-xl text-xs font-semibold border"
-                style={{ borderColor: '#8A9A5B', color: '#8A9A5B' }}>
-                Update payment
-              </button>
-              <button onClick={remove} className="px-3 py-2 rounded-xl border"
-                style={{ borderColor: 'var(--c-border)', color: 'var(--c-muted)' }}>
-                <Trash2 size={13} />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
+        )}
+      </RegisterCard>
       {pay && <PaymentModal sale={sale} onClose={() => setPay(false)} />}
-    </div>
+    </>
   )
 }
 
-// ── Sales tab ─────────────────────────────────────────────────────────────────
-function SalesTab({ canEdit }) {
+// ── Revenue tab ───────────────────────────────────────────────────────────────
+function RevenueTab({ canEdit }) {
   const revenue = useTreeStore(s => s.revenue)
   const [newSale, setNew] = useState(false)
   const [filter, setFilter] = useState('all')
 
   const shown = revenue.filter(r => filter === 'all' || r.revenueType === filter)
 
-  const earned    = revenue.reduce((s, r) => s + r.amount, 0)
-  const received  = revenue.reduce((s, r) => s + r.amountReceived, 0)
-  const owed      = earned - received
+  const agreed   = revenue.reduce((s, r) => s + r.amount, 0)
+  const received = revenue.reduce((s, r) => s + r.amountReceived, 0)
+  const owed     = agreed - received
 
   return (
     <>
-      {revenue.length > 0 && (
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            ['Agreed',      earned,   'var(--c-text)'],
-            ['Received',    received, '#8A9A5B'],
-            ['Outstanding', owed,     owed > 0 ? '#E24B4A' : 'var(--c-muted)'],
-          ].map(([label, val, color]) => (
-            <div key={label} className="rounded-xl border p-3"
-              style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-              <p className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{label}</p>
-              <p className="text-sm font-bold mt-0.5" style={{ color }}>{money(val)}</p>
-            </div>
-          ))}
-        </div>
-      )}
+      <StatGrid items={[
+        { label: 'Agreed',      value: money(agreed),   color: '#8A9A5B' },
+        { label: 'Received',    value: money(received), color: '#8A9A5B' },
+        { label: 'Outstanding', value: money(owed),     color: owed > 0 ? '#E24B4A' : '#8A9A5B' },
+      ]} />
+
+      {canEdit && <AddButton onClick={() => setNew(true)}>Record a sale</AddButton>}
 
       {revenue.length > 0 && (
         <FilterSelect value={filter} onChange={setFilter} title="Sale type"
-          options={[['all', 'All sales'], ['fruit_lease', '🍍🍉 Leases'], ['timber_sale', '🪵 Timber']]} />
+          options={[['all', 'All sales'], ['fruit_lease', 'Fruit leases'], ['timber_sale', 'Timber sales']]} />
       )}
 
       {shown.length === 0 && (
@@ -952,26 +893,57 @@ function SalesTab({ canEdit }) {
         </p>
       )}
 
-      {shown.map(r => <SaleRow key={r.id} sale={r} canEdit={canEdit} />)}
-
-      {canEdit && (
-        <AddButton onClick={() => setNew(true)}>Record a sale</AddButton>
-      )}
+      {shown.map(r => <SaleCard key={r.id} sale={r} canEdit={canEdit} />)}
 
       {newSale && <SaleModal onClose={() => setNew(false)} />}
     </>
   )
 }
 
+// ── Expenses tab ──────────────────────────────────────────────────────────────
+// Tree spend is a farm expense booked under Log Expense → 🌳 Trees (migration
+// 0034 gave it the `plants` category). Only `plants` is unambiguously a tree's:
+// the Trees type also offers Maintenance and Other, which every other type
+// shares, so those cannot be told apart from a farm-wide repair after the fact.
+function ExpensesTab({ canEdit }) {
+  const { farmExpenses, livestockMaster } = useAppStore(s => ({
+    farmExpenses: s.farmExpenses, livestockMaster: s.livestockMaster,
+  }))
+  const [adding, setAdding] = useState(false)
+  const rows  = farmExpenses.filter(e => e.category === 'plants')
+  const total = rows.reduce((s, e) => s + e.amount, 0)
+
+  return (
+    <>
+      <SummaryBox label="Spent on trees" value={money(total)} tone="#E24B4A"
+        meta={[{ value: `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} · saplings and plants` }]} />
+
+      {canEdit && <AddButton onClick={() => setAdding(true)}>Add expense</AddButton>}
+
+      {rows.length === 0 && (
+        <p className="text-center text-sm py-8" style={{ color: 'var(--c-muted)' }}>No tree spend recorded yet</p>
+      )}
+      {rows.map(e => (
+        <MoneyRow key={e.id} emoji="🌱" title={e.description} sub={e.paidTo ? `Saplings · ${e.paidTo}` : 'Saplings / plants'}
+          amount={e.amount} color="#E24B4A" date={e.expenseDate} attachment={e.attachmentPath} />
+      ))}
+
+      {adding && <AddExpenseModal animals={livestockMaster} presetType="trees" onClose={() => setAdding(false)} />}
+    </>
+  )
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
-// embedded: drawn as the Resources page's Trees tab (7 Dec), under ITS head —
-// so no head of its own, just the Trees / Sales switch.
-export default function Trees({ embedded = false }) {
+// Its own page again (owner, 7 Dec: "trees back to left panel") with the same
+// three-tab shape the livestock pages have: the register, its revenue, its spend.
+const TABS = [['trees', 'Trees'], ['revenue', 'Revenue'], ['expenses', 'Expenses']]
+
+export default function Trees() {
   const { species, plantings, loading, loaded, load, updateSpeciesPhoto } = useTreeStore()
   const { farms, activeFarmId } = useAuthStore()
   const canEdit = isManager(farms.find(f => f.farm_id === activeFarmId)?.role)
 
-  const [tab, setTab]           = useState('trees')   // 'trees' | 'sales'
+  const [tab, setTab]           = useState('trees')
   const [filter, setFilter]     = useState('all')     // fruit / timber, within the trees tab
   const [newSpecies, setNew]    = useState(false)
   const [plantNew, setPlantNew] = useState(null)      // {id, name} — planting step of add-a-tree
@@ -1027,10 +999,9 @@ export default function Trees({ embedded = false }) {
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
-      {(() => {
-        const toggle = (
+      <PageHeader title="Trees">
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-          {[['trees', 'Trees'], ['sales', 'Sales']].map(([k, label]) => (
+          {TABS.map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)}
               className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
               style={tab === k
@@ -1040,18 +1011,7 @@ export default function Trees({ embedded = false }) {
             </button>
           ))}
         </div>
-        )
-        return embedded
-          ? <div className="shrink-0 px-4 pt-3">{toggle}</div>
-          : (
-            <PageHeader title="Trees"
-              subtitle={loaded && species.length > 0
-                ? `${species.length} species · fruit and timber`
-                : 'Fruit and timber trees · sales'}>
-              {toggle}
-            </PageHeader>
-          )
-      })()}
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 space-y-3 pb-6">
         {error && (
@@ -1065,28 +1025,19 @@ export default function Trees({ embedded = false }) {
 
         {!error && loaded && tab === 'trees' && (
           <>
-            {/* The register's head box, same as Machinery — the two counts were
-                tiny chips beside the page title and unreadable (owner, 27 Aug).
-                The split sits BESIDE the total, names only, at his correction:
-                "move to side … no need to show icon and name both". */}
-            {species.length > 0 && (
-              <SummaryBox label="Trees on the farm"
-                value={(fruit + timber).toLocaleString('en-IN')}
-                side={[
-                  fruit  > 0 && { label: 'Fruiting', value: fruit.toLocaleString('en-IN') },
-                  timber > 0 && { label: 'Timber',   value: timber.toLocaleString('en-IN') },
-                ]} />
-            )}
+            <SummaryBox label="Trees on the farm"
+              value={(fruit + timber).toLocaleString('en-IN')}
+              meta={[{ value: `${species.length} ${species.length === 1 ? 'kind' : 'kinds'}` }]}
+              side={[
+                { label: 'Fruiting', value: fruit.toLocaleString('en-IN') },
+                { label: 'Timber',   value: timber.toLocaleString('en-IN') },
+              ]} />
 
-            {/* Add sits above the list at the owner's ask — with many species
-                it had sunk below a screenful of cards. */}
-            {canEdit && (
-              <AddButton onClick={() => setNew(true)}>Add a tree</AddButton>
-            )}
+            {canEdit && <AddButton onClick={() => setNew(true)}>Add a tree</AddButton>}
 
             {species.length > 0 && (
               <FilterSelect value={filter} onChange={setFilter} title="Tree type"
-                options={[['all', 'All trees'], ['fruit', '🍍🍉 Fruiting'], ['timber', '🪵 Timber']]} />
+                options={[['all', 'All trees'], ['fruit', 'Fruiting'], ['timber', 'Timber']]} />
             )}
 
             {shown.length === 0 && (
@@ -1102,7 +1053,8 @@ export default function Trees({ embedded = false }) {
           </>
         )}
 
-        {!error && loaded && tab === 'sales' && <SalesTab canEdit={canEdit} />}
+        {!error && loaded && tab === 'revenue'  && <RevenueTab  canEdit={canEdit} />}
+        {!error && tab === 'expenses' && <ExpensesTab canEdit={canEdit} />}
       </div>
 
       <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />

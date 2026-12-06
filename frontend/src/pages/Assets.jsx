@@ -11,6 +11,8 @@ import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachmen
 import { CAT_EMOJI } from './assets/vocab'
 import { fmtINR as fmt, itemsLabel, humanise } from './assets/assetFacts'
 import SummaryBox from '../components/SummaryBox'
+import { registerValue } from '../lib/resourceValue'
+import { localIsoDate } from '../lib/harvestWindow'
 import AssetCard  from './assets/AssetCard'
 import AssetSheet from './assets/AssetSheet'
 import useBackClose from '../hooks/useBackClose'
@@ -435,11 +437,10 @@ export default function Assets({ kind = 'machinery' }) {
     setSaving(false)
   }
 
-  const totalMachinery = machineryMaster.reduce((s, m) => s + (m.purchasePrice || 0), 0)
-  const totalAssets    = farmAssets.reduce((s, a) => s + (a.purchasePrice || 0), 0)
-  const totalAll       = totalMachinery + totalAssets
-  const tabValue = isMachinery ? totalMachinery : totalAssets
-  const tabCount = isMachinery ? machineryMaster.length : farmAssets.length
+  // Book value of what is still on the farm — lib/resourceValue (tested):
+  // price × quantity, sold and scrapped items left out, worn straight-line over
+  // the useful life where one is set. "Bought for" is the same items at cost.
+  const reg = registerValue(isMachinery ? machineryMaster : farmAssets, localIsoDate())
 
   const selectedTable = selected?.kind === 'machinery' ? 'machinery_master' : 'farm_assets'
   const selectedItem  = selected
@@ -475,10 +476,10 @@ export default function Assets({ kind = 'machinery' }) {
           (his 25-Aug call); it is the page total that now reads clearly, which is
           what he asked for on 26 Aug. */}
       <div className="shrink-0 px-4 pt-3">
-        <SummaryBox label="Book value" value={fmt(tabValue)}
+        <SummaryBox label="Book value" value={fmt(reg.book) || '₹0'}
           meta={[
-            { value: itemsLabel(tabCount) },
-            totalAll > 0 && { label: 'All assets', value: fmt(totalAll) },
+            reg.cost !== reg.book && { label: 'Bought for', value: fmt(reg.cost) },
+            { value: `${reg.inUse} in use${reg.retired ? ` · ${reg.retired} sold or scrapped` : ''}` },
           ]} />
       </div>
 

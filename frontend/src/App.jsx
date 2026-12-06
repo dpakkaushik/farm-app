@@ -16,6 +16,7 @@ import UiKit         from './pages/UiKit'
 import ResourcesPage from './pages/ResourcesPage'
 import Harvest       from './pages/Harvest'
 import Livestock     from './pages/Livestock'
+import Trees         from './pages/Trees'
 import LedgerPage    from './pages/LedgerPage'
 import FarmOnboarding from './pages/FarmOnboarding'
 import GoLive        from './pages/GoLive'
@@ -168,7 +169,7 @@ export default function App() {
               the herd — so links made before the split keep working. */}
           <Route path="/livestock"        element={<Livestock />} />
           <Route path="/livestock/:group" element={<Livestock />} />
-          <Route path="/trees"        element={<Navigate to="/resources?tab=trees" replace />} />
+          <Route path="/trees"        element={<Trees />} />
           <Route path="/ledger"       element={<LedgerPage />} />
           <Route path="/media"        element={<Media />} />
           {/* Both open their panel in the profile drawer — the pages were copies of it */}

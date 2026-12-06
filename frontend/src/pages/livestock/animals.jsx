@@ -1,234 +1,154 @@
 // The livestock list — one of three faces, decided by the group in the URL.
 //
 // A flock is a number you add to and take from. An animal is a name with a price
-// against it. A pet is a name with only a running cost. Same table, three cards,
-// because they answer three different questions.
+// against it. A pet is a name with only a running cost. Same card shape for all
+// three (components/RegisterCard — the one Resources and Trees use too, owner
+// 7 Dec: "fix their cards as well … make them similar"); what differs is only
+// the figure on the right.
+//
+// Health is NOT on the card any more. It has one home on every page — the
+// Health tab — and the card's Health button opens that tab on this animal.
 import React, { useState } from 'react'
-import { Plus, Minus, Pencil, ChevronDown, ChevronUp, Archive, Stethoscope } from 'lucide-react'
+import { Plus, Minus, ChevronDown, ChevronUp, Archive, Stethoscope } from 'lucide-react'
 import AddButton from '../../components/AddButton'
+import SummaryBox from '../../components/SummaryBox'
+import RegisterCard, { CardThumb, CardChip } from '../../components/RegisterCard'
 import { useAppStore } from '../../store'
-import { DueList, HealthPanel, pendingCheckups, isDue } from './health'
+import { pendingCheckups, isDue } from './health'
 import {
-  HEALTH_STYLE, STATUS_STYLE, speciesEmoji, costToDate,
-  fmt, Pill, ActionBar,
+  HEALTH_STYLE, STATUS_STYLE, speciesEmoji, costToDate, fmt, Pill,
 } from './ui'
 
-// Two panels can hang off one card now — the bird count and the health record — so
-// what is open is a card id plus which panel, not a bare id.
-const panelKey = (id, panel) => `${id}:${panel}`
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
 
-export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, onCount, onPhoto, onAdd, onClose }) {
+export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, onCount, onPhoto, onAdd, onClose, onHealth }) {
   const { farmExpenses, livestockHealthLogs } = useAppStore(s => ({
     farmExpenses:        s.farmExpenses,
     livestockHealthLogs: s.livestockHealthLogs,
   }))
-  const [open,         setOpen]         = useState(null)
+  const [openCounts,   setOpenCounts]   = useState(null)
   const [showInactive, setShowInactive] = useState(false)
 
-  const isPets = face.key === 'pets'
+  const isPets  = face.key === 'pets'
+  const isBirds = face.key === 'birds'
 
-  // Health is on every card, herd included. The Herd's Health tab is not a
-  // substitute: the tab answers farm-wide questions — one vet trip across species,
-  // everything the farm owes — and the card answers "what is Ganga's record".
   const checkups = pendingCheckups(animals, livestockHealthLogs)
   const dueBy    = new Map(checkups.filter(isDue).map(c => [c.animal.id, c]))
 
-  // The cross-animal due list would be a second copy of what that tab already
-  // shows, so it appears only on the faces without one.
-  const groupDueList = !face.tabs.some(t => t.key === 'health')
+  // The page's total, the same box every register opens with.
+  const summary = (() => {
+    const n = animals.length
+    if (isBirds) {
+      const birds = animals.reduce((s, l) => s + (l.currentCount || 0), 0)
+      return { label: 'Birds on the farm', value: birds.toLocaleString('en-IN'),
+               meta: [{ value: `${n} ${n === 1 ? 'flock' : 'flocks'}` }] }
+    }
+    if (isPets) {
+      const spend = animals.reduce((s, l) => s + costToDate(l, farmExpenses), 0)
+      return { label: 'Spent on pets', value: fmt(spend), tone: '#E24B4A',
+               meta: [{ value: `${n} ${n === 1 ? 'pet' : 'pets'} · purchase + tagged spend` }] }
+    }
+    const value = animals.reduce((s, l) => s + (l.purchasePrice || 0), 0)
+    return { label: 'Herd value', value: fmt(value),
+             meta: [{ value: `${n} head · at purchase price` }] }
+  })()
 
-  const toggle = (id, panel) => setOpen(o => o === panelKey(id, panel) ? null : panelKey(id, panel))
-
-  // A tap on a due row is a request to see that animal, and the row sits above a
-  // list the animal may well be below the fold of.
-  const jumpToHealth = (id) => {
-    setOpen(panelKey(id, 'health'))
-    document.getElementById(`ls-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
-  // Read-only. The way into the record is the Health button on the action bar, and
-  // a second door to the same panel is exactly what made the old Photo button
-  // redundant with the photo itself.
-  const healthChip = (l, h) => {
+  const healthChips = l => {
+    const h   = HEALTH_STYLE[l.healthStatus] || HEALTH_STYLE.healthy
     const due = dueBy.get(l.id)
     return (
       <>
-        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
-          style={{ background: h.color + '18', color: h.color }}>{h.label}</span>
+        <CardChip color={h.color}>{h.label}</CardChip>
         {due && (
-          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
-            style={{ background: (due.days < 0 ? '#E24B4A' : '#BA7517') + '18', color: due.days < 0 ? '#E24B4A' : '#BA7517' }}>
+          <CardChip color={due.days < 0 ? '#E24B4A' : '#BA7517'}>
             {due.days < 0 ? `${Math.abs(due.days)}d overdue` : `checkup in ${due.days}d`}
-          </span>
+          </CardChip>
         )}
       </>
     )
   }
 
-  // Master data — name, species, breed, price, which plot it is kept on. Real, but
-  // rare, so it is a pencil by the name and not a quarter of the action bar beside
-  // the things a manager does daily. Species is the one that matters most: it is
-  // free text, and it decides which of the three pages an animal appears on.
-  const editPencil = l => (
-    <button onClick={() => onEdit(l)} className="p-0.5" title="Edit details"
-      style={{ color: 'var(--c-muted)' }}>
-      <Pencil size={12} />
-    </button>
-  )
-
   // "Close" was accounting language for four different events — sold, rehomed,
   // died, culled. What they share is that the animal is no longer on the farm.
-  const offFarm = l => ({ label: 'Off Farm', icon: <Archive size={11} />, color: '#E24B4A', onClick: () => onClose(l) })
-  const health  = l => ({ label: 'Health', icon: <Stethoscope size={11} />, color: '#8A9A5B', onClick: () => toggle(l.id, 'health') })
+  const health  = l => ({ label: 'Health',   icon: <Stethoscope size={12} />, onClick: () => onHealth(l) })
+  const offFarm = l => ({ label: 'Off farm', icon: <Archive size={12} />, tone: 'danger', onClick: () => onClose(l) })
+  const thumb   = l => <CardThumb photoUrl={l.photoUrl} emoji={speciesEmoji(l)} alt={l.name}
+                          onClick={() => onPhoto('livestock_master', l)} />
 
-  const healthPanel = l => open === panelKey(l.id, 'health')
-    ? <HealthPanel animal={l} animals={animals} />
-    : null
-
-  // One card for everything individually tracked. Cattle and pets differ in one
-  // line only: cattle show what they cost to buy, pets what they cost to keep.
   const individualCard = l => {
-    const h    = HEALTH_STYLE[l.healthStatus] || HEALTH_STYLE.healthy
     const cost = isPets ? costToDate(l, farmExpenses) : 0
     return (
-      <div key={l.id} id={`ls-${l.id}`} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] overflow-hidden mb-3">
-        <div className="p-4 flex gap-4">
-          <button onClick={() => onPhoto('livestock_master', l)} className="shrink-0 flex flex-col items-center">
-            {l.photoUrl
-              ? <img src={l.photoUrl} alt={l.name} className="w-16 h-16 rounded-2xl object-cover border-2" style={{ borderColor: h.color+'50' }} />
-              : <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl border-2 border-dashed" style={{ background: 'var(--c-ghost)', borderColor: 'var(--c-border)' }}>
-                  {speciesEmoji(l)}
-                </div>
-            }
-            <p className="text-[10px] mt-1" style={{ color: 'var(--c-faint)' }}>📷 Photo</p>
-          </button>
-          <div className="flex-1">
-            <div className="flex items-center gap-2 flex-wrap mb-1">
-              <p className="text-base font-bold" style={{ color: 'var(--c-text)' }}>{l.name || l.tagId}</p>
-              {editPencil(l)}
-              {healthChip(l, h)}
-            </div>
-            <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>
-              {(l.species||'Buffalo').charAt(0).toUpperCase()+(l.species||'Buffalo').slice(1)}
-              {l.breed  ? ` · ${l.breed}`  : ''}
-              {l.gender ? ` · ${l.gender.charAt(0).toUpperCase()+l.gender.slice(1)}` : ''}
-            </p>
-            {l.dob && <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>Born: {l.dob}</p>}
-            {isPets ? (
-              <>
-                <p className="text-[13px] mt-1 font-bold" style={{ color: cost ? '#E24B4A' : 'var(--c-faint)' }}>
-                  {cost ? `Cost to date ${fmt(cost)}` : 'No spend logged yet'}
-                </p>
-                <p className="text-[11px] mt-0.5" style={{ color: 'var(--c-faint)' }}>
-                  Purchase + food, vet, medicine & accessories tagged here
-                </p>
-              </>
-            ) : (
-              <p className="text-[13px] mt-1 font-bold" style={{ color: l.purchasePrice ? '#8A9A5B' : 'var(--c-faint)' }}>
-                {l.purchasePrice ? fmt(l.purchasePrice) : l.acquisitionType === 'born' ? '🐣 Born on farm' : 'Tap ✏ Edit to set price'}
-              </p>
-            )}
-          </div>
-        </div>
-        {/* No Photo button: the photo itself already opens — the viewer if there is
-            one, the picker if the slot is empty. Two doors to the same thing. */}
-        <ActionBar actions={[health(l), offFarm(l)]} />
-        {healthPanel(l)}
-      </div>
+      <RegisterCard key={l.id} id={`ls-${l.id}`}
+        thumb={thumb(l)}
+        title={l.name || l.tagId}
+        onEdit={() => onEdit(l)}
+        subline={[cap(l.species || 'Buffalo'), l.breed, cap(l.gender)].filter(Boolean).join(' · ')}
+        chips={healthChips(l)}
+        figure={isPets
+          ? (cost ? fmt(cost) : '—')
+          : (l.purchasePrice ? fmt(l.purchasePrice) : '—')}
+        figureColor={isPets ? (cost ? '#E24B4A' : 'var(--c-faint)') : (l.purchasePrice ? '#8A9A5B' : 'var(--c-faint)')}
+        figureLabel={isPets ? 'cost to date' : l.purchasePrice ? 'bought for' : l.acquisitionType === 'born' ? 'born here' : 'price not set'}
+        actions={[health(l), offFarm(l)]} />
     )
   }
 
-  // The count is the flock's whole story, so it doubles as the button that opens
-  // the log behind it — which keeps the action bar down to four taps wide.
+  // The count is the flock's whole story; tapping the card opens its log.
   const poultryCard = l => {
     const logs   = countLogs.filter(c => c.livestockId === l.id)
-    const isOpen = open === panelKey(l.id, 'counts')
-    const h      = HEALTH_STYLE[l.healthStatus] || HEALTH_STYLE.healthy
+    const isOpen = openCounts === l.id
     return (
-      <div key={l.id} id={`ls-${l.id}`} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] overflow-hidden mb-3">
-        <div className="p-4 flex items-center gap-3">
-          <button onClick={() => onPhoto('livestock_master', l)} className="shrink-0">
-            {l.photoUrl
-              ? <img src={l.photoUrl} alt={l.name} className="w-14 h-14 rounded-xl object-cover" />
-              : <div className="w-14 h-14 rounded-xl flex items-center justify-center text-2xl" style={{ background: 'var(--c-ghost)' }}>🐓</div>
-            }
-          </button>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1">
-              <p className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>{l.name || 'Flock'}</p>
-              {editPencil(l)}
-            </div>
-            <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>{(l.species||'Poultry').charAt(0).toUpperCase()+(l.species||'Poultry').slice(1)}</p>
-            {/* The flock showed no health at all while Health was a tab of its own. */}
-            <div className="flex items-center gap-1 flex-wrap mt-1">{healthChip(l, h)}</div>
-          </div>
-          <button onClick={() => toggle(l.id, 'counts')} className="text-right shrink-0">
-            <p className="text-2xl font-bold" style={{ color: '#4169E1' }}>{l.currentCount ?? 0}</p>
-            <p className="text-[11px] flex items-center gap-0.5 justify-end" style={{ color: 'var(--c-faint)' }}>
-              birds {isOpen ? <ChevronUp size={9} /> : <ChevronDown size={9} />}
-            </p>
-          </button>
-        </div>
-        <ActionBar actions={[
-          { label: '+ Add',  icon: <Plus  size={11} />, color: '#8A9A5B', onClick: () => onCount(l, 'add')    },
-          { label: 'Remove', icon: <Minus size={11} />, color: '#BA7517', onClick: () => onCount(l, 'reduce') },
+      <RegisterCard key={l.id} id={`ls-${l.id}`}
+        thumb={thumb(l)}
+        title={l.name || 'Flock'}
+        onEdit={() => onEdit(l)}
+        subline={cap(l.species || 'Poultry')}
+        chips={healthChips(l)}
+        figure={l.currentCount ?? 0}
+        figureColor="#4169E1"
+        figureLabel={<span className="inline-flex items-center gap-0.5">birds {isOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}</span>}
+        onClick={() => setOpenCounts(o => o === l.id ? null : l.id)}
+        actions={[
+          { label: 'Add',    icon: <Plus  size={12} />, onClick: () => onCount(l, 'add') },
+          { label: 'Remove', icon: <Minus size={12} />, tone: 'warn', onClick: () => onCount(l, 'reduce') },
           health(l),
           offFarm(l),
-        ]} />
+        ]}>
         {isOpen && (
-          <div className="border-t border-[var(--c-border)] divide-y divide-[var(--c-border)]">
+          <div className="divide-y divide-[var(--c-border)]">
             {logs.length === 0 ? (
               <p className="px-4 py-3 text-[12px]" style={{ color: 'var(--c-faint)' }}>No count changes logged yet</p>
             ) : logs.slice(0, 10).map(log => (
               <div key={log.id} className="flex items-center justify-between px-4 py-2">
-                <p className="text-[12px]" style={{ color: 'var(--c-text)' }}>{log.changeType==='add' ? '+' : '-'}{log.quantity} · {log.reason}</p>
+                <p className="text-[12px]" style={{ color: 'var(--c-text)' }}>{log.changeType === 'add' ? '+' : '−'}{log.quantity} · {log.reason}</p>
                 <p className="text-[11px]" style={{ color: 'var(--c-faint)' }}>{log.date}</p>
               </div>
             ))}
           </div>
         )}
-        {healthPanel(l)}
-      </div>
+      </RegisterCard>
     )
   }
 
-  // A closed account is a record, not a working animal — no photo or count actions.
+  // A closed account is a record, not a working animal — no actions.
   const closedCard = a => {
     const s = STATUS_STYLE[a.status] || STATUS_STYLE.sold
     return (
-      <div key={a.id} className="p-4 rounded-2xl border mb-2" style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">{speciesEmoji(a)}</span>
-            <div>
-              <p className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>{a.name || a.tagId}</p>
-              <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>
-                {a.species}{a.breed ? ` · ${a.breed}` : ''}{a.gender ? ` · ${a.gender}` : ''}
-              </p>
-            </div>
-          </div>
-          <Pill status={a.status} />
-        </div>
-        <div className="mt-2 flex gap-3 flex-wrap text-[12px]" style={{ color: 'var(--c-muted)' }}>
-          {a.purchasePrice ? <span>Bought {fmt(a.purchasePrice)}</span> : null}
-          {a.soldDate     ? <span>{s.dateLabel || 'Closed'} {a.soldDate}</span> : null}
-        </div>
-      </div>
+      <RegisterCard key={a.id} dimmed
+        thumb={<CardThumb emoji={speciesEmoji(a)} />}
+        title={a.name || a.tagId}
+        subline={[a.soldDate ? `${s.dateLabel || 'Closed'} ${a.soldDate}` : null,
+                  a.purchasePrice ? `bought ${fmt(a.purchasePrice)}` : null].filter(Boolean).join(' · ') || cap(a.species)}
+        figure={<Pill status={a.status} />} />
     )
   }
 
   return (
-    <div className="pb-4">
-      <AddButton onClick={onAdd} className="mb-3">{face.add}</AddButton>
+    <div className="space-y-3 pb-4">
+      <SummaryBox label={summary.label} value={summary.value} tone={summary.tone} meta={summary.meta} />
+      <AddButton onClick={onAdd}>{face.add}</AddButton>
 
-      {/* What is owed across the whole group. On the herd this lives on the Health
-          tab; here that tab is gone, and a card cannot hold a list about several
-          animals, so it sits above them. */}
-      {groupDueList && (
-        <div className="mb-3"><DueList checkups={checkups} onPick={jumpToHealth} /></div>
-      )}
-
-      {animals.map(face.key === 'birds' ? poultryCard : individualCard)}
+      {animals.map(isBirds ? poultryCard : individualCard)}
 
       {animals.length === 0 && (
         <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>{face.empty}</p>
@@ -237,7 +157,7 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
       {closed.length > 0 && (
         <>
           <button onClick={() => setShowInactive(v => !v)}
-            className="w-full mt-3 mb-2 flex items-center justify-between px-4 py-2 rounded-xl text-xs font-semibold"
+            className="w-full flex items-center justify-between px-4 py-2 rounded-xl text-xs font-semibold"
             style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
             <span>No longer on the farm ({closed.length})</span>
             {showInactive ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

@@ -4,7 +4,8 @@ import { Plus, X, CheckCircle2, AlertTriangle, Receipt, FileText, ChevronLeft,
          Download, Filter, Trash2 } from 'lucide-react'
 import FilePicker from '../components/FilePicker'
 import Attachment from '../components/Attachment'
-import RegisterCard from '../components/RegisterCard'
+import RegisterCard, { CardThumb } from '../components/RegisterCard'
+import { stockSummary } from '../lib/resourceValue'
 import FilterSelect from '../components/FilterSelect'
 import AddButton from '../components/AddButton'
 import { useAppStore } from '../store'
@@ -200,9 +201,9 @@ export default function Inventory() {
     .slice()
     .sort((a, b) => (Number(a.currentStock) > 0 ? 0 : 1) - (Number(b.currentStock) > 0 ? 0 : 1))
 
-  const stockValue = inventoryMaster.reduce((s, i) => s + (i.currentStock || 0) * (i.costPerUnit || 0), 0)
-  const lowCount   = inventoryMaster.filter(i =>
-    i.currentStock === 0 || (i.minThreshold > 0 && i.currentStock < i.minThreshold)).length
+  // Stock at weighted-average cost — lib/resourceValue, the same figure the
+  // Resources head carries on this tab.
+  const stock = stockSummary(inventoryMaster)
 
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
@@ -211,10 +212,10 @@ export default function Inventory() {
           row and the filter. It was a thin muted line until 26 Aug — the owner
           asked for the figure to read like Purchase History's. */}
       <div className="shrink-0 px-4 pt-3">
-        <SummaryBox label="Stock value" value={fmt(stockValue)}
+        <SummaryBox label="Stock value" value={fmt(stock.value) || '₹0'}
           meta={[
-            { value: itemsLabel(inventoryMaster.length) },
-            lowCount > 0 && { value: `${lowCount} low or out`, color: '#BA7517' },
+            { value: `${stock.inStock} on the shelf · ${stock.empty} empty` },
+            stock.low > 0 && { value: `${stock.low} low or out`, color: '#BA7517' },
           ]} />
       </div>
 
@@ -244,6 +245,7 @@ export default function Inventory() {
             // Same card as Machinery / Farm Assets — see components/RegisterCard.
             return (
               <RegisterCard key={item.id}
+                thumb={<CardThumb emoji={CAT_EMOJI[item.category] || '📦'} />}
                 title={item.name}
                 subline={`${CAT_LABEL[item.category]} · WAC ₹${item.costPerUnit}/${item.unit}`}
                 figure={item.currentStock}

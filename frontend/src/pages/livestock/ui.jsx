@@ -5,9 +5,11 @@ import { Beef, Bird, Dog } from 'lucide-react'
 import { BUCKETS } from '../../lib/attachments'
 import useBackClose from '../../hooks/useBackClose'
 import FormSheet from '../../components/FormSheet'
+import { localIsoDate } from '../../lib/harvestWindow'
 
 export const DOCS  = BUCKETS.docs
-export const TODAY = new Date().toISOString().slice(0, 10)
+// LOCAL date — toISOString() is yesterday for an Indian evening (CLAUDE.md §7).
+export const TODAY = localIsoDate()
 
 export const EXPENSE_CATS = [
   ['feed',           '🌾', 'Feed'],
@@ -142,23 +144,32 @@ export const isActive = l => (l.status || 'active') === 'active'
 // health on the card instead, and `animals.jsx` switches that on by noticing the
 // tab is absent: the two are alternatives, never both.
 export const GROUPS = [
+  // Owner, 7 Dec: "solve all livestock pages and handle their options similarly
+  // on all pages … health, revenue etc arranged properly, currently it's
+  // confusing". So every page has the SAME tabs in the SAME order — the list,
+  // Health, Revenue, Expenses — and health lives in ONE place, its tab, on all
+  // three (it used to be a tab on Herd and a fold-out inside every card on
+  // Birds and Pets). A pet earns nothing, so its page alone has no Revenue tab;
+  // the order of the rest does not move.
   { key: 'pets',    label: 'Pets',    Icon: Dog,  title: 'Pets',
     money: 'costs',
-    tabs: [{ key: 'animals',  label: '🐕 Pets'    },
-           { key: 'expenses', label: '🧾 Costs'   }],
+    tabs: [{ key: 'animals',  label: 'Pets'     },
+           { key: 'health',   label: 'Health'   },
+           { key: 'expenses', label: 'Expenses' }],
     add: 'Add Pet',    empty: 'No pets recorded',                 unit: 'pets',   perTitle: 'Per pet'    },
   { key: 'birds',   label: 'Birds',   Icon: Bird, title: 'Birds',
     money: 'finance',
-    tabs: [{ key: 'animals',  label: '🐓 Flocks'  },
-           { key: 'revenue',  label: '💰 Revenue' },
-           { key: 'expenses', label: '🧾 Expenses' }],
+    tabs: [{ key: 'animals',  label: 'Flocks'   },
+           { key: 'health',   label: 'Health'   },
+           { key: 'revenue',  label: 'Revenue'  },
+           { key: 'expenses', label: 'Expenses' }],
     add: 'Add Flock',  empty: 'No flocks recorded',               unit: 'flocks', perTitle: 'Per flock'  },
   { key: 'animals', label: 'Animals', Icon: Beef, title: 'Herd',
     money: 'finance',
-    tabs: [{ key: 'animals',  label: '🐄 Herd'    },
-           { key: 'revenue',  label: '💰 Revenue' },
-           { key: 'expenses', label: '🧾 Expenses' },
-           { key: 'health',   label: '🩺 Health'  }],
+    tabs: [{ key: 'animals',  label: 'Herd'     },
+           { key: 'health',   label: 'Health'   },
+           { key: 'revenue',  label: 'Revenue'  },
+           { key: 'expenses', label: 'Expenses' }],
     add: 'Add Animal', empty: 'No animals in the herd right now', unit: 'head',   perTitle: 'Per animal' },
 ]
 export const GROUP_KEYS = GROUPS.map(g => g.key)
@@ -197,7 +208,8 @@ export const daysFromToday = iso => {
   return Math.round(ms / 86400000)
 }
 
-export const inp = 'w-full px-3 py-2.5 rounded-xl text-sm border outline-none bg-[var(--c-ghost)] border-[var(--c-border)] text-[var(--c-text)]'
+// The app's one form field (index.css .finput) — graphite in dark, 44px tall.
+export const inp = 'finput'
 
 export function Modal({ title, subtitle, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.

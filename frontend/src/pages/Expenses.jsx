@@ -6,6 +6,7 @@ import { uploadAttachment, BUCKETS } from '../lib/attachments'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
 import FormSheet from '../components/FormSheet'
+import { localIsoDate } from '../lib/harvestWindow'
 
 // This file used to be a full page — the Expenses tab on Today, with a summary
 // header, category filter chips and a delete-able list. The owner asked for the
@@ -16,7 +17,7 @@ import FormSheet from '../components/FormSheet'
 // tab shows the full list and settles unpaid ones.
 
 const DOCS  = BUCKETS.docs
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = localIsoDate()   // LOCAL — toISOString() is yesterday on an Indian evening
 
 // Must stay in sync with the farm_expenses_category_check constraint (migration
 // 0019) — a category offered here but missing there fails the insert with 23514.
@@ -66,7 +67,7 @@ const REDIRECTS = {
 
 const PAY_MODES = ['cash', 'upi', 'bank', 'credit']
 
-const inp = 'w-full px-3 py-2.5 rounded-xl text-sm border outline-none bg-[var(--c-ghost)] border-[var(--c-border)] text-[var(--c-text)]'
+const inp = 'finput'
 
 function Modal({ title, subtitle, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
@@ -102,12 +103,17 @@ function AttachmentRow({ value, onChange, uploading, onUpload }) {
   )
 }
 
-export function AddExpenseModal({ animals, onClose }) {
+// presetType: opened from a page that already knows what the spend is for —
+// Livestock's or Trees' Expenses tab (7 Dec) — so the form opens on that type
+// instead of walking the user to Today first.
+export function AddExpenseModal({ animals, onClose, presetType, presetLivestockId }) {
   const addFarmExpense = useAppStore(s => s.addFarmExpense)
   const navigate = useNavigate()
+  const preset = EXPENSE_TYPES.find(t => t.key === presetType)
   const [form, setForm] = useState({
-    expenseDate: TODAY, expenseType: '', category: '', amount: '', description: '',
-    attributedTo: 'general', livestockId: '', paymentMode: 'cash', paidTo: '', notes: '',
+    expenseDate: TODAY, expenseType: preset?.key || '', category: preset?.cats.length === 1 ? preset.cats[0] : '',
+    amount: '', description: '',
+    attributedTo: preset?.attributedTo || 'general', livestockId: presetLivestockId || '', paymentMode: 'cash', paidTo: '', notes: '',
     // Most farm expenses are handed over at the counter, so paid is the default.
     paidNow: true,
   })
@@ -280,7 +286,7 @@ export function AddExpenseModal({ animals, onClose }) {
       </FRow>
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity"
+        className="w-full btn-primary"
         style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
         {saving ? 'Saving…' : 'Save Expense'}
       </button>

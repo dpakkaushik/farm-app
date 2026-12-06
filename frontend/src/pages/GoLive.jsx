@@ -257,8 +257,7 @@ function Shell({ onBack, children }) {
           <ArrowLeft size={16} style={{ color: 'var(--c-muted)' }} />
         </button>
         <div className="flex-1 min-w-0">
-          <PageHeader eyebrow="Farm setup" title="Go-live reset"
-            subtitle="Opening balances in, old records out" border={false} />
+          <PageHeader eyebrow="Farm setup" title="Go-live reset" border={false} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">

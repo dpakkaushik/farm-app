@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
   LogOut, Info, ClipboardList, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
-  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, RotateCcw,
+  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, RotateCcw, TreePine,
 } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
@@ -42,6 +42,7 @@ const WORK_ITEMS = [
       { group: 'birds',   label: 'Birds',   Icon: Bird },
       { group: 'animals', label: 'Animals', Icon: Beef },
   ] },
+  { to: '/trees',      label: 'Trees',     Icon: TreePine   },
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
 ]
 
@@ -61,8 +62,8 @@ const MASTERS_ITEM = {
 }
 
 // Harvest is a read-only view the owner needs — everything else in WORK_ITEMS is
-// a manager-only workflow. (Reports became the Ledger's Overview tab and Trees a
-// Resources tab on 7 Dec — both pages are gone, their old paths redirect.)
+// a manager-only workflow. (Reports became the Ledger's Overview tab on 7 Dec;
+// Trees was a Resources tab for one round and came back here the same day.)
 const VIEWER_PATHS = new Set(['/harvest'])
 
 // Pages that mount their own SetupChecklist (with its setup card). Off these,

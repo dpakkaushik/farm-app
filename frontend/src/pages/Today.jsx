@@ -9,7 +9,7 @@ import { useAuthStore, isManager } from '../store/auth'
 import { supabase } from '../lib/supabase'
 import useWeather from '../hooks/useWeather'
 import useBackClose from '../hooks/useBackClose'
-import { weatherLine } from '../lib/weather'
+import { weatherLine, weatherEmoji } from '../lib/weather'
 import { buildDayBundle, datesInRange } from './today/dayBundle'
 import DayCard from './today/DayCard'
 import TaskCalendar from './today/TaskCalendar'
@@ -77,8 +77,8 @@ function TodayBoard() {
   // Compute role directly — Zustand getters don't survive set() shallow-merge
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
 
-  const hour     = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  // The head reads "Hi, Vipul" (7 Dec): with the weather and two tools beside
+  // it, "Good morning, Vipul" was cut to "Good morning, V…" on a 360px phone.
   // Same fetch the Field map's pill uses — the owner asked for the weather up
   // here beside his name, where the repeated date line used to be.
   const { current: weather } = useWeather()
@@ -397,19 +397,24 @@ function TodayBoard() {
           full date line: every day card below prints its own date, so the
           header was saying "Wednesday, 26 August" twice (owner, 26 Aug). */}
       <PageHeader border={false}
-        title={`${greeting}, ${profile?.full_name?.split(' ')[0] || 'there'}`}
-        subtitle={weatherLine(weather) || ' '}
+        title={`Hi, ${profile?.full_name?.split(' ')[0] || 'there'}`}
         actions={<>
+          {/* The weather, as a chip — it was the head's subtitle until the owner
+              asked for no subheadings (7 Dec). */}
+          {weather && (
+            <span className="text-[13px] font-semibold whitespace-nowrap" style={{ color: 'var(--c-sub)' }} title={weatherLine(weather)}>
+              {weatherEmoji(weather.weather_code)} {Math.round(weather.temperature_2m)}°
+            </span>
+          )}
           {/* History, as a filter on the day feed */}
-          <button onClick={() => setShowHistory(true)} aria-label="Filter the feed by date"
-            className="flex items-center gap-1.5 h-10 px-3 rounded-xl border text-xs font-semibold"
+          <button onClick={() => setShowHistory(true)} aria-label="Filter the feed by date" title="History"
+            className="flex items-center justify-center w-10 h-10 rounded-xl border"
             style={{
               background:  appliedRange ? '#8A9A5B12' : 'var(--c-card)',
               borderColor: appliedRange ? '#8A9A5B80' : 'var(--c-border-md)',
               color:       appliedRange ? '#8A9A5B'   : 'var(--c-sub)',
             }}>
-            <Filter size={13} style={{ color: appliedRange ? '#8A9A5B' : 'var(--c-muted)' }} />
-            History
+            <Filter size={16} style={{ color: appliedRange ? '#8A9A5B' : 'var(--c-muted)' }} />
           </button>
 
         {/* The bell — a month calendar of scheduled tasks, dotted in crop

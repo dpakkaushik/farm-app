@@ -3090,7 +3090,7 @@ export default function LedgerPage() {
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
       {/* The shared page head (7 Dec): title, the period being read, Excel as
           the head's one tool; the five tabs and the View control beneath. */}
-      <PageHeader title="Ledger" subtitle={tab === 'overview' ? 'Whole crop cycles · sowing to sale' : periodLabel(fy)}
+      <PageHeader title="Ledger"
         actions={
           <button onClick={downloadExcel} className="head-btn" style={{ color: '#8A9A5B' }}>
             <Download size={15} /> Excel

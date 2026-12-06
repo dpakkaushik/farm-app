@@ -5,9 +5,10 @@
 // fell due simply passed unnoticed. This is the surface for both halves — the
 // history, and the warning that the next one is owed.
 import React, { useState } from 'react'
-import { Plus, Trash2, Stethoscope, AlertTriangle } from 'lucide-react'
+import { Trash2, Stethoscope, AlertTriangle } from 'lucide-react'
 import FilterSelect from '../../components/FilterSelect'
 import AddButton from '../../components/AddButton'
+import StatGrid from '../../components/StatGrid'
 import { useAppStore } from '../../store'
 import SelectField from '../../components/SelectField'
 import {
@@ -142,77 +143,6 @@ export function VisitRow({ log: h, animalName, framed = true, onDelete }) {
     : <div className="px-4 py-3">{body}</div>
 }
 
-// Health for one animal, folded into its card on the faces with no Health tab.
-//
-// The status pill on its own was never enough. Take the tab away and leave only
-// the pill, and the visit record becomes unreachable from the Birds and Pets
-// pages — so the panel carries the history and the way to add to it, which is
-// what makes dropping the tab safe rather than merely tidier.
-export function HealthPanel({ animal, animals }) {
-  const { livestockHealthLogs, addLivestockHealthLog, deleteLivestockHealthLog } = useAppStore(s => ({
-    livestockHealthLogs:      s.livestockHealthLogs,
-    addLivestockHealthLog:    s.addLivestockHealthLog,
-    deleteLivestockHealthLog: s.deleteLivestockHealthLog,
-  }))
-  const [showAdd, setShowAdd] = useState(false)
-  const [saving,  setSaving]  = useState(false)
-
-  // Newest first, and all of them: on this face there is nowhere else to read the
-  // rest, so a "show more" would just be a dead end.
-  const logs = livestockHealthLogs
-    .filter(h => h.livestockId === animal.id)
-    .sort((x, y) => (x.date < y.date ? 1 : -1))
-  const next = pendingCheckups([animal], livestockHealthLogs)[0]
-
-  async function confirmAdd(form) {
-    setSaving(true)
-    try { await addLivestockHealthLog(form); setShowAdd(false) }
-    catch (e) { alert('Save failed: ' + e.message) }
-    finally { setSaving(false) }
-  }
-
-  async function confirmDelete(id) {
-    if (!confirm('Delete this visit record?')) return
-    try { await deleteLivestockHealthLog(id) } catch (e) { alert(e.message) }
-  }
-
-  return (
-    <div className="border-t border-[var(--c-border)]">
-      {next && (
-        <p className="px-4 pt-3 text-[12px] font-semibold"
-          style={{ color: !isDue(next) ? 'var(--c-muted)' : next.days < 0 ? '#E24B4A' : '#BA7517' }}>
-          {next.days < 0
-            ? `Checkup ${Math.abs(next.days)} days overdue`
-            : `Next checkup in ${next.days} day${next.days === 1 ? '' : 's'}`} · {next.date}
-        </p>
-      )}
-
-      <div className="p-3">
-        <button onClick={() => setShowAdd(true)}
-          className="w-full py-2 rounded-xl text-[13px] font-semibold border-2 border-dashed flex items-center justify-center gap-1.5"
-          style={{ borderColor: '#8A9A5B40', color: '#8A9A5B', background: '#8A9A5B08' }}>
-          <Plus size={12} /> Log a Vet Visit
-        </button>
-      </div>
-
-      {logs.length === 0 ? (
-        <p className="px-4 pb-3 text-[12px]" style={{ color: 'var(--c-faint)' }}>No vet visits recorded yet</p>
-      ) : (
-        <div className="border-t border-[var(--c-border)] divide-y divide-[var(--c-border)]">
-          {logs.map(h => (
-            <VisitRow key={h.id} log={h} framed={false} onDelete={() => confirmDelete(h.id)} />
-          ))}
-        </div>
-      )}
-
-      {showAdd && (
-        <AddHealthModal animals={animals} preselect={animal.id}
-          onClose={() => setShowAdd(false)} onConfirm={confirmAdd} saving={saving} />
-      )}
-    </div>
-  )
-}
-
 // ── Add Visit Modal ───────────────────────────────────────────────────────────
 // `preselect` is what a card passes: the visit is about the animal you tapped, so
 // the picker opens on it. The picker itself stays, because the wrong card is an
@@ -225,7 +155,7 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
 
   return (
-    <Modal title="Log a Vet Visit" onClose={onClose}>
+    <Modal title="Log a vet visit" onClose={onClose}>
       <FRow label="Animal *">
         <SelectField className={inp} value={f.livestockId} onChange={e => u('livestockId', e.target.value)}
           style={{ background: 'var(--c-ghost)' }}>
@@ -254,9 +184,7 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
             </button>
           ))}
         </div>
-        <p className="text-[12px] mt-1" style={{ color: 'var(--c-muted)' }}>
-          This becomes the animal's status on the Animals tab.
-        </p>
+
       </FRow>
 
       <FRow label="Reason / Symptoms">
@@ -279,9 +207,7 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
             onChange={e => u('nextCheckup', e.target.value)} />
         </FRow>
       </div>
-      <p className="text-[12px] -mt-2" style={{ color: 'var(--c-muted)' }}>
-        Set a next checkup and the app will warn you before it falls due.
-      </p>
+
 
       <FRow label="Notes">
         <input className={inp} placeholder="Optional"
@@ -289,19 +215,20 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
       </FRow>
 
       <button onClick={() => f.livestockId && onConfirm(f)} disabled={saving || !f.livestockId}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-        style={{ background: '#8A9A5B' }}>
-        {saving ? 'Saving…' : 'Save Visit'}
+        className="w-full btn-primary">
+        {saving ? 'Saving…' : 'Save visit'}
       </button>
     </Modal>
   )
 }
 
 // ── Health Tab ────────────────────────────────────────────────────────────────
-// Scoped to the group on screen — a dog's vaccination record has no business in
-// the buffalo shed's history. But one vet visit really does cover the buffalo and
-// the dog on the same trip, so the whole farm is always one tap away.
-export default function HealthTab({ animals, allAnimals, face }) {
+// The one home for health on every livestock page (7 Dec). Scoped to the group
+// on screen — a dog's vaccination record has no business in the buffalo shed's
+// history — but one vet trip really does cover the buffalo and the dog, so the
+// whole farm is one tap away. `focusId` is the card's Health button: the tab
+// opens filtered to that animal.
+export default function HealthTab({ animals, allAnimals, face, focusId }) {
   const { livestockHealthLogs, addLivestockHealthLog, deleteLivestockHealthLog } = useAppStore(s => ({
     livestockHealthLogs:     s.livestockHealthLogs,
     addLivestockHealthLog:   s.addLivestockHealthLog,
@@ -309,25 +236,26 @@ export default function HealthTab({ animals, allAnimals, face }) {
   }))
   const [showAdd, setShowAdd] = useState(false)
   const [saving,  setSaving]  = useState(false)
-  const [filter,  setFilter]  = useState('all')
+  const [filter,  setFilter]  = useState(focusId && animals.some(a => a.id === focusId) ? focusId : 'all')
   const [wide,    setWide]    = useState(false)
 
-  const inScope   = wide ? allAnimals : animals
+  const inScope   = wide ? allAnimals.filter(isActive) : animals
   const scopeIds  = new Set(inScope.map(a => a.id))
-  const scopeLogs = livestockHealthLogs.filter(h => scopeIds.has(h.livestockId))
+  const scopeLogs = livestockHealthLogs
+    .filter(h => scopeIds.has(h.livestockId))
+    .sort((x, y) => (x.date < y.date ? 1 : -1))
 
   const checkups = pendingCheckups(inScope, livestockHealthLogs)
   const logs     = filter === 'all' ? scopeLogs : scopeLogs.filter(h => h.livestockId === filter)
+  const unwell   = inScope.filter(a => a.healthStatus && a.healthStatus !== 'healthy').length
+  const due      = checkups.filter(isDue).length
 
   // Widening or narrowing invalidates a single-animal filter, so drop it.
   const setScope = v => { setWide(v); setFilter('all') }
 
-  const open  = () => setShowAdd(true)
-  const close = () => setShowAdd(false)
-
   async function confirmAdd(form) {
     setSaving(true)
-    try { await addLivestockHealthLog(form); close() }
+    try { await addLivestockHealthLog(form); setShowAdd(false) }
     catch (e) { alert('Save failed: ' + e.message) }
     finally { setSaving(false) }
   }
@@ -339,28 +267,30 @@ export default function HealthTab({ animals, allAnimals, face }) {
 
   return (
     <div className="space-y-3 pb-4">
-      {/* Scope. One tap, because a vet trip that covers the whole farm is real. */}
-      <div className="flex rounded-xl overflow-hidden border border-[var(--c-border)]">
+      <StatGrid items={[
+        { label: 'Vet visits',   value: scopeLogs.length, color: '#8A9A5B' },
+        { label: 'Checkups due', value: due,    color: due    ? '#BA7517' : '#8A9A5B' },
+        { label: 'Not healthy',  value: unwell, color: unwell ? '#E24B4A' : '#8A9A5B' },
+      ]} />
+
+      <AddButton onClick={() => setShowAdd(true)}>Log a vet visit</AddButton>
+
+      {/* Scope — this page's animals, or every animal on the farm */}
+      <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
         {[[false, face.title], [true, 'All animals']].map(([v, label]) => (
           <button key={label} onClick={() => setScope(v)}
-            className="flex-1 py-2 text-[13px] font-semibold transition-colors"
-            style={{
-              background: wide === v ? '#8A9A5B14' : 'var(--c-ghost)',
-              color:      wide === v ? '#8A9A5B'   : 'var(--c-muted)',
-              boxShadow:  wide === v ? 'inset 0 -2px 0 #8A9A5B' : 'none',
-            }}>
+            className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+            style={wide === v
+              ? { background: 'var(--c-nav)', color: 'var(--c-text)', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+              : { background: 'transparent', color: 'var(--c-muted)' }}>
             {label}
           </button>
         ))}
       </div>
 
-      <AddButton onClick={open}>Log a Vet Visit</AddButton>
+      <DueList checkups={checkups} onPick={id => setFilter(id)} />
 
-      {/* Checkups owed — the reason this tab exists */}
-      <DueList checkups={checkups} />
-
-      {/* Filter to one animal inside the current scope */}
-      {scopeLogs.length > 0 && (
+      {inScope.length > 0 && (
         <FilterSelect value={filter} onChange={setFilter} title="Animal"
           options={[['all', wide ? 'All animals' : `All ${face.title.toLowerCase()}`], ...inScope.map(a => [a.id, animalLabel(a)])]} />
       )}
@@ -369,9 +299,7 @@ export default function HealthTab({ animals, allAnimals, face }) {
         <div className="text-center py-10">
           <Stethoscope size={28} style={{ color: 'var(--c-faint)' }} className="mx-auto mb-2" />
           <p className="text-sm" style={{ color: 'var(--c-muted)' }}>
-            {scopeLogs.length === 0
-              ? `No vet visits recorded${wide ? '' : ` for ${face.title.toLowerCase()}`}`
-              : 'No visits for this animal'}
+            {filter === 'all' ? 'No vet visits recorded' : 'No visits for this animal'}
           </p>
         </div>
       ) : (
@@ -383,7 +311,8 @@ export default function HealthTab({ animals, allAnimals, face }) {
       )}
 
       {showAdd && (
-        <AddHealthModal animals={inScope} onClose={close} onConfirm={confirmAdd} saving={saving} />
+        <AddHealthModal animals={inScope} preselect={filter !== 'all' ? filter : undefined}
+          onClose={() => setShowAdd(false)} onConfirm={confirmAdd} saving={saving} />
       )}
     </div>
   )

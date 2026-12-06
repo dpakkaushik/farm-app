@@ -25,7 +25,7 @@ function PlotRow({ value, onChange, group }) {
   return (
     <FRow label="Kept on plot">
       <SelectField className={inp} value={value || ''} onChange={e => onChange(e.target.value || null)}
-        style={{ background: 'var(--c-ghost)' }}>
+       >
         <option value="">— Not on a plot —</option>
         {plots.map(p => (
           <option key={p.id} value={p.id}>{p.name} · {Number(p.area_acres) || 0} ac</option>
@@ -88,7 +88,7 @@ export function AddLivestockModal({ group, onClose, onConfirm, saving }) {
         <>
           <div className="grid grid-cols-2 gap-3">
             <FRow label="Gender">
-              <SelectField className={inp} value={f.gender} onChange={e => u('gender', e.target.value)} style={{ background: 'var(--c-ghost)' }}>
+              <SelectField className={inp} value={f.gender} onChange={e => u('gender', e.target.value)}>
                 <option value="female">Female</option><option value="male">Male</option>
               </SelectField>
             </FRow>
@@ -111,7 +111,7 @@ export function AddLivestockModal({ group, onClose, onConfirm, saving }) {
       <PlotRow value={f.plotId} onChange={v => u('plotId', v)} group={group} />
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
       <button onClick={() => f.name && onConfirm(f)} disabled={saving || !f.name}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50" style={{ background: '#8A9A5B' }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : g.title}
       </button>
     </Modal>
@@ -134,7 +134,7 @@ export function EditLivestockModal({ item, onClose, onSave, saving }) {
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Species"><input className={inp} placeholder="buffalo, cow, ox…" value={f.species} onChange={e => u('species', e.target.value)} /></FRow>
         <FRow label="Gender">
-          <SelectField className={inp} value={f.gender} onChange={e => u('gender', e.target.value)} style={{ background: 'var(--c-ghost)' }}>
+          <SelectField className={inp} value={f.gender} onChange={e => u('gender', e.target.value)}>
             <option value="female">Female</option><option value="male">Male</option>
           </SelectField>
         </FRow>
@@ -158,7 +158,7 @@ export function EditLivestockModal({ item, onClose, onSave, saving }) {
       <PlotRow value={f.plotId} onChange={v => u('plotId', v)} group={groupOf(item)} />
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
       <button onClick={() => onSave(f)} disabled={saving || !f.name}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50" style={{ background: '#8A9A5B' }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : 'Save Changes'}
       </button>
     </Modal>
@@ -188,8 +188,8 @@ export function CountModal({ animal, changeType, onClose, onConfirm, saving }) {
       <FRow label="Quantity"><input type="number" className={inp} placeholder="e.g. 3" min="1" value={form.quantity} onChange={e => f('quantity', e.target.value)} /></FRow>
       <FRow label="Notes"><input type="text" className={inp} placeholder="Remarks" value={form.notes} onChange={e => f('notes', e.target.value)} /></FRow>
       <button onClick={() => onConfirm(form)} disabled={saving || !form.quantity}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-        style={{ background: changeType === 'add' ? '#8A9A5B' : '#E24B4A' }}>
+        className="w-full btn-primary"
+        style={changeType === 'add' ? undefined : { background: '#E24B4A', boxShadow: 'none' }}>
         {saving ? 'Saving…' : 'Confirm'}
       </button>
     </Modal>
@@ -260,16 +260,13 @@ export function CloseModal({ animal, onClose, onConfirm, saving }) {
           value={f.notes} onChange={e => u('notes', e.target.value)} />
       </FRow>
 
-      <p className="text-[12px] leading-relaxed" style={{ color: '#BA7517' }}>
-        ⚠ {animalLabel(animal)} drops out of the list into "No longer on the farm"
-        and stops counting as working stock. Nothing is deleted — the record, and
-        every cost and sale against it, is kept.
+      <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>
+        Moves to "No longer on the farm" — nothing is deleted.
       </p>
 
       <button onClick={() => onConfirm({ ...reason, date: f.date, amount: f.amount, notes: f.notes })}
         disabled={saving}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-        style={{ background: '#E24B4A' }}>
+        className="w-full btn-primary" style={{ background: '#E24B4A', boxShadow: 'none' }}>
         {saving ? 'Saving…' : isSale && f.amount ? 'Record Sale & Mark Off Farm' : 'Mark Off Farm'}
       </button>
     </Modal>
@@ -412,8 +409,7 @@ export function RevenueModal({ animals, group, onClose }) {
       </FRow>
 
       <button onClick={save} disabled={saving}
-        className="w-full py-3 rounded-xl font-semibold text-sm text-white transition-opacity"
-        style={{ background: '#8A9A5B', opacity: saving ? 0.6 : 1 }}>
+        className="w-full btn-primary">
         {saving ? 'Saving…' : isSale ? 'Record Sale & Close Account' : 'Save Revenue'}
       </button>
     </Modal>

@@ -11,7 +11,7 @@
 > every session; the `docs/HANDOFF-*.md` files do not. So the state that must never be lost
 > lives here, and the long reasoning lives in the handoff this section points at.
 
-**Last updated:** 2026-12-07 (**smaller nav, app-wide haptics, a quieter profile drawer, Today's feed is a month**) · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
+**Last updated:** 2026-12-07, 8th round (**one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed**) · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
 
 **Just done (7 Dec) — four asks in one message.** (1) **Bottom nav smaller**: 32px pills in a
 40px bar, 16px icons, 12px label, and the bar is capped at **300px and centred**, not phone-wide.
@@ -128,6 +128,45 @@ form looked like another app. Verified at 360px over `/uikit`, which gained Ledg
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
 
+**8th round — one card, one tab order, totals everywhere, no subheadings.** His asks: *"trees back
+to left panel, solve tree icons … remove subheadings from all pages … fix resources stock value,
+book value … give overall figures separately … solve all livestock pages and handle their options
+similarly … health, revenue etc arranged properly … same for trees … fix their forms"*, then
+*"fix their cards … make them similar"* (Livestock, Trees, Resources) and *"give total on these
+pages similarly"*. (1) **`RegisterCard` is now the ONE card for Inventory, Machinery, Assets,
+Herd/Birds/Pets and Trees** — new slots `actions[]` (tones primary/warn/danger/neutral),
+`onEdit` (pencil by the title), `chips`, `children` (an expanded panel), plus `CardThumb` (44px
+photo-or-emoji tile) and `CardChip`. Livestock's `ActionBar`/`HealthPanel` are gone from cards.
+(2) **Totals:** page-level `StatGrid` (new — separate tinted cards, the house rule) or a
+`SummaryBox` opens every list/tab: Herd value · Birds on the farm · Spent on pets · Health
+(visits / checkups due / not healthy) · Revenue/Expenses/Net · Trees on the farm · tree Agreed/
+Received/Outstanding · Spent on trees. (3) **Resources figures were wrong, now in
+[`lib/resourceValue.js`](frontend/src/lib/resourceValue.js) (10 specs):** "book value" summed
+`purchasePrice` once per row (ignored quantity — the add form charges price × qty), counted SOLD
+and SCRAPPED items, and never aged. Now book = price × qty, in service only, straight-line over
+`usefulLife` from `purchaseDate` (cost stands when either is missing); stock = max(0, stock) × WAC.
+**The head shows each register's figure under its tab name and the TOTAL in the corner.**
+(4) **Livestock: every page has the same tabs, same order — list · Health · Revenue · Expenses**
+(Pets: no Revenue). Health lives ONLY on its tab; a card's Health button opens
+`?tab=health&animal=<id>` filtered to that animal (HealthTab is keyed on it). Add Expense opens
+`AddExpenseModal` IN PLACE with new `presetType` (+`presetLivestockId`) — no trip to Today.
+Explanatory footnotes deleted. (5) **Trees is its own page again** (`/trees`, drawer row between
+Livestock and Harvest) with **Trees · Revenue · Expenses** tabs; Expenses = `farm_expenses`
+category **`plants` only** (Trees' Maintenance/Other are shared with other types, so they cannot be
+told apart). **Per-species icons** from the name, English or Hindi:
+[`lib/treeIcon.js`](frontend/src/lib/treeIcon.js) (5 specs) — 🥭 mango, 🍋 lemon, 🌲 safeda/
+sheesham…; unknown fruit → 🌳, never a guessed fruit (the 21-Aug lesson). (6) **`PageHeader` no
+longer renders a subtitle** (the prop is gone; call sites stripped); its row is `items-center`.
+Today's weather became a small `☀ 14°` beside the tools, History an icon-only funnel, and the
+title **"Hi, Vipul"** — "Good morning, Vipul" truncated to "V…" at 360px. (7) **Forms:** livestock,
+tree and expense forms use `.finput` + `.btn-primary`, and their `TODAY` is `localIsoDate()` (all
+three were UTC `toISOString()`). **477 green, build clean, no-undef sweep clean.** Checked at 360px
+over `/uikit` (new **Trees** screen; fixtures gained a vet visit, milk revenue, a feed and a
+sapling expense): Resources ×2, Herd/Health/Revenue, Birds, Pets (light), Trees/plantings/Revenue/
+Expenses, the Trees and Livestock expense forms preset, Log a vet visit, Today, drawer — **zero
+page errors**. Known uikit quirk: switching a Livestock tab by tap drops `?screen=` (setParams
+rewrites the query) — shoot tabs by URL.
+
 **7th round — five pages folded away, at his "do as you mentioned".** (1) **`/settings` and
 `/profile` are gone as pages** — they redirect to `/field?panel=farm|profile`, and ProfileMenu opens
 the drawer on any `?panel=profile|farm|team|about` (farm/team admin-only), then drops the param.
@@ -140,8 +179,8 @@ Submit called a stub that saved NOTHING. (4) **Reports is the Ledger's first tab
 (`Dashboard embedded`; `/reports`, `/dashboard`, `/owner` → `/ledger?tab=overview`; the Ledger
 reads `?tab=`). Its View filter hides there — Overview is whole-cycle by design. Six tabs are a
 **3×2 grid**, not a strip. The setup card no longer rides Reports: `CHECKLIST_PAGES` is `/field`
-only. (5) **Trees is Resources' 4th tab** (`Trees embedded` — no head, keeps its Trees/Sales
-switch); `/trees` → `/resources?tab=trees`. The drawer lost its Trees and Reports rows. Also: the
+only. (5) ~~Trees as Resources' 4th tab~~ — **REVERSED in the 8th round** at his word; Trees is
+its own page and drawer row again. The drawer lost its Reports row. Also: the
 Masters → Manpower strip is the segmented control without emoji (fits 360px), 10 more submit
 buttons → `.btn-primary`, Harvest's 6 hard-coded navy `#1a2030` field backgrounds removed, and
 **light mode's `.rounded-xl` shadow now skips buttons** — it drew every transparent drawer row as a

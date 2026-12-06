@@ -1,4 +1,4 @@
-import RegisterCard from '../../components/RegisterCard'
+import RegisterCard, { CardThumb } from '../../components/RegisterCard'
 import { CAT_EMOJI, STATUS_STYLE } from './vocab'
 import { isRetired } from './assetFacts'
 
@@ -9,9 +9,7 @@ export default function AssetCard({ item, kind, onOpen, onIssueDiesel }) {
   const emoji   = CAT_EMOJI[kind === 'machinery' ? item.type : item.category] || (kind === 'machinery' ? '🔧' : '📦')
   const retired = isRetired(item)
   const status  = STATUS_STYLE[item.status] || STATUS_STYLE.in_use
-  const thumb   = item.photoUrl
-    ? <img src={item.photoUrl} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
-    : <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0" style={{ background: 'var(--c-ghost)' }}>{emoji}</div>
+  const thumb   = <CardThumb photoUrl={item.photoUrl} emoji={emoji} />
 
   return (
     <RegisterCard

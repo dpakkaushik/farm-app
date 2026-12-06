@@ -348,7 +348,6 @@ export default function Media() {
       {/* One funnel for plot · activity · year · month · sort — the sheet
           holds the sub-filters, so nothing but the photos sits below. */}
       <PageHeader border={false} title="Media"
-        subtitle={`${photoCount} photo${photoCount === 1 ? '' : 's'} · ${videoCount} video${videoCount === 1 ? '' : 's'}`}
         actions={<FilterSheet value={filters} onChange={setFilters}
           groups={filterGroups} applyLabel={applyLabel} />} />
 

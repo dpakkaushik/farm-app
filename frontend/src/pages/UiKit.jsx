@@ -17,6 +17,7 @@ import Admin from './Admin'
 import Labour from './Labour'
 import Livestock from './Livestock'
 import LedgerPage from './LedgerPage'
+import Trees from './Trees'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
 import ProfileMenu from '../components/ProfileMenu'
@@ -182,7 +183,13 @@ const FIXTURE = {
   buyers: [{ id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['crop'] }],
   partners: [], vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
   cropResiduals: [], labourLogs: [], advances: [], salaryPayments: [],
-  livestockMaster: LIVESTOCK, livestockCountLogs: [], livestockRevenue: [], farmExpenses: [],
+  livestockMaster: LIVESTOCK, livestockCountLogs: [],
+  livestockHealthLogs: [{ id: 'h1', livestockId: LIVESTOCK[0].id, date: d(-20), healthStatus: 'healthy', symptoms: 'Annual vaccination', treatment: 'FMD + HS', vetName: 'Dr. Ramesh', nextCheckup: d(5), notes: '' }],
+  livestockRevenue: [{ id: 'lr1', livestockId: LIVESTOCK[0].id, revenueDate: d(-3), revenueType: 'milk', quantity: 40, unit: 'litres', amount: 2400, paymentMode: 'cash' }],
+  farmExpenses: [
+    { id: 'fe1', expenseDate: d(-4), category: 'feed', amount: 3200, description: 'Cattle feed — 2 bags', attributedTo: 'livestock', livestockId: null },
+    { id: 'fe2', expenseDate: d(-9), category: 'plants', amount: 4500, description: '30 mango saplings', attributedTo: 'general', livestockId: null, paidTo: 'Nursery' },
+  ],
 }
 
 const AUTH = {
@@ -314,6 +321,7 @@ const SCREENS = {
   admin:     { label: 'Masters',   Component: Admin },
   labour:    { label: 'Manpower',  Component: Labour },
   livestock: { label: 'Livestock', Component: Livestock },
+  trees:     { label: 'Trees',     Component: Trees },
   pnl:       { label: 'P&L',       Component: PnlDemo },
   moneyout:  { label: 'Money Out', Component: MoneyOutDemo },
   plotdraw:  { label: 'Draw Plot', Component: PlotDrawDemo },

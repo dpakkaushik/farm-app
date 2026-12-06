@@ -28,7 +28,7 @@ export default function SuperAdmin() {
   // as a white sheet inside the dark app.
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
-      <PageHeader title="Super admin" subtitle="All farms across the platform" />
+      <PageHeader title="Super admin" />
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[720px] mx-auto px-4 pt-4 pb-20">

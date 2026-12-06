@@ -484,7 +484,6 @@ export default function Harvest() {
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <PageHeader title="Harvest"
-        subtitle={`${active.length} active${openSales.length > 0 ? ` · ${openSales.length} open sale${openSales.length !== 1 ? 's' : ''}` : ''}`}
         actions={<FilterSheet value={filters} onChange={setFilters}
           groups={filterGroups} applyLabel={applyLabel} />} />
 
