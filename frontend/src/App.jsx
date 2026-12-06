@@ -15,18 +15,15 @@ import Login         from './pages/Login'
 import UiKit         from './pages/UiKit'
 import ResourcesPage from './pages/ResourcesPage'
 import Harvest       from './pages/Harvest'
-import Dashboard     from './pages/Dashboard'
 import Livestock     from './pages/Livestock'
-import Trees         from './pages/Trees'
 import LedgerPage    from './pages/LedgerPage'
 import FarmOnboarding from './pages/FarmOnboarding'
-import FarmSettings  from './pages/FarmSettings'
 import GoLive        from './pages/GoLive'
 import AcceptInvite  from './pages/AcceptInvite'
-import Profile       from './pages/Profile'
 import ResetPassword from './pages/ResetPassword'
 import SuperAdmin    from './pages/SuperAdmin'
 import ProfileMenu   from './components/ProfileMenu'
+import Profile       from './pages/Profile'
 import ThemeToggle   from './components/ThemeToggle'
 
 const NAV = [
@@ -163,7 +160,7 @@ export default function App() {
           <Route path="/resources"    element={<ResourcesPage />} />
           <Route path="/labour"       element={<Labour />} />
           <Route path="/harvest"      element={<Harvest />} />
-          <Route path="/reports"      element={<Dashboard />} />
+          <Route path="/reports"      element={<Navigate to="/ledger?tab=overview" replace />} />
           {/* One page per species. They share a component because they share the
               data — the money and the vet record are farm-wide — but Pets, Birds
               and Herd are three separate pages in the URL and to the owner. */}
@@ -171,11 +168,12 @@ export default function App() {
               the herd — so links made before the split keep working. */}
           <Route path="/livestock"        element={<Livestock />} />
           <Route path="/livestock/:group" element={<Livestock />} />
-          <Route path="/trees"        element={<Trees />} />
+          <Route path="/trees"        element={<Navigate to="/resources?tab=trees" replace />} />
           <Route path="/ledger"       element={<LedgerPage />} />
           <Route path="/media"        element={<Media />} />
-          <Route path="/profile"      element={<Profile />} />
-          <Route path="/settings"     element={admin ? <FarmSettings /> : <Navigate to="/field" replace />} />
+          {/* Both open their panel in the profile drawer — the pages were copies of it */}
+          <Route path="/profile"      element={<Navigate to="/field?panel=profile" replace />} />
+          <Route path="/settings"     element={<Navigate to={admin ? '/field?panel=farm' : '/field'} replace />} />
           <Route path="/go-live"      element={admin ? <GoLive /> : <Navigate to="/field" replace />} />
           <Route path="/super-admin"  element={profile?.is_super_admin ? <SuperAdmin /> : <Navigate to="/field" replace />} />
           <Route path="/admin"        element={admin ? <Admin /> : <Navigate to="/field" replace />} />
@@ -184,8 +182,8 @@ export default function App() {
           <Route path="/inventory"    element={<Navigate to="/resources" replace />} />
           <Route path="/assets"       element={<Navigate to="/resources" replace />} />
           <Route path="/expenses"     element={<Navigate to="/today?log=expense" replace />} />
-          <Route path="/owner"        element={<Navigate to="/reports" replace />} />
-          <Route path="/dashboard"    element={<Navigate to="/reports" replace />} />
+          <Route path="/owner"        element={<Navigate to="/ledger?tab=overview" replace />} />
+          <Route path="/dashboard"    element={<Navigate to="/ledger?tab=overview" replace />} />
           <Route path="/diary"        element={<Navigate to="/today" replace />} />
         </Routes>
       </main>

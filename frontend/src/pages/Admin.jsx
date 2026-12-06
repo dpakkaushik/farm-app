@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { useParams, useLocation } from 'react-router-dom'
+import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet } from 'lucide-react'
 import FilterSelect from '../components/FilterSelect'
 import AddButton from '../components/AddButton'
@@ -611,11 +611,11 @@ function WorkTypesSection({ showToast }) {
 // ── Labour ────────────────────────────────────────────────────────────────────
 const WORK_TYPES = ['Farm Worker', 'Driver', 'Cook', 'Cleaning', 'Watchman', 'Gardener', 'Mechanic', 'Other']
 const LABOUR_TABS = [
-  ['staff',       '🏢 Staff'],
-  ['regular',     '👤 Regular'],
-  ['contractual', '🏗️ Contract'],
-  ['advances',    '💰 Advances'],
-  ['regularize',  '📅 Regularize'],
+  ['staff',       'Staff'],
+  ['regular',     'Regular'],
+  ['contractual', 'Contract'],
+  ['advances',    'Advances'],
+  ['regularize',  'Regularize'],
 ]
 
 function LabourMaster() {
@@ -772,10 +772,12 @@ function LabourMaster() {
     <div className="p-4 space-y-3 pb-6">
 
       {/* Tab strip */}
-      <div className="flex gap-1 bg-[var(--c-nav)] rounded-xl p-1 overflow-x-auto no-scrollbar">
+      {/* The app's segmented control (7 Dec) — the emoji labels ran off a 360px
+          screen and "Regularize" was never visible without a sideways scroll. */}
+      <div data-labour-tabs className="flex gap-0.5 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
         {LABOUR_TABS.map(([k, lbl]) => (
           <button key={k} onClick={() => { setTab(k); setForm(null) }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${tab === k ? 'bg-[#8A9A5B] text-[var(--c-text)]' : 'text-[var(--c-muted)]'}`}>
+            className={`flex-auto px-1.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all whitespace-nowrap ${tab === k ? 'bg-[#8A9A5B] text-white' : 'text-[var(--c-muted)]'}`}>
             {lbl}
           </button>
         ))}
@@ -2201,10 +2203,9 @@ function PartnersMaster() {
 
 // ── Cycles Master — start / view crop cycles ───────────────────────────────────
 function CyclesMaster() {
-  const { cropCycles, cropMaster, plots, addCropCycle, updateCropCycle,
+  const { cropCycles, cropMaster, updateCropCycle,
           setCycleOpeningCost, loadOpeningCostBreakup, saveOpeningCostBreakup } = useAppStore()
-  const [form,   setForm]   = useState(null)
-  const [saving, setSaving] = useState(false)
+  const navigate = useNavigate()
   // { cycleId, value, lines, itemised } — pre-app spend edit. `lines` is the
   // category breakup; `itemised` is false when migration 0024 has not been
   // applied, in which case the editor falls back to the single number it
@@ -2218,50 +2219,7 @@ function CyclesMaster() {
     setToast(m); setToastType(type); setTimeout(() => setToast(null), 3000)
   }
 
-  const activePlotIds = new Set(cropCycles.filter(c => c.status === 'active').map(c => c.plotId))
-
-  // The farm's signup date is the cutoff: sown earlier than that means the crop
-  // predates the app, so the form offers "spent before the app ₹" → opening_cost.
   const farmJoined   = useAuthStore(s => s.activeFarm?.farm_created_at)
-  const preAppSowing = !!(form?.sowDate && farmJoined && form.sowDate < farmJoined.slice(0, 10))
-
-  const save = async () => {
-    if (!form.plotId || !form.cropId || !form.sowDate || !form.season) {
-      return showToast('Fill all fields', 'warn')
-    }
-    if (activePlotIds.has(form.plotId)) {
-      return showToast('This plot already has an active cycle. End the existing cycle first.', 'warn')
-    }
-    setSaving(true)
-    try {
-      const crop = cropMaster.find(c => c.id === form.cropId)
-      const sow  = new Date(form.sowDate)
-      const harv = new Date(sow)
-      harv.setDate(harv.getDate() + (crop?.duration_days || 120))
-      const breakup = preAppSowing ? (form.openingBreakup || []) : []
-      const openingTotal = breakup.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0)
-      // The total goes on the cycle first because the breakup rows need its id.
-      // If the rows fail — most likely migration 0024 not applied — the total
-      // still stands, so the crop's margin is right and only detail is lost.
-      const created = await addCropCycle({
-        plotId:      form.plotId,
-        cropId:      form.cropId,
-        season:      form.season,
-        sowDate:     form.sowDate,
-        harvestDate: harv.toISOString().slice(0, 10),
-        budget:      parseFloat(form.budget) || null,
-        openingCost: openingTotal > 0 ? openingTotal : null,
-      })
-      if (created?.id && breakup.length) {
-        try { await saveOpeningCostBreakup(created.id, breakup) }
-        catch { showToast('Cycle saved — the cost breakup could not be stored', 'warn') }
-      }
-      showToast('Crop cycle started ✓')
-      setForm(null)
-    } catch (e) { showToast('Failed: ' + e.message, 'warn') }
-    setSaving(false)
-  }
-
   const openCostEditor = async (c) => {
     setEditCost({ cycleId: c.id, value: c.openingCost ?? '', lines: [], itemised: false })
     const lines = await loadOpeningCostBreakup(c.id)
@@ -2295,95 +2253,14 @@ function CyclesMaster() {
     })
   }
 
-  const today = new Date().toISOString().slice(0, 10)
   const activeCycles   = cropCycles.filter(c => c.status === 'active')
   const inactiveCycles = cropCycles.filter(c => c.status !== 'active')
-  const availablePlots = plots.filter(p => !activePlotIds.has(p.id))
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => setForm({ sowDate: today })}>Start New Crop Cycle</AddButton>
-
-      {form !== null && (
-        <FormSheet title="New crop cycle" onClose={() => { if (!saving) setForm(null) }}>
-
-          <FRow label="Plot (empty plots only)">
-            <SelectField className="finput" value={form.plotId || ''} onChange={e => setForm(p => ({ ...p, plotId: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
-              <option value="" style={{ background: 'var(--c-surface)' }}>Select plot…</option>
-              {availablePlots.map(p => (
-                <option key={p.id} value={p.id} style={{ background: 'var(--c-surface)' }}>{p.name}</option>
-              ))}
-              {availablePlots.length === 0 && (
-                <option disabled style={{ background: 'var(--c-surface)' }}>All plots have active cycles</option>
-              )}
-            </SelectField>
-            {availablePlots.length === 0 && (
-              <p className="text-[12px] text-[#BA7517] mt-1">⚠ All plots have active cycles. End a cycle before starting a new one.</p>
-            )}
-          </FRow>
-
-          <FRow label="Crop">
-            <SelectField className="finput" value={form.cropId || ''} onChange={e => setForm(p => ({ ...p, cropId: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
-              <option value="" style={{ background: 'var(--c-surface)' }}>Select crop…</option>
-              {cropMaster.map(c => (
-                <option key={c.id} value={c.id} style={{ background: 'var(--c-surface)' }}>{c.emoji} {c.name} ({c.duration_days} days)</option>
-              ))}
-            </SelectField>
-          </FRow>
-
-          <div className="grid grid-cols-2 gap-2">
-            <FRow label="Sow Date">
-              <input type="date" className="finput" value={form.sowDate || ''} onChange={e => setForm(p => ({ ...p, sowDate: e.target.value }))} style={{ colorScheme: 'dark' }} />
-            </FRow>
-            <FRow label="Season">
-              <SelectField className="finput" value={form.season || ''} onChange={e => setForm(p => ({ ...p, season: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
-                <option value="" style={{ background: 'var(--c-surface)' }}>Select…</option>
-                {['kharif_2025','rabi_2025','kharif_2026','rabi_2026','zaid_2026','kharif_2027','rabi_2027'].map(s => (
-                  <option key={s} value={s} style={{ background: 'var(--c-surface)' }}>{s}</option>
-                ))}
-              </SelectField>
-            </FRow>
-          </div>
-
-          <FRow label="Budget (₹, optional)">
-            <input type="number" className="finput" placeholder="Expected spend" value={form.budget || ''} onChange={e => setForm(p => ({ ...p, budget: e.target.value }))} />
-          </FRow>
-
-          {preAppSowing && (
-            <FRow label="Spent before the app (optional)">
-              <p className="text-[12px] text-[var(--c-faint)] mb-2 leading-relaxed">
-                Sown before the farm joined — this money counts into the crop's P&amp;L cost.
-                Split by category so crop reports can compare it with what the app tracked since.
-              </p>
-              <div className="rounded-xl p-2.5" style={{ background: 'var(--c-ghost)' }}>
-                <OpeningCostBreakup value={form.openingBreakup || []}
-                  onChange={v => setForm(p => ({ ...p, openingBreakup: v }))} />
-              </div>
-            </FRow>
-          )}
-
-          {form.cropId && form.sowDate && (() => {
-            const crop = cropMaster.find(c => c.id === form.cropId)
-            if (!crop) return null
-            const harv = new Date(form.sowDate)
-            harv.setDate(harv.getDate() + crop.duration_days)
-            return (
-              <div className="bg-[var(--c-card)] rounded-xl px-3 py-2 text-xs text-[var(--c-sub)]">
-                Expected harvest: <span className="text-[var(--c-text)] font-semibold">{harv.toISOString().slice(0, 10)}</span>
-                {' '}(day {crop.duration_days})
-              </div>
-            )
-          })()}
-
-          <div className="flex gap-2">
-            <button onClick={save} disabled={saving || availablePlots.length === 0}
-              className="flex-1 btn-primary">
-              {saving ? 'Starting…' : 'Start Cycle'}
-            </button>
-            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
-          </div>
-        </FormSheet>
-      )}
+      {/* One form starts a cycle, and it is Harvest's (7 Dec) — this used to be a
+          second, slightly different copy. This list keeps End and pre-app spend. */}
+      <AddButton onClick={() => navigate('/harvest?new=1')}>Start New Crop Cycle</AddButton>
 
       {activeCycles.length > 0 && (
         <div>

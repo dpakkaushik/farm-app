@@ -236,7 +236,9 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
 /* ── Light mode card shadows ─────────────────────────────────────────────── */
 [data-theme="light"] .rounded-card,
 [data-theme="light"] .rounded-2xl,
-[data-theme="light"] .rounded-xl {
+/* Not buttons: a transparent row (the drawer's) wore this shadow as a phantom
+   white card in light mode (7 Dec). Buttons carry their own border or fill. */
+[data-theme="light"] .rounded-xl:not(button) {
   box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 

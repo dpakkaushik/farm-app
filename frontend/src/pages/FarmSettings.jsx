@@ -347,15 +347,5 @@ export function TeamSection() {
   )
 }
 
-// /settings — kept so any old link still lands somewhere whole.
-export default function FarmSettings() {
-  return (
-    <div className="h-full overflow-y-auto" style={{ background: 'var(--c-bg)' }}>
-      <div className="mx-auto px-4 pt-5" style={{ maxWidth: '640px' }}>
-        <h2 className="text-xl font-bold mb-4" style={{ color: 'var(--c-text)' }}>Farm Settings</h2>
-        <FarmDetailsSection />
-        <TeamSection />
-      </div>
-    </div>
-  )
-}
+// There is no /settings page any more: both sections live in the profile
+// drawer's Farm and Team & access panels, and /settings opens them there.

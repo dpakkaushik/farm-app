@@ -468,7 +468,7 @@ export default function Inventory() {
             </FRow>
 
             <button onClick={confirmBill} disabled={saving}
-              className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-40">
+              className="w-full btn-primary">
               {saving ? 'Saving…' : 'Confirm Purchase Bill'}
             </button>
           </div>

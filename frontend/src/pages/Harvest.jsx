@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Plus, AlertTriangle, Pencil, Building2 } from 'lucide-react'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
@@ -247,10 +248,20 @@ export default function Harvest() {
   const preAppSowing = !!(form?.sowDate && farmJoined && form.sowDate < farmJoined.slice(0, 10))
 
   const openNewCycle = () => {
-    setForm({ plotId: '', cropId: '', sowDate: new Date().toISOString().slice(0, 10) })
+    setForm({ plotId: '', cropId: '', sowDate: localIsoDate() })
     setModal('newCycle')
   }
 
+  // ?new=1 opens the form on arrival — the door Masters → Cycles walks through
+  // now that this is the only New Cycle form. Cleared at once, so a reload does
+  // not reopen a form the user closed (the ?log=expense convention).
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('new') !== '1') return
+    openNewCycle()
+    const next = new URLSearchParams(params); next.delete('new')
+    setParams(next, { replace: true })
+  }, [params])
   const confirmNewCycle = async () => {
     if (!form.plotId || !form.cropId || !form.sowDate || saving) return
     const plot = plots.find(p => p.id === form.plotId)
@@ -920,7 +931,7 @@ export default function Harvest() {
               </div>
 
               <button onClick={confirmRecord} disabled={saving || !form.qtyQtl || !weighingSlip}
-                className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                className="w-full btn-primary">
                 {saving ? 'Uploading & saving…' : 'Confirm Harvest'}
               </button>
             </div>
@@ -933,11 +944,11 @@ export default function Harvest() {
           onClose={() => { if (!saving) setModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Plot</label>
-                <SelectField value={form.plotId || ''} onChange={e => f('plotId', e.target.value)} className="finput" style={{ background: '#1a2030' }}>
-                  <option value="" style={{ background: '#1a2030' }}>Select plot…</option>
+                <SelectField value={form.plotId || ''} onChange={e => f('plotId', e.target.value)} className="finput">
+                  <option value="">Select plot…</option>
                   {plots.map(p => {
                     const hasActive = cropCycles.some(c => c.plotId === p.id && c.status === 'active')
-                    return <option key={p.id} value={p.id} style={{ background: '#1a2030' }}>{p.name} ({Number(p.area_acres).toFixed(1)} ac){hasActive ? ' · +Mixed' : ''}</option>
+                    return <option key={p.id} value={p.id}>{p.name} ({Number(p.area_acres).toFixed(1)} ac){hasActive ? ' · +Mixed' : ''}</option>
                   })}
                 </SelectField></div>
               {newPlotHasActive && (
@@ -947,10 +958,10 @@ export default function Harvest() {
                 </div>
               )}
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Crop</label>
-                <SelectField value={form.cropId || ''} onChange={e => f('cropId', e.target.value)} className="finput" style={{ background: '#1a2030' }}>
-                  <option value="" style={{ background: '#1a2030' }}>Select crop…</option>
+                <SelectField value={form.cropId || ''} onChange={e => f('cropId', e.target.value)} className="finput">
+                  <option value="">Select crop…</option>
                   {cropMaster.map(c => (
-                    <option key={c.id} value={c.id} style={{ background: '#1a2030' }}>{c.emoji} {c.name} ({c.duration_days}d · window ±{c.harvest_window_days}d)</option>
+                    <option key={c.id} value={c.id}>{c.emoji} {c.name} ({c.duration_days}d · window ±{c.harvest_window_days}d)</option>
                   ))}
                 </SelectField></div>
               {form.plotId && selectedPlotForNew && (
@@ -989,7 +1000,7 @@ export default function Harvest() {
                 )
               })()}
               <button onClick={confirmNewCycle} disabled={saving || !form.plotId || !form.cropId || !form.sowDate}
-                className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                className="w-full btn-primary">
                 {saving ? 'Starting…' : newPlotHasActive ? 'Start Mixed Cycle' : 'Start Cycle'}
               </button>
             </div>
@@ -1113,7 +1124,7 @@ export default function Harvest() {
 
                 <p className="text-[12px] text-[var(--c-faint)] text-center">Payment receipt uploaded in next step →</p>
                 <button onClick={confirmSale} disabled={saving || !form.buyer || !form.rate}
-                  className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                  className="w-full btn-primary">
                   {saving ? 'Saving…' : 'Record Sale'}
                 </button>
               </div>
@@ -1227,7 +1238,7 @@ export default function Harvest() {
                 </div>
                 {canMarkPayment ? (
                   <button onClick={confirmCropPayment} disabled={saving || !cropPayFile}
-                    className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                    className="w-full btn-primary">
                     {saving ? 'Confirming…' : 'Confirm Payment — Move to Past Harvests'}
                   </button>
                 ) : (
@@ -1277,7 +1288,7 @@ export default function Harvest() {
                 </div>
               </div>
               <button onClick={confirmResidualSale} disabled={saving || !form.actualRate}
-                className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                className="w-full btn-primary">
                 {saving ? 'Saving…' : 'Record Residual Sale'}
               </button>
             </div>
@@ -1324,7 +1335,7 @@ export default function Harvest() {
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Notes (optional)</label>
                 <input placeholder="Any notes…" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/></div>
               <button onClick={confirmAddSupply} disabled={saving || !form.qtyQtl || !form.partnerId || !form.buyerId}
-                className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                className="w-full btn-primary">
                 {saving ? 'Saving…' : 'Log Supply'}
               </button>
             </div>
@@ -1399,7 +1410,7 @@ export default function Harvest() {
                   </div>
                   {canMarkPayment ? (
                     <button onClick={confirmPayment} disabled={saving}
-                      className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                      className="w-full btn-primary">
                       {saving ? 'Saving…' : 'Mark as Paid'}
                     </button>
                   ) : (
@@ -1423,7 +1434,7 @@ export default function Harvest() {
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Grower code</label>
                 <input placeholder="e.g. UP-1234" value={millForm.growerCode} onChange={e => setMillForm(p => ({ ...p, growerCode: e.target.value }))} className="finput"/></div>
               <button onClick={confirmMillInfo} disabled={saving}
-                className="w-full py-3 bg-[#8A9A5B] text-white text-sm font-bold rounded-xl disabled:opacity-50">
+                className="w-full btn-primary">
                 {saving ? 'Saving…' : 'Save Mill Info'}
               </button>
             </div>

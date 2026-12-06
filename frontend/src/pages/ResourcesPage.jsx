@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Package, Wrench, Boxes } from 'lucide-react'
+import { Package, Wrench, Boxes, TreePine } from 'lucide-react'
 import Inventory from './Inventory'
 import Assets    from './Assets'
+import Trees     from './Trees'
 import PageHeader from '../components/PageHeader'
 
 // The three registers of things the farm owns, across ONE page head (owner,
@@ -19,6 +20,9 @@ const TABS = [
   { key: 'inventory', label: 'Inventory', Icon: Package },
   { key: 'machinery', label: 'Machinery', Icon: Wrench  },
   { key: 'assets',    label: 'Assets',    Icon: Boxes   },
+  // Trees joined on 7 Dec — they are a register of what the farm owns, and the
+  // drawer lost a row for it. /trees redirects here with ?tab=trees.
+  { key: 'trees',     label: 'Trees',     Icon: TreePine },
 ]
 
 export default function ResourcesPage() {
@@ -37,16 +41,16 @@ export default function ResourcesPage() {
     <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
 
       {/* Page head — one title, three registers as a segmented control */}
-      <PageHeader title="Resources" subtitle="Stock, machinery and farm assets">
+      <PageHeader title="Resources" subtitle="Stock, machinery, assets and trees">
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {TABS.map(({ key, label, Icon }) => (
             <button key={key} onClick={() => setTab(key)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+              data-resources-tab className="flex-1 min-w-0 flex items-center justify-center gap-1 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-all"
               style={tab === key
                 ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
                 : { background: 'transparent', color: 'var(--c-muted)' }
               }>
-              <Icon size={14} />
+              <Icon size={13} className="shrink-0" />
               {label}
             </button>
           ))}
@@ -57,6 +61,7 @@ export default function ResourcesPage() {
         {tab === 'inventory' && <Inventory />}
         {tab === 'machinery' && <Assets kind="machinery" />}
         {tab === 'assets'    && <Assets kind="asset" />}
+        {tab === 'trees'     && <Trees embedded />}
       </div>
     </div>
   )

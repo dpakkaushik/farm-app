@@ -8,13 +8,13 @@ import RegisterCard from '../components/RegisterCard'
 import TaskCalendar from './today/TaskCalendar'
 import { useAppStore } from '../store'
 import { useAuthStore } from '../store/auth'
+import { useTreeStore } from '../store/trees'
 import Today from './Today'
 import Harvest from './Harvest'
 import ResourcesPage from './ResourcesPage'
 import Media from './Media'
 import Admin from './Admin'
 import Labour from './Labour'
-import Trees from './Trees'
 import Livestock from './Livestock'
 import LedgerPage from './LedgerPage'
 import { PnlTab, ExpensesTab } from './LedgerPage'
@@ -139,6 +139,39 @@ const WORKERS = [
   { id: 'w2', name: 'Ram Bachan',   isActive: true, subType: 'regular', dailyBaseRate: 400, monthlySalary: 11000 },
 ]
 
+const LIVESTOCK = [
+  { id: 'l1', tagId: 'C-01', name: 'Ganga', species: 'cow', trackingMode: 'individual', breed: 'Sahiwal', gender: 'female',
+    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased', purchasePrice: 65000, purchaseDate: d(-400) },
+  { id: 'l2', tagId: 'B-01', name: 'Kaali', species: 'buffalo', trackingMode: 'individual', breed: 'Murrah', gender: 'female',
+    healthStatus: 'sick', isActive: true, status: 'active', acquisitionType: 'born' },
+  { id: 'l3', tagId: '', name: 'Broiler — Batch 1', species: 'poultry', trackingMode: 'count', currentCount: 120,
+    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased' },
+  { id: 'l4', tagId: '', name: 'Sheru', species: 'dog', trackingMode: 'individual', gender: 'male',
+    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'born' },
+]
+
+// Trees live in their own store and load themselves from Supabase on mount —
+// so the harness seeds it and swaps load() for a no-op.
+const TREES = {
+  species: [
+    { id: 'ts1', nameLocal: 'Aam', nameEn: 'Mango', purpose: 'fruit', notes: '', photoPath: null, photoUrl: null },
+    { id: 'ts2', nameLocal: 'Amrood', nameEn: 'Guava', purpose: 'fruit', notes: '', photoPath: null, photoUrl: null },
+    { id: 'ts3', nameLocal: 'Sheesham', nameEn: 'Indian rosewood', purpose: 'timber', notes: '', photoPath: null, photoUrl: null },
+  ],
+  plantings: [
+    { id: 'tp1', speciesId: 'ts1', plantedOn: '2019-07-01', locationType: 'plot', plotId: 'p1', plotName: 'Plot E1', boundarySides: [], geoPoints: null, count: 42, notes: '' },
+    { id: 'tp2', speciesId: 'ts2', plantedOn: null, locationType: 'boundary', plotId: 'p2', plotName: 'Plot F', boundarySides: ['north', 'east'], geoPoints: null, count: 18, notes: '' },
+    { id: 'tp3', speciesId: 'ts3', plantedOn: null, locationType: 'boundary', plotId: 'p3', plotName: 'Back field', boundarySides: ['west'], geoPoints: null, count: 25, notes: '' },
+  ],
+  countLogs: [],
+  revenue: [
+    { id: 'tr1', revenueType: 'fruit_lease', seasonYear: 2026, buyerId: null, buyerName: 'Ramesh thekedar', agreementDate: d(-60),
+      startDate: d(-60), endDate: d(30), amount: 85000, paymentStatus: 'partial', amountReceived: 40000, paymentDate: d(-50),
+      attachmentPath: null, notes: '', plantingIds: ['tp1'] },
+  ],
+  loaded: true, loading: false, load: async () => {},
+}
+
 const FIXTURE = {
   plots: PLOTS, cropMaster: CROPS, cropCycles: CYCLES,
   inventoryMaster: ITEMS, purchases: PURCHASES, issues: ISSUES,
@@ -146,10 +179,10 @@ const FIXTURE = {
   machineryMaster: MACHINERY, farmAssets: ASSETS,
   harvestSessions: SESSIONS, sales: SALES,
   mediaItems: MEDIA, regularLabourers: WORKERS, permanentStaff: [],
-  buyers: [{ id: 'b1', name: 'Ankur Traders', isActive: true }],
+  buyers: [{ id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['crop'] }],
   partners: [], vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
   cropResiduals: [], labourLogs: [], advances: [], salaryPayments: [],
-  livestockMaster: [], livestockCountLogs: [], livestockRevenue: [], farmExpenses: [],
+  livestockMaster: LIVESTOCK, livestockCountLogs: [], livestockRevenue: [], farmExpenses: [],
 }
 
 const AUTH = {
@@ -280,7 +313,6 @@ const SCREENS = {
   ledger:    { label: 'Ledger',    Component: LedgerPage },
   admin:     { label: 'Masters',   Component: Admin },
   labour:    { label: 'Manpower',  Component: Labour },
-  trees:     { label: 'Trees',     Component: Trees },
   livestock: { label: 'Livestock', Component: Livestock },
   pnl:       { label: 'P&L',       Component: PnlDemo },
   moneyout:  { label: 'Money Out', Component: MoneyOutDemo },
@@ -298,6 +330,7 @@ export default function UiKit() {
   useEffect(() => {
     const apply = () => useAppStore.setState(FIXTURE)
     useAuthStore.setState(AUTH)
+    useTreeStore.setState(TREES)
     apply()
     setSeeded(true)
     return useAppStore.subscribe(s => { if (s.cropCycles !== CYCLES) apply() })

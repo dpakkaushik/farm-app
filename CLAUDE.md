@@ -128,6 +128,28 @@ form looked like another app. Verified at 360px over `/uikit`, which gained Ledg
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
 
+**7th round — five pages folded away, at his "do as you mentioned".** (1) **`/settings` and
+`/profile` are gone as pages** — they redirect to `/field?panel=farm|profile`, and ProfileMenu opens
+the drawer on any `?panel=profile|farm|team|about` (farm/team admin-only), then drops the param.
+`Profile` stays imported in App: it is still the must-complete-your-profile gate. (2) **One New
+Cycle form — Harvest's.** Masters → Cycles kept its list, End and "Spent before the app", but its
+add button walks to `/harvest?new=1` (Harvest opens the form, clears the param). Lost on purpose:
+the master form's **Budget** field — written to `crop_cycles.budget`, read by no screen — and its
+manual season pick (Harvest derives it from the sow date). (3) **`Diary.jsx` deleted** — its
+Submit called a stub that saved NOTHING. (4) **Reports is the Ledger's first tab, "Overview"**
+(`Dashboard embedded`; `/reports`, `/dashboard`, `/owner` → `/ledger?tab=overview`; the Ledger
+reads `?tab=`). Its View filter hides there — Overview is whole-cycle by design. Six tabs are a
+**3×2 grid**, not a strip. The setup card no longer rides Reports: `CHECKLIST_PAGES` is `/field`
+only. (5) **Trees is Resources' 4th tab** (`Trees embedded` — no head, keeps its Trees/Sales
+switch); `/trees` → `/resources?tab=trees`. The drawer lost its Trees and Reports rows. Also: the
+Masters → Manpower strip is the segmented control without emoji (fits 360px), 10 more submit
+buttons → `.btn-primary`, Harvest's 6 hard-coded navy `#1a2030` field backgrounds removed, and
+**light mode's `.rounded-xl` shadow now skips buttons** — it drew every transparent drawer row as a
+phantom card. **Checked at 360px in a real Chromium, dark AND light:** Trees + Sales tabs, Ledger
+Overview, Livestock, Harvest `?new=1`, every Masters form (Crops, Plots, Inventory, Activity,
+Staff, Regular, Advance, Buyer, User), `?panel=` for farm/profile/team. `/uikit` now seeds the tree
+store and livestock — Trees and Livestock render there for the first time.
+
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.
 (1) **Record Harvest was disabled until the window opened**, so a crop that ripened early could
@@ -1247,7 +1269,7 @@ farm-app/
     │   ├── pages/                  # one file per screen
     │   │   ├── Today.jsx           # the day card — the manager's home screen
     │   │   ├── Field.jsx           # MapLibre plot map
-    │   │   ├── Dashboard.jsx       # owner's whole-cycle overview
+    │   │   ├── Dashboard.jsx       # whole-cycle overview — drawn as the Ledger's Overview tab
     │   │   ├── LedgerPage.jsx      # the money screen — the largest file in the app
     │   │   ├── Labour.jsx          # attendance, Log Work, salary khata
     │   │   ├── Harvest.jsx  Inventory.jsx  Trees.jsx  Livestock.jsx  Assets.jsx
@@ -1593,9 +1615,9 @@ Vercel holds the same two for deploys.
 
 Gone with the backend: `DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`, the Twilio trio,
 `ANTHROPIC_API_KEY`. Also gone: `VITE_API_URL` (there is no API) and
-`VITE_MAPBOX_TOKEN` (MapLibre uses free tiles). One legacy reference survives —
-`VITE_FARM_ID` in [`Diary.jsx`](frontend/src/pages/Diary.jsx#L5), which predates
-multi-farm; every other screen resolves the farm through `getFarmId()`.
+`VITE_MAPBOX_TOKEN` (MapLibre uses free tiles), and `VITE_FARM_ID` — its last reader,
+the dead `Diary.jsx`, was deleted on 2026-12-07. Every screen resolves the farm
+through `getFarmId()`.
 
 ---
 

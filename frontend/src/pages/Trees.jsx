@@ -964,7 +964,9 @@ function SalesTab({ canEdit }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function Trees() {
+// embedded: drawn as the Resources page's Trees tab (7 Dec), under ITS head —
+// so no head of its own, just the Trees / Sales switch.
+export default function Trees({ embedded = false }) {
   const { species, plantings, loading, loaded, load, updateSpeciesPhoto } = useTreeStore()
   const { farms, activeFarmId } = useAuthStore()
   const canEdit = isManager(farms.find(f => f.farm_id === activeFarmId)?.role)
@@ -1025,10 +1027,8 @@ export default function Trees() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
-      <PageHeader title="Trees"
-        subtitle={loaded && species.length > 0
-          ? `${species.length} species · fruit and timber`
-          : 'Fruit and timber trees · sales'}>
+      {(() => {
+        const toggle = (
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {[['trees', 'Trees'], ['sales', 'Sales']].map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)}
@@ -1040,7 +1040,18 @@ export default function Trees() {
             </button>
           ))}
         </div>
-      </PageHeader>
+        )
+        return embedded
+          ? <div className="shrink-0 px-4 pt-3">{toggle}</div>
+          : (
+            <PageHeader title="Trees"
+              subtitle={loaded && species.length > 0
+                ? `${species.length} species · fruit and timber`
+                : 'Fruit and timber trees · sales'}>
+              {toggle}
+            </PageHeader>
+          )
+      })()}
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 space-y-3 pb-6">
         {error && (

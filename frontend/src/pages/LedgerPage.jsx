@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import Dashboard from './Dashboard'
 import { useAppStore } from '../store'
 import { useTreeStore } from '../store/trees'
 import { isManager, isAdmin, getActiveFarmRole } from '../store/auth'
@@ -85,6 +86,9 @@ const CATEGORY_LABELS = {
 // as rival tabs is exactly what made "why is it in expense AND the khata?" a
 // question. Each pair is now one tab with a view toggle.
 const TABS = [
+  // Overview is what the Reports page was (7 Dec): whole crop cycles, sowing to
+  // sale, no FY — so the View control below does not apply to it and hides.
+  { id: 'overview', label: 'Overview'  },
   { id: 'summary',  label: 'Summary'   },
   { id: 'cashbook', label: 'Cash Book' },
   { id: 'moneyin',  label: 'Money In'  },
@@ -2712,7 +2716,9 @@ export default function LedgerPage() {
   const { revenue: treeRevenue, species: treeSpecies, plantings: treePlantings,
           load: loadTrees } = useTreeStore()
 
-  const [tab, setTab] = useState('summary')
+  // ?tab=overview is where /reports lands; any other known tab id works too.
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => TABS.some(x => x.id === params.get('tab')) ? params.get('tab') : 'summary')
   // Which face of the paired tabs is showing: the flow (sales/expenses) or the
   // parties behind it (buyer khata / party khata).
   const [cashBookView, setCashBookView] = useState('entries')
@@ -3084,17 +3090,17 @@ export default function LedgerPage() {
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
       {/* The shared page head (7 Dec): title, the period being read, Excel as
           the head's one tool; the five tabs and the View control beneath. */}
-      <PageHeader title="Ledger" subtitle={periodLabel(fy)}
+      <PageHeader title="Ledger" subtitle={tab === 'overview' ? 'Whole crop cycles · sowing to sale' : periodLabel(fy)}
         actions={
           <button onClick={downloadExcel} className="head-btn" style={{ color: '#8A9A5B' }}>
             <Download size={15} /> Excel
           </button>
         }>
-        <div data-ledger-tabs className="flex gap-0.5 p-1 rounded-xl overflow-x-auto no-scrollbar" style={{ background: 'var(--c-ghost)' }}>
+        <div data-ledger-tabs className="grid grid-cols-3 gap-0.5 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {TABS.map(t => (
             <button key={t.id}
               onClick={() => setTab(t.id)}
-              className="flex-1 px-1.5 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-all"
+              className="px-1.5 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all"
               style={tab === t.id
                 ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
                 : { background: 'transparent', color: 'var(--c-muted)' }}>
@@ -3106,7 +3112,7 @@ export default function LedgerPage() {
         {/* Period selector — applies to every tab. Two filters, coarse then
             fine: Standing Crops sits above the FY years in the first; the
             second drills into the chosen year month by month. */}
-        <div className="flex items-center gap-2 mt-2.5">
+        {tab !== 'overview' && <div className="flex items-center gap-2 mt-2.5">
           <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>View</span>
           <SelectField
             value={yearSel}
@@ -3132,11 +3138,12 @@ export default function LedgerPage() {
               <option key={m} value={m}>{monthLabel(m)}</option>
             ))}
           </SelectField>
-        </div>
+        </div>}
       </PageHeader>
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-20">
+        {tab === 'overview' && <Dashboard embedded />}
         {tab === 'summary'  && (
           <SummaryTab
             cashBalance={cashBalance}

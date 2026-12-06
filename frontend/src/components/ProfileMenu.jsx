@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3,
+  X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
   LogOut, Info, ClipboardList, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
   LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, RotateCcw,
 } from 'lucide-react'
@@ -30,7 +30,7 @@ import useBackClose from '../hooks/useBackClose'
 //                                             checklist sheet opens in place; the
 //                                             go-live WIZARD stays a page — a
 //                                             multi-step, one-time conversion)
-// /settings, /profile and /admin/users still render, so no old link breaks.
+// /settings and /profile open their panel here (?panel=), /admin/users still renders.
 
 // A row with `children` expands in place instead of navigating; each child is a
 // page of its own under the parent's path.
@@ -42,9 +42,7 @@ const WORK_ITEMS = [
       { group: 'birds',   label: 'Birds',   Icon: Bird },
       { group: 'animals', label: 'Animals', Icon: Beef },
   ] },
-  { to: '/trees',      label: 'Trees',     Icon: TreePine   },
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
-  { to: '/reports',    label: 'Reports',   Icon: BarChart3  },
 ]
 
 // Masters opens like Livestock: one page per master under /admin/<slug>.
@@ -62,13 +60,14 @@ const MASTERS_ITEM = {
   ],
 }
 
-// Harvest and Reports are read-only views the owner needs — everything else in
-// WORK_ITEMS is a manager-only workflow.
-const VIEWER_PATHS = new Set(['/harvest', '/reports'])
+// Harvest is a read-only view the owner needs — everything else in WORK_ITEMS is
+// a manager-only workflow. (Reports became the Ledger's Overview tab and Trees a
+// Resources tab on 7 Dec — both pages are gone, their old paths redirect.)
+const VIEWER_PATHS = new Set(['/harvest'])
 
 // Pages that mount their own SetupChecklist (with its setup card). Off these,
 // the drawer mounts a sheet-only copy so Opening balances opens in place.
-const CHECKLIST_PAGES = new Set(['/field', '/reports'])
+const CHECKLIST_PAGES = new Set(['/field'])
 
 const PANEL_TITLES = { profile: 'Your profile', farm: 'Farm', team: 'Team & access', about: 'About & help' }
 
@@ -140,6 +139,18 @@ export default function ProfileMenu() {
     }
   }, [])
 
+  // ?panel=profile|farm|team|about opens the drawer straight on that panel —
+  // how /profile and /settings land now that their pages are gone. The param
+  // is dropped at once, so a reload does not reopen it.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search)
+    const want = q.get('panel')
+    if (!want) return
+    q.delete('panel')
+    navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
+    if (!PANEL_TITLES[want] || ((want === 'farm' || want === 'team') && !admin)) return
+    setOpen(true); setPanel(want)
+  }, [location.search])
   const go = (path) => { navigate(path); close() }
   const initial = (profile?.full_name || profile?.email || '?')[0].toUpperCase()
 

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { Plus, X, CheckCircle2, AlertTriangle, Download } from 'lucide-react'
@@ -1521,7 +1521,7 @@ function LogWorkForm({ plots, cropCycles, cropMaster, regularLabourers, logLabou
         </FRow>
 
         <button onClick={submit} disabled={saving}
-          className="w-full py-2.5 bg-[#8A9A5B] text-white text-xs font-bold rounded-xl disabled:opacity-40">
+          className="w-full btn-primary">
           {saving ? 'Logging…' : '+ Submit Work Log'}
         </button>
         <style>{`.finput{width:100%;background:var(--c-input);border:1px solid var(--c-border-md);border-radius:12px;padding:10px 14px;color:var(--c-text);font-size:14px;outline:none;}.finput:focus{border-color:#8A9A5B;}`}</style>

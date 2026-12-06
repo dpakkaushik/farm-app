@@ -204,7 +204,10 @@ function CaneMillLedger({ harvestSessions, sales, buyers }) {
 
 // ── Main Dashboard ─────────────────────────────────────────────────────────────
 
-export default function Dashboard() {
+// embedded: the Ledger's Overview tab (7 Dec — Reports and the Ledger were two
+// money screens; this is now one tab of the other). The Ledger draws the head
+// and owns the scroll, so this renders only its cards.
+export default function Dashboard({ embedded = false }) {
   const now = new Date()
   const { profile } = useAuthStore()
   const {
@@ -289,18 +292,8 @@ export default function Dashboard() {
     .sort((a, b) => a.days - b.days)
     .slice(0, 6)
 
-  return (
-    <div className="h-full overflow-y-auto pb-10" style={{ background: 'var(--c-bg)' }}>
-
-      {/* ── Sticky header ── */}
-      {/* The shared page head, held sticky by this wrapper because the whole
-          page scrolls (PageHeader itself carries no background). */}
-      <div className="sticky top-0 z-10" style={{ background: 'var(--c-bg)' }}>
-      <PageHeader
-        eyebrow={`${greeting}, ${firstName}`}
-        title="Reports"
-        subtitle={`${format(now, 'EEE d MMM yyyy')} · ${totalAcres.toFixed(1)} ac · ${activeCycles.length} running${presentToday > 0 ? ` · ${presentToday} present` : ''}`}
-        actions={
+  // The CCTV app shortcut — in the head on its own page, atop the tab when embedded.
+  const liveBtn = (
         <button
           onClick={async () => {
             try { await AppLauncher.openUrl({ url: 'package:com.mm.android.direct.g_CMOB_XU' }) }
@@ -315,13 +308,27 @@ export default function Dashboard() {
           <span className="text-[13px] font-bold text-[#E24B4A] tracking-widest">LIVE</span>
           <span className="text-sm">📹</span>
         </button>
-        } />
-      </div>
+  )
 
-      <div className="px-4 pt-4 space-y-4">
+  return (
+    <div className={embedded ? '' : 'h-full overflow-y-auto pb-10'} style={embedded ? undefined : { background: 'var(--c-bg)' }}>
+
+      {/* ── Sticky header ── */}
+      {/* The shared page head, held sticky by this wrapper because the whole
+          page scrolls (PageHeader itself carries no background). */}
+      {!embedded && <div className="sticky top-0 z-10" style={{ background: 'var(--c-bg)' }}>
+      <PageHeader
+        eyebrow={`${greeting}, ${firstName}`}
+        title="Reports"
+        subtitle={`${format(now, 'EEE d MMM yyyy')} · ${totalAcres.toFixed(1)} ac · ${activeCycles.length} running${presentToday > 0 ? ` · ${presentToday} present` : ''}`}
+        actions={liveBtn} />
+      </div>}
+
+      <div className={embedded ? 'space-y-4' : 'px-4 pt-4 space-y-4'}>
 
         {/* Mid-year onboarding — shows only while the farm looks un-set-up */}
-        <SetupChecklist />
+        {/* Embedded, the drawer's sheet-only checklist serves; the setup card is Field's */}
+        {embedded ? <div className="flex justify-end">{liveBtn}</div> : <SetupChecklist />}
 
         {/* ── Row 1: 3 revenue KPIs — whole cycles, sowing to sale, no FY ── */}
         <div className="grid grid-cols-3 gap-2">
