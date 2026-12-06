@@ -2,7 +2,28 @@ import { describe, it, expect } from 'vitest'
 import {
   isMonth, fyLabel, periodRange, inPeriod, fyOptions, fyMonths,
   monthLabel, periodLabel, periodSlug, currentFY, currentMonth,
+  shiftMonth, monthFeedRange,
 } from '../period'
+
+describe('Today month feed', () => {
+  it('steps months across a year boundary', () => {
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(shiftMonth('2025-12', 1)).toBe('2026-01')
+    expect(shiftMonth('2026-08', -14)).toBe('2025-06')
+  })
+  it('a past month runs to its REAL last day — Postgres refuses Nov 31', () => {
+    expect(monthFeedRange('2026-11', '2026-12-07')).toEqual({ start: '2026-11-01', end: '2026-11-30' })
+    expect(monthFeedRange('2024-02', '2026-12-07')).toEqual({ start: '2024-02-01', end: '2024-02-29' })
+  })
+  it('the current month stops at yesterday — today has its own card', () => {
+    expect(monthFeedRange('2026-12', '2026-12-07')).toEqual({ start: '2026-12-01', end: '2026-12-06' })
+  })
+  it('the 1st of the month and any future month have nothing behind them', () => {
+    expect(monthFeedRange('2026-12', '2026-12-01')).toBeNull()
+    expect(monthFeedRange('2027-01', '2026-12-07')).toBeNull()
+    expect(monthFeedRange('bad', '2026-12-07')).toBeNull()
+  })
+})
 
 describe('period forms', () => {
   it('tells a month from an FY and from all', () => {

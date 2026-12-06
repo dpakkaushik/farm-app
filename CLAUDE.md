@@ -11,9 +11,29 @@
 > every session; the `docs/HANDOFF-*.md` files do not. So the state that must never be lost
 > lives here, and the long reasoning lives in the handoff this section points at.
 
-**Last updated:** 2026-12-03 (test push from a new machine: Inventory's vendor filter placeholder gained "…"; no behaviour change) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
+**Last updated:** 2026-12-07 (**smaller nav, app-wide haptics, a quieter profile drawer, Today's feed is a month**) · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
 
-**Just done (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
+**Just done (7 Dec) — four asks in one message.** (1) **Bottom nav smaller**: 32px pills in a
+40px bar, 16px icons, 12px label, and the bar is capped at **300px and centred**, not phone-wide.
+The page tail clearance in `index.css` dropped 84→76px to match. (2) **Haptics on every control**:
+[`lib/haptics.js`](frontend/src/lib/haptics.js) (**9 specs, 446 green**) — ONE capture-phase
+`click` listener in `main.jsx`, so a button written next month buzzes for free. Buttons, links,
+labels, checkboxes, ARIA roles count; text fields, disabled controls and `data-haptic="off"` do
+not. Native = `@capacitor/haptics` Light impact; web = `navigator.vibrate(8)`.
+**⚠ NATIVE DEP — the APK must be rebuilt and reinstalled before the phone buzzes.** Plugin is
+installed and `cap sync`ed into `frontend/android`, but **this new machine has no Android
+Studio / JDK / SDK**, so no APK was built. Until it is, the installed app's call rejects and is
+swallowed — silent, no error. (3) **Profile drawer refined**: every row's subtitle deleted, header
+is avatar + name only (email and "Edit profile →" gone), current page = soft sage pill (no
+stripe, no chevrons), dividers replaced by spacing, farms are one line with a dot + "68 ac",
+Preferences/Support headings dropped. Labels shortened: Masters, Settings, Go-live reset, Help.
+(4) **Today's feed is a MONTH, not the last 7 days**: ‹ December 2026 › toggle, opens on this
+month (1st → yesterday; today has its own card), forward stops at this month. Range from new
+`monthFeedRange`/`shiftMonth` in `period.js` — **real last day, never '-31'**, because the range
+goes to Postgres for advances and Postgres refuses `2026-11-31`. History filter unchanged and
+still overrides the month. Not visually checked in a browser this round.
+
+**Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.
 (1) **Record Harvest was disabled until the window opened**, so a crop that ripened early could
 not be recorded at all. It is now always enabled — outlined before the window, filled once open
@@ -140,7 +160,7 @@ the map across the world per keystroke), so there is a **"Show … on the map"**
 derives its centre from the corners you tap and must not follow; `point` takes it from a
 suggestion or that button, so it should. **Nominatim is no longer called anywhere. 397 green.**
 
-**Just done (18 Sep, 4th) — the map opened nowhere near the farm.** Three asks, one complaint:
+**Done (18 Sep, 4th) — the map opened nowhere near the farm.** Three asks, one complaint:
 *"we give location lets suppose Gurgaon then the map below should go to gurgaon zoomed in … right
 now it is complicated."* (1) **The Location field now moves the map.** Geocoded on **BLUR, never
 on change** — Nominatim's policy forbids a lookup per keystroke, and leaving the field is exactly

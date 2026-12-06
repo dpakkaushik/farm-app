@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { Plus, X, ChevronUp, ChevronDown, Filter, Users, HardHat, Tractor, CalendarDays, Receipt } from 'lucide-react'
+import { Plus, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Filter, Users, HardHat, Tractor, CalendarDays, Receipt } from 'lucide-react'
+import { currentMonth, shiftMonth, monthFeedRange } from '../lib/period'
 import { AddExpenseModal } from './Expenses'
 import { useAppStore, selectFieldWorkers, selectDrivers, selectTractors } from '../store'
 import { useAuthStore, isManager } from '../store/auth'
@@ -24,11 +25,11 @@ const getTodayDate = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 const TODAY_DATE   = getTodayDate()
 const TODAY_STR    = getTodayStr()
 
-// The week behind today, shown by default under the day card — yesterday back
-// to seven days ago. Anything older is one History pick away.
+// The feed under the day card is a MONTH now (owner, 7 Dec: "instead of last 7
+// days should be current month and toggle switch between months"). It opens on
+// this month — 1st to yesterday, today has its own card — and ‹ › step through
+// earlier ones. The range maths is lib/period.js's monthFeedRange, tested.
 const dateStrDaysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dStr(d) }
-const LAST7_START = dateStrDaysAgo(7)
-const LAST7_END   = dateStrDaysAgo(1)
 
 const HISTORY_WARN_DAYS = 90
 
@@ -246,19 +247,25 @@ function TodayBoard() {
 
   const todayBundle = useMemo(() => buildDayBundle(TODAY_STR, todaySlices, resolvers), [todaySlices, resolvers])
 
-  // ── Last 7 days — shown by default, no Fetch needed ─────────────────────────
+  // ── The month feed — shown by default, no Fetch needed ──────────────────────
   // Same slices and day-bundle logic as History. The store already holds every
   // slice in full except advances (it only keeps outstanding ones), so recovered
-  // advances for the window are fetched once here — the same gap fetchHistory
-  // plugs for its range. Until (or if ever) that lands, the store's own advances
-  // stand in.
+  // advances for the month are fetched here, again on every month step. Until
+  // that lands, the store's own advances stand in.
+  const THIS_MONTH = currentMonth()
+  const [feedMonth, setFeedMonth] = useState(THIS_MONTH)
+  const feedRange = useMemo(() => monthFeedRange(feedMonth, TODAY_STR), [feedMonth])
+  const feedStart = feedRange?.start, feedEnd = feedRange?.end
+
   const [recentAdvances, setRecentAdvances] = useState(null)
   useEffect(() => {
+    setRecentAdvances(null)
+    if (!feedStart) return
     let cancelled = false
     supabase.from('salary_advances').select('*')
       .eq('farm_id', activeFarmId)
-      .gte('advance_date', LAST7_START)
-      .lte('advance_date', LAST7_END)
+      .gte('advance_date', feedStart)
+      .lte('advance_date', feedEnd)
       .then(({ data }) => {
         if (cancelled || !data) return
         setRecentAdvances(data.map(a => ({
@@ -267,14 +274,15 @@ function TodayBoard() {
         })))
       })
     return () => { cancelled = true }
-  }, [activeFarmId])
+  }, [activeFarmId, feedStart, feedEnd])
 
-  const last7Days = useMemo(() => {
+  const monthDays = useMemo(() => {
+    if (!feedStart) return []
     const slices = recentAdvances ? { ...todaySlices, advances: recentAdvances } : todaySlices
-    return datesInRange(slices, LAST7_START, LAST7_END)
+    return datesInRange(slices, feedStart, feedEnd)
       .map(d => ({ date: d, bundle: buildDayBundle(d, slices, resolvers) }))
       .filter(r => !r.bundle.isEmpty)
-  }, [todaySlices, resolvers, recentAdvances])
+  }, [todaySlices, resolvers, recentAdvances, feedStart, feedEnd])
 
   // Which past dates have anything recorded at all — the calendar marks these,
   // so the bell shows what HAPPENED as well as what is scheduled (owner's ask).
@@ -538,8 +546,8 @@ function TodayBoard() {
             </div>
           ) : null} />
 
-        {/* The feed: the last week by default, the picked range when there is
-            one. Never both — the same day card twice reads as a bug. */}
+        {/* The feed: a month by default, the picked range when there is one.
+            Never both — the same day card twice reads as a bug. */}
         {appliedRange ? (
           <div className="space-y-3">
             <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-widest pt-1">
@@ -551,12 +559,39 @@ function TodayBoard() {
             )}
             {!historyLoading && (historyResults || []).map(r => <DayCard key={r.date} date={r.date} bundle={r.bundle} />)}
           </div>
-        ) : last7Days.length > 0 && (
+        ) : (
           <div className="space-y-3">
-            <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-widest pt-1">
-              Last 7 Days
-            </p>
-            {last7Days.map(r => <DayCard key={r.date} date={r.date} bundle={r.bundle} />)}
+            {/* ‹ December 2026 › — the month toggle. Forward stops at this
+                month; there is nothing recorded in the future. */}
+            <div className="flex items-center justify-between pt-1">
+              <button onClick={() => setFeedMonth(m => shiftMonth(m, -1))}
+                aria-label="Previous month"
+                className="w-8 h-8 flex items-center justify-center rounded-full border"
+                style={{ background: 'var(--c-card)', borderColor: 'var(--c-border-md)', color: 'var(--c-sub)' }}>
+                <ChevronLeft size={16} />
+              </button>
+              <div className="text-center">
+                <p className="text-[13px] font-bold text-[var(--c-text)]">
+                  {format(parseISO(`${feedMonth}-01`), 'MMMM yyyy')}
+                </p>
+                <p className="text-[11px] text-[var(--c-faint)]">
+                  {monthDays.length} day{monthDays.length === 1 ? '' : 's'} with records
+                </p>
+              </div>
+              <button onClick={() => setFeedMonth(m => shiftMonth(m, 1))}
+                disabled={feedMonth >= THIS_MONTH}
+                aria-label="Next month"
+                className="w-8 h-8 flex items-center justify-center rounded-full border disabled:opacity-30"
+                style={{ background: 'var(--c-card)', borderColor: 'var(--c-border-md)', color: 'var(--c-sub)' }}>
+                <ChevronRight size={16} />
+              </button>
+            </div>
+            {monthDays.length === 0 && (
+              <p className="text-xs text-[var(--c-faint)] text-center py-4 italic">
+                {feedMonth === THIS_MONTH ? 'Nothing recorded earlier this month' : 'Nothing was recorded this month'}
+              </p>
+            )}
+            {monthDays.map(r => <DayCard key={r.date} date={r.date} bundle={r.bundle} />)}
           </div>
         )}
 

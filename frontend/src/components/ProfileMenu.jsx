@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { X, Database, Settings, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3, Sun, Moon, LogOut, Pencil, Check, Info, LifeBuoy, ClipboardList, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react'
+import { X, Database, Settings, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3, Sun, Moon, LogOut, Pencil, Info, LifeBuoy, ClipboardList, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
 import { useThemeStore } from '../store/theme'
@@ -31,34 +31,33 @@ const NAV_ITEMS = [
 // NAV_ITEMS is a manager-only workflow.
 const VIEWER_PATHS = new Set(['/harvest', '/reports'])
 
-// Every row that takes you somewhere ends in a chevron; pass `chevron={false}`
-// for a toggle or a sign-out. The drawer itself is kept narrow (owner, 26 Aug:
-// "so much empty space on the right") — do not fill a row's right side with
-// figures; he read that as noise.
-function Row({ icon: Icon, label, sub, onClick, active, danger, trailing, indent, chevron = true }) {
+// One line per row, nothing else (owner, 7 Dec: "reduce text in panel … give
+// a refined look"). The subtitles that explained each row are gone — the label
+// is the door. The current page wears a soft sage pill instead of a stripe and
+// a chevron on every line. Kept narrow (owner, 26 Aug: "so much empty space on
+// the right") — do not fill a row's right side with figures; he read that as noise.
+function Row({ icon: Icon, label, onClick, active, danger, trailing, indent }) {
+  const tint = danger ? '#E24B4A' : active ? '#8A9A5B' : null
   return (
     <button onClick={onClick}
-      className="w-full flex items-center gap-3 py-3 text-left transition-colors"
+      className="w-[calc(100%-1rem)] mx-2 flex items-center gap-3 h-10 rounded-xl text-left transition-colors active:bg-[var(--c-ghost)]"
       style={{
-        paddingLeft: indent ? '2.75rem' : '1.25rem',
-        paddingRight: '1rem',
-        background: active ? 'var(--c-ghost)' : 'transparent',
-        borderLeft: active ? '3px solid #8A9A5B' : '3px solid transparent',
+        paddingLeft: indent ? '2.5rem' : '0.75rem',
+        paddingRight: '0.75rem',
+        background: active ? '#8A9A5B1A' : 'transparent',
       }}>
-      <Icon size={indent ? 15 : 17} style={{ color: danger ? '#E24B4A' : active ? '#8A9A5B' : 'var(--c-muted)' }} />
-      <div className="flex-1 min-w-0">
-        <p className={`${indent ? 'text-[13px]' : 'text-sm'} font-semibold truncate`}
-          style={{ color: danger ? '#E24B4A' : active ? '#8A9A5B' : 'var(--c-text)' }}>{label}</p>
-        {sub && <p className="text-[13px] truncate" style={{ color: 'var(--c-faint)' }}>{sub}</p>}
-      </div>
-      {trailing ??(chevron && <ChevronRight size={15} className="shrink-0" style={{ color: 'var(--c-faint)' }} />)}
+      <Icon size={indent ? 15 : 16} strokeWidth={active ? 2.2 : 1.8}
+        style={{ color: tint || 'var(--c-muted)' }} />
+      <span className={`flex-1 min-w-0 truncate ${indent ? 'text-[13px]' : 'text-[14px]'} ${active ? 'font-semibold' : 'font-medium'}`}
+        style={{ color: tint || 'var(--c-text)' }}>{label}</span>
+      {trailing}
     </button>
   )
 }
 
 function SectionLabel({ children }) {
   return (
-    <p className="px-5 pt-3 pb-1 text-[12px] font-bold uppercase tracking-widest" style={{ color: 'var(--c-faint)' }}>
+    <p className="px-5 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
       {children}
     </p>
   )
@@ -131,51 +130,49 @@ export default function ProfileMenu() {
         style={{ width: '72%', maxWidth: '280px', background: 'var(--c-nav)',
                  paddingTop: 'env(safe-area-inset-top, 0px)' }}>
 
-        {/* Header */}
-        <div className="shrink-0 flex items-start justify-between px-5 pt-5 pb-4 border-b" style={{ borderColor: 'var(--c-border-md)' }}>
+        {/* Header — the avatar and the name, nothing else. Tapping it opens
+            the profile; the email and "Edit profile →" lines are gone. */}
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-5 pb-3">
           <button onClick={() => go('/profile')} className="flex items-center gap-3 min-w-0 text-left">
-            <div className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden"
+            <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-base shrink-0 overflow-hidden"
               style={{ background: '#8A9A5B', color: '#fff' }}>
               {profile?.avatar_url
                 ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
                 : initial}
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold truncate" style={{ color: 'var(--c-text)' }}>{profile?.full_name || 'You'}</p>
-              <p className="text-[13px] truncate" style={{ color: 'var(--c-muted)' }}>{profile?.email}</p>
-              <p className="text-[12px] mt-0.5" style={{ color: '#8A9A5B' }}>Edit profile →</p>
-            </div>
+            <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>
+              {profile?.full_name || 'You'}
+            </p>
           </button>
-          <button onClick={() => setOpen(false)}
-            className="w-7 h-7 flex items-center justify-center rounded-full shrink-0"
-            style={{ color: 'var(--c-muted)' }}>
-            <X size={16} />
+          <button onClick={() => setOpen(false)} aria-label="Close menu"
+            className="w-8 h-8 flex items-center justify-center rounded-full shrink-0"
+            style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
+            <X size={15} />
           </button>
         </div>
 
         {/* Scrollable middle content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto pb-2">
 
-          <SectionLabel>Your Farms</SectionLabel>
-          {farms.map(f => (
-            <button key={f.farm_id} onClick={() => { switchFarm(f.farm_id); setOpen(false) }}
-              className="w-full flex items-center gap-3 px-5 py-2.5 text-left">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0" style={{ background: '#8A9A5B20' }}>🌾</div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{f.farm_name}</p>
-                <p className="text-[13px]" style={{ color: 'var(--c-faint)' }}>
-                  {f.total_acres ? `${f.total_acres} acres · ` : ''}{f.role}
-                </p>
-              </div>
-              {f.farm_id === activeFarmId && <Check size={15} style={{ color: '#8A9A5B' }} />}
-            </button>
-          ))}
-          <Row icon={Pencil} label="Manage Farms" sub="Edit, add or delete a farm"
+          <SectionLabel>Farms</SectionLabel>
+          {farms.map(f => {
+            const current = f.farm_id === activeFarmId
+            return (
+              <button key={f.farm_id} onClick={() => { switchFarm(f.farm_id); setOpen(false) }}
+                className="w-[calc(100%-1rem)] mx-2 flex items-center gap-3 h-10 px-3 rounded-xl text-left"
+                style={{ background: current ? '#8A9A5B1A' : 'transparent' }}>
+                <span className="w-2 h-2 rounded-full shrink-0"
+                  style={{ background: current ? '#8A9A5B' : 'var(--c-border-md)' }} />
+                <span className={`flex-1 min-w-0 truncate text-[14px] ${current ? 'font-semibold' : 'font-medium'}`}
+                  style={{ color: current ? '#8A9A5B' : 'var(--c-text)' }}>{f.farm_name}</span>
+                {f.total_acres ? <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>{f.total_acres} ac</span> : null}
+              </button>
+            )
+          })}
+          <Row icon={Pencil} label="Manage farms"
             onClick={() => { setShowManage(true); setOpen(false) }} />
 
-          <div className="my-2 border-t" style={{ borderColor: 'var(--c-border-md)' }} />
-
-          <SectionLabel>Navigate</SectionLabel>
+          <SectionLabel>Go to</SectionLabel>
           {NAV_ITEMS.filter(item => VIEWER_PATHS.has(item.to) || manager).map(item => {
             const { to, label, Icon, children } = item
             if (!children)
@@ -186,7 +183,7 @@ export default function ProfileMenu() {
               <div key={to}>
                 <Row icon={Icon} label={label} onClick={() => toggleNav(to)}
                   active={onPath(to)}
-                  trailing={<Chevron size={15} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
+                  trailing={<Chevron size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
                 {expanded && children.map(child => (
                   <Row key={child.group} indent icon={child.Icon} label={child.label}
                     onClick={() => go(`${to}/${child.group}`)}
@@ -198,44 +195,38 @@ export default function ProfileMenu() {
 
           {admin && (
             <>
-              <div className="my-2 border-t" style={{ borderColor: 'var(--c-border-md)' }} />
               <SectionLabel>Admin</SectionLabel>
-              <Row icon={Database} label="Farm Masters" sub="Crops, inventory, plots…"
+              <Row icon={Database} label="Masters"
                 onClick={() => go('/admin')} active={location.pathname === '/admin'} />
-              <Row icon={Settings} label="Farm Settings" sub="Members, roles, farm info"
+              <Row icon={Settings} label="Settings"
                 onClick={() => go('/settings')} active={location.pathname === '/settings'} />
               {/* Mid-year onboarding for a farm that's already set up — the
                   Field/Dashboard card auto-hides once cycles and stock exist,
                   so this is the way back in (e.g. to enter crop opening costs). */}
-              <Row icon={ClipboardList} label="Opening balances" sub="Finish setup — stock & standing crops"
+              <Row icon={ClipboardList} label="Opening balances"
                 onClick={() => { go('/field'); useAppStore.getState().openSetupChecklist() }} />
               {/* The converse of the checklist: a farm that entered history and
                   wants it collapsed into opening balances from a chosen date. */}
-              <Row icon={ClipboardList} label="Start fresh (go-live)" sub="Fold old records into opening balances"
+              <Row icon={ClipboardList} label="Go-live reset"
                 onClick={() => go('/go-live')} active={location.pathname === '/go-live'} />
               {profile?.is_super_admin && (
-                <Row icon={Shield} label="Super Admin" sub="All farms & users"
+                <Row icon={Shield} label="Super admin"
                   onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />
               )}
             </>
           )}
 
-          <div className="my-2 border-t" style={{ borderColor: 'var(--c-border-md)' }} />
-
-          <SectionLabel>Preferences</SectionLabel>
-          <Row icon={isDark ? Sun : Moon} label={isDark ? 'Light Mode' : 'Dark Mode'} onClick={toggle} chevron={false} />
-
-          <div className="my-2 border-t" style={{ borderColor: 'var(--c-border-md)' }} />
-
-          <SectionLabel>Support</SectionLabel>
+          {/* Preferences and support need no headings — three plain rows. */}
+          <div className="mx-5 my-3 border-t" style={{ borderColor: 'var(--c-border)' }} />
+          <Row icon={isDark ? Sun : Moon} label={isDark ? 'Light mode' : 'Dark mode'} onClick={toggle} />
           <Row icon={Info} label="About" onClick={() => { setShowAbout(true); setOpen(false) }} />
-          <Row icon={LifeBuoy} label="Help & Support" sub="Reach out to the app team"
+          <Row icon={LifeBuoy} label="Help"
             onClick={() => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Farm Manager — help request')}` }} />
         </div>
 
         {/* Logout — pinned to bottom */}
-        <div className="shrink-0 border-t" style={{ borderColor: 'var(--c-border-md)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          <Row icon={LogOut} label="Log out" onClick={() => { logout(); setOpen(false) }} danger chevron={false} />
+        <div className="shrink-0 border-t pt-1.5 pb-2" style={{ borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
+          <Row icon={LogOut} label="Log out" onClick={() => { logout(); setOpen(false) }} danger />
         </div>
       </div>
 

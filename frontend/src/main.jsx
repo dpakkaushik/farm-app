@@ -6,6 +6,8 @@ import { App as CapacitorApp } from '@capacitor/app'
 import App from './App'
 import './index.css'
 import { registerNativeBack } from './lib/nativeBack'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { registerHaptics } from './lib/haptics'
 
 // In the installed Android app the back swipe arrives here, not as a browser
 // back — route it into history so backTrap can close overlays. No-op on web.
@@ -19,6 +21,17 @@ registerNativeBack({
   },
   back:        () => window.history.back(),
   minimize:    () => CapacitorApp.minimizeApp(),
+})
+
+// A light tap under the finger for every control in the app — one capture
+// listener, so no screen can forget it. Native impact in the APK (needs the
+// @capacitor/haptics plugin compiled in), navigator.vibrate on the web.
+registerHaptics({
+  isNative: () => Capacitor.isNativePlatform(),
+  impact:   () => { Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}) },
+  vibrate:  typeof navigator !== 'undefined' && navigator.vibrate
+              ? (ms) => navigator.vibrate(ms) : undefined,
+  listen:   (fn) => document.addEventListener('click', fn, true),
 })
 
 ReactDOM.createRoot(document.getElementById('root')).render(

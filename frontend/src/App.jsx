@@ -185,15 +185,18 @@ export default function App() {
           page, so the map runs underneath it instead of stopping at a white
           band. Every page root keeps its tail clear via the main > * rule in
           index.css; page-level bottom sheets and modals sit above it (z-50). */}
-      <nav className="absolute inset-x-0 bottom-0 z-40 px-5 pointer-events-none"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
+      {/* Smaller again (owner, 7 Dec — "make it smaller"): 32px pills inside a
+          40px bar, 16px icons, and the bar no longer spans the phone — it is
+          capped at 300px and centred, so it reads as a floating control. */}
+      <nav className="absolute inset-x-0 bottom-0 z-40 px-6 pointer-events-none flex justify-center"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}>
         {/* justify-BETWEEN, not around: around banks half a gap at each end, so
             the active pill floated off the bar's edge whenever the first or last
             tab was the one selected. Between puts every spare pixel between the
             tabs instead, and px-1 matches py-1 so the inset is the same 4px on
             all four sides — the pill reads as nested in the bar, not adrift in
             it. */}
-        <div className="pointer-events-auto flex items-center justify-between rounded-full px-1 py-1 shadow-2xl backdrop-blur-md"
+        <div className="pointer-events-auto w-full max-w-[300px] flex items-center justify-between rounded-full px-1 py-1 shadow-2xl backdrop-blur-md"
           style={{ background: 'rgba(32,37,19,0.92)', border: '1px solid rgba(255,255,255,0.10)',
                    boxShadow: '0 8px 28px rgba(0,0,0,0.4)' }}>
           {NAV.map(({ to, label, Icon }) => (
@@ -203,11 +206,11 @@ export default function App() {
                 // stay icon-only (owner, 27 Aug — he missed the labels, and the
                 // bar had to get smaller, so only one label is ever drawn). The
                 // label replaces the dot that used to mark the active tab.
-                <div className="flex items-center gap-1.5 h-9 rounded-full transition-all"
+                <div className="flex items-center gap-1.5 h-8 rounded-full transition-all"
                   style={{ background: isActive ? '#8A9A5B' : 'transparent',
-                           padding: isActive ? '0 12px' : '0 14px' }}>
+                           padding: isActive ? '0 11px' : '0 12px' }}>
                   <span className="relative flex items-center justify-center">
-                    <Icon size={18} strokeWidth={isActive ? 2.3 : 1.8}
+                    <Icon size={16} strokeWidth={isActive ? 2.3 : 1.8}
                       style={{ color: isActive ? '#fff' : 'rgba(255,255,255,0.55)' }} />
                     {to === '/media' && mediaUnread > 0 && (
                       <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] bg-[#E24B4A] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-0.5">
@@ -216,7 +219,7 @@ export default function App() {
                     )}
                   </span>
                   {isActive && (
-                    <span className="text-[13px] font-bold text-white whitespace-nowrap">{label}</span>
+                    <span className="text-[12px] font-bold text-white whitespace-nowrap">{label}</span>
                   )}
                 </div>
               )}

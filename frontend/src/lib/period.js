@@ -76,6 +76,32 @@ export const fyMonths = (fyStartYear) => {
   })
 }
 
+/** Step a 'YYYY-MM' by `delta` months: ('2026-01', -1) → '2025-12'. */
+export const shiftMonth = (p, delta) => {
+  const [y, m] = String(p).split('-').map(Number)
+  const t = y * 12 + (m - 1) + delta
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
+/** The days Today's feed shows for a month, as REAL dates — this range goes
+ *  to Postgres, which refuses '2026-11-31' (periodRange's lexical '-31' is for
+ *  string comparison only). The current month stops at YESTERDAY, because
+ *  today has its own card above the feed; a future month, or the 1st of the
+ *  current one, has nothing behind it yet → null.
+ *  @param {string} p 'YYYY-MM'   @param {string} todayStr 'YYYY-MM-DD' */
+export const monthFeedRange = (p, todayStr) => {
+  if (!isMonth(p)) return null
+  const [y, m] = p.split('-').map(Number)
+  const start = `${p}-01`
+  let end = `${p}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+  if (end >= todayStr) {
+    const [ty, tm, td] = todayStr.split('-').map(Number)
+    const yd = new Date(ty, tm - 1, td - 1)
+    end = `${yd.getFullYear()}-${String(yd.getMonth() + 1).padStart(2, '0')}-${String(yd.getDate()).padStart(2, '0')}`
+  }
+  return end >= start ? { start, end } : null
+}
+
 /** '2026-08' → 'Aug 2026'. */
 export const monthLabel = (p) => {
   if (!isMonth(p)) return String(p || '')

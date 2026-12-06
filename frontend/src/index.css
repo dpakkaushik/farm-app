@@ -10,13 +10,13 @@
    padding and run edge-to-edge underneath the pill.
    !important: page roots carry their own pb-* utilities, which must lose. */
 main > * {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 /* MapLibre's bottom-anchored controls (scale bar, attribution) climb above
    the pill for the same reason. */
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right {
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ── Theme tokens ─────────────────────────────────────────────────────────── */
