@@ -1,19 +1,40 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { X, Database, Settings, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3, LogOut, Pencil, Info, LifeBuoy, ClipboardList, ChevronDown, ChevronUp, Sprout, RefreshCw, LandPlot, Activity, UserCog, Handshake, Briefcase } from 'lucide-react'
+import {
+  X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, TreePine, Wheat, BarChart3,
+  LogOut, Info, ClipboardList, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
+  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, RotateCcw,
+} from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
-import ManageFarmsModal from './ManageFarmsModal'
-import AboutModal from './AboutModal'
+import { FarmsManager } from './ManageFarmsModal'
+import CreateFarmModal from './CreateFarmModal'
+import { AboutContent } from './AboutModal'
+import SetupChecklist from './SetupChecklist'
+import Profile from '../pages/Profile'
+import { FarmDetailsSection, TeamSection } from '../pages/FarmSettings'
+import { UsersMaster } from '../pages/Admin'
 import useBackClose from '../hooks/useBackClose'
 
-const SUPPORT_EMAIL = 'deepakkaushik@pallitrans.com'
+// ── The profile drawer, reimagined (owner, 7 Dec) ────────────────────────────
+// "some options and pages are repeating … remove redirects to different pages
+// and handle all from the left panel." Two levels now:
+//   ROOT   — who you are, which farm, the WORK pages, FARM SETUP, a footer.
+//   PANEL  — Profile, Farm, Team & access, About & help slide in INSIDE the
+//            drawer (like phone Settings), with a back arrow. You never leave the
+//            page you were on to change a setting.
+// What merged, so nothing is offered twice:
+//   Manage farms + Settings' farm details   → Farm
+//   Settings' members/invites + Masters→Users → Team & access
+//   Opening balances + Go-live reset        → one Opening balances row (its
+//                                             checklist sheet opens in place; the
+//                                             go-live WIZARD stays a page — a
+//                                             multi-step, one-time conversion)
+// /settings, /profile and /admin/users still render, so no old link breaks.
 
 // A row with `children` expands in place instead of navigating; each child is a
-// page of its own under the parent's path. Livestock has three kinds of animal
-// that answer three different questions, so each gets its own page and this is
-// the way in — /livestock/pets, /livestock/birds, /livestock/animals.
-const NAV_ITEMS = [
+// page of its own under the parent's path.
+const WORK_ITEMS = [
   { to: '/resources', label: 'Resources', Icon: Package    },
   { to: '/labour',     label: 'People',    Icon: Users      },
   { to: '/livestock',  label: 'Livestock', Icon: PawPrint, param: 'group', defaultGroup: 'animals', children: [
@@ -26,8 +47,8 @@ const NAV_ITEMS = [
   { to: '/reports',    label: 'Reports',   Icon: BarChart3  },
 ]
 
-// Masters opens like Livestock: one page per master under /admin/<slug>
-// (owner, 7 Dec). The old /admin?tab=Plots form still lands on the right child.
+// Masters opens like Livestock: one page per master under /admin/<slug>.
+// Users left this list for Team & access (/admin/users still works).
 const MASTERS_ITEM = {
   to: '/admin', label: 'Masters', Icon: Database, param: 'tab', defaultGroup: 'crops', children: [
     { group: 'crops',     label: 'Crops',     Icon: Sprout    },
@@ -36,21 +57,23 @@ const MASTERS_ITEM = {
     { group: 'inventory', label: 'Inventory', Icon: Package   },
     { group: 'manpower',  label: 'Manpower',  Icon: Users     },
     { group: 'activity',  label: 'Activity',  Icon: Activity  },
-    { group: 'users',     label: 'Users',     Icon: UserCog   },
     { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
     { group: 'partners',  label: 'Partners',  Icon: Briefcase },
   ],
 }
 
 // Harvest and Reports are read-only views the owner needs — everything else in
-// NAV_ITEMS is a manager-only workflow.
+// WORK_ITEMS is a manager-only workflow.
 const VIEWER_PATHS = new Set(['/harvest', '/reports'])
 
-// One line per row, nothing else (owner, 7 Dec: "reduce text in panel … give
-// a refined look"). The subtitles that explained each row are gone — the label
-// is the door. The current page wears a soft sage pill instead of a stripe and
-// a chevron on every line. Kept narrow (owner, 26 Aug: "so much empty space on
-// the right") — do not fill a row's right side with figures; he read that as noise.
+// Pages that mount their own SetupChecklist (with its setup card). Off these,
+// the drawer mounts a sheet-only copy so Opening balances opens in place.
+const CHECKLIST_PAGES = new Set(['/field', '/reports'])
+
+const PANEL_TITLES = { profile: 'Your profile', farm: 'Farm', team: 'Team & access', about: 'About & help' }
+
+// One line per row — the label is the door (owner, 7 Dec: "reduce text").
+// The current page wears a soft sage pill. A row that opens a panel ends in ›.
 function Row({ icon: Icon, label, onClick, active, danger, trailing, indent }) {
   const tint = danger ? '#E24B4A' : active ? '#8A9A5B' : null
   return (
@@ -70,6 +93,8 @@ function Row({ icon: Icon, label, onClick, active, danger, trailing, indent }) {
   )
 }
 
+const Opens = () => <ChevronRight size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
+
 function SectionLabel({ children }) {
   return (
     <p className="px-5 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
@@ -79,9 +104,10 @@ function SectionLabel({ children }) {
 }
 
 export default function ProfileMenu() {
-  const [open, setOpen] = useState(false)
-  const [showManage, setShowManage] = useState(false)
-  const [showAbout, setShowAbout] = useState(false)
+  const [open, setOpen]         = useState(false)
+  const [panel, setPanel]       = useState(null)     // null | 'profile' | 'farm' | 'team' | 'about'
+  const [farmsOpen, setFarmsOpen] = useState(false)  // the farm switcher under the header
+  const [creatingFarm, setCreatingFarm] = useState(false)
   const ref = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
@@ -91,13 +117,21 @@ export default function ProfileMenu() {
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
   const admin   = isAdmin(activeFarmRole)
   const manager = isManager(activeFarmRole)
+  const activeFarm = farms.find(f => f.farm_id === activeFarmId)
 
-  // Stays mounted behind the avatar, so the drawer's own flag says when it counts
-  useBackClose(() => setOpen(false), open)
+  // Closing always lands back on the root next time — a drawer that reopens
+  // inside a panel reads as stuck.
+  const close = () => { setOpen(false); setPanel(null); setFarmsOpen(false) }
+
+  // Back: out of a panel first, then out of the drawer. Both stay mounted, so
+  // their flags say when each counts; the panel's trap is the newer one, so it
+  // is the one a back gesture reaches first.
+  useBackClose(close, open)
+  useBackClose(() => setPanel(null), open && !!panel)
 
   useEffect(() => {
-    const onMouseDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const onKeyDown   = (e) => { if (e.key === 'Escape') setOpen(false) }
+    const onMouseDown = (e) => { if (ref.current && !ref.current.contains(e.target)) close() }
+    const onKeyDown   = (e) => { if (e.key === 'Escape') close() }
     document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
@@ -106,7 +140,7 @@ export default function ProfileMenu() {
     }
   }, [])
 
-  const go = (path) => { navigate(path); setOpen(false) }
+  const go = (path) => { navigate(path); close() }
   const initial = (profile?.full_name || profile?.email || '?')[0].toUpperCase()
 
   // An expandable row starts revealed when you're already on its page, and
@@ -116,9 +150,8 @@ export default function ProfileMenu() {
   const isNavOpen = to => navOpen === null ? onPath(to) : navOpen === to
   const toggleNav = to => setNavOpen(isNavOpen(to) ? '' : to)
 
-  // The child is a page, so it is current whenever you are on it — whichever of
-  // its own tabs you happen to have open. A bare parent path falls back to its
-  // query param (?group= / ?tab=), then to its default child — the page it renders.
+  // The child is a page, so it is current whenever you are on it. A bare parent
+  // path falls back to its query param (?group= / ?tab=), then its default child.
   const isChildActive = (parent, child) => {
     if (location.pathname === `${parent.to}/${child.group}`) return true
     if (location.pathname !== parent.to) return false
@@ -126,8 +159,6 @@ export default function ProfileMenu() {
     return (q ? q.toLowerCase() : parent.defaultGroup) === child.group
   }
 
-  // One renderer for a plain row and an expandable one, so Masters and
-  // Livestock open the same way.
   const renderItem = (item) => {
     const { to, label, Icon, children } = item
     if (!children)
@@ -148,110 +179,191 @@ export default function ProfileMenu() {
     )
   }
 
+  // The checklist sheet opens over whatever page you are on — no trip to /field.
+  const openOpening = () => { close(); useAppStore.getState().openSetupChecklist() }
+
+  const wide = !!panel
+
   return (
     <div ref={ref}>
-      <button onClick={() => setOpen(o => !o)}
-        className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
+      <button onClick={() => (open ? close() : setOpen(true))} aria-label="Open menu"
+        className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden"
         style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
-        {initial}
+        {profile?.avatar_url
+          ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
+          : initial}
       </button>
 
       {/* Scrim */}
       <div
         className={`fixed inset-0 z-[60] transition-opacity duration-300 ease-out ${open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
         style={{ background: 'rgba(0,0,0,0.5)' }}
-        onClick={() => setOpen(false)}
+        onClick={close}
       />
 
-      {/* Sliding drawer */}
+      {/* Sliding drawer. transform is NONE while open, not translateX(0): any
+          transform makes the drawer the containing block for position:fixed
+          children, and the panels host full-screen pieces (the avatar cropper,
+          the role picker sheet) that must cover the screen, not the drawer.
+          It widens when a panel is open — forms need the room. */}
       <div
-        className={`fixed top-0 bottom-0 left-0 z-[61] flex flex-col transition-transform duration-300 ease-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
-        style={{ width: '72%', maxWidth: '280px', background: 'var(--c-nav)',
-                 paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        className="fixed top-0 bottom-0 left-0 z-[61] flex flex-col overflow-hidden"
+        style={{
+          width: wide ? '100%' : '76%', maxWidth: wide ? '440px' : '290px',
+          background: 'var(--c-nav)',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          transform: open ? 'none' : 'translateX(-100%)',
+          transition: 'transform .3s ease-out, max-width .25s ease-out, width .25s ease-out',
+          boxShadow: open ? '8px 0 32px rgba(0,0,0,0.25)' : 'none',
+        }}>
 
-        {/* Header — the avatar and the name, nothing else. Tapping it opens
-            the profile; the email and "Edit profile →" lines are gone. */}
-        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-5 pb-3">
-          <button onClick={() => go('/profile')} className="flex items-center gap-3 min-w-0 text-left">
-            <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-base shrink-0 overflow-hidden"
-              style={{ background: '#8A9A5B', color: '#fff' }}>
-              {profile?.avatar_url
-                ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
-                : initial}
-            </div>
-            <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>
-              {profile?.full_name || 'You'}
-            </p>
-          </button>
-          <button onClick={() => setOpen(false)} aria-label="Close menu"
-            className="w-8 h-8 flex items-center justify-center rounded-full shrink-0"
-            style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
-            <X size={15} />
-          </button>
-        </div>
-
-        {/* Scrollable middle content */}
-        <div className="flex-1 overflow-y-auto pb-2">
-
-          <SectionLabel>Farms</SectionLabel>
-          {farms.map(f => {
-            const current = f.farm_id === activeFarmId
-            return (
-              <button key={f.farm_id} onClick={() => { switchFarm(f.farm_id); setOpen(false) }}
-                className="w-[calc(100%-1rem)] mx-2 flex items-center gap-3 h-10 px-3 rounded-xl text-left"
-                style={{ background: current ? '#8A9A5B1A' : 'transparent' }}>
-                <span className="w-2 h-2 rounded-full shrink-0"
-                  style={{ background: current ? '#8A9A5B' : 'var(--c-border-md)' }} />
-                <span className={`flex-1 min-w-0 truncate text-[14px] ${current ? 'font-semibold' : 'font-medium'}`}
-                  style={{ color: current ? '#8A9A5B' : 'var(--c-text)' }}>{f.farm_name}</span>
-                {f.total_acres ? <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>{f.total_acres} ac</span> : null}
+        {panel ? (
+          /* ── PANEL ─────────────────────────────────────────────────────── */
+          <>
+            <div className="shrink-0 flex items-center gap-1 px-2 pt-3 pb-2 border-b" style={{ borderColor: 'var(--c-border)' }}>
+              <button onClick={() => setPanel(null)} aria-label="Back"
+                className="w-9 h-9 flex items-center justify-center rounded-full" style={{ color: 'var(--c-sub)' }}>
+                <ChevronLeft size={20} />
               </button>
-            )
-          })}
-          <Row icon={Pencil} label="Manage farms"
-            onClick={() => { setShowManage(true); setOpen(false) }} />
-
-          <SectionLabel>Go to</SectionLabel>
-          {NAV_ITEMS.filter(item => VIEWER_PATHS.has(item.to) || manager).map(renderItem)}
-
-          {admin && (
-            <>
-              <SectionLabel>Admin</SectionLabel>
-              {renderItem(MASTERS_ITEM)}
-              <Row icon={Settings} label="Settings"
-                onClick={() => go('/settings')} active={location.pathname === '/settings'} />
-              {/* Mid-year onboarding for a farm that's already set up — the
-                  Field/Dashboard card auto-hides once cycles and stock exist,
-                  so this is the way back in (e.g. to enter crop opening costs). */}
-              <Row icon={ClipboardList} label="Opening balances"
-                onClick={() => { go('/field'); useAppStore.getState().openSetupChecklist() }} />
-              {/* The converse of the checklist: a farm that entered history and
-                  wants it collapsed into opening balances from a chosen date. */}
-              <Row icon={ClipboardList} label="Go-live reset"
-                onClick={() => go('/go-live')} active={location.pathname === '/go-live'} />
-              {profile?.is_super_admin && (
-                <Row icon={Shield} label="Super admin"
-                  onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />
+              <p className="flex-1 text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{PANEL_TITLES[panel]}</p>
+              <button onClick={close} aria-label="Close menu"
+                className="w-8 h-8 flex items-center justify-center rounded-full"
+                style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
+                <X size={15} />
+              </button>
+            </div>
+            <div key={panel} className="flex-1 overflow-y-auto px-4 pt-3 drawer-panel-in"
+              style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
+              {panel === 'profile' && <Profile embedded />}
+              {panel === 'farm' && (
+                <>
+                  <FarmDetailsSection />
+                  <SectionLabel>All farms</SectionLabel>
+                  <FarmsManager
+                    onAddFarm={() => { close(); setCreatingFarm(true) }}
+                    onDeleted={close} />
+                </>
               )}
-            </>
-          )}
+              {panel === 'team' && (
+                <>
+                  <TeamSection />
+                  {admin && (
+                    <>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider pt-2 pb-1" style={{ color: 'var(--c-faint)' }}>
+                        Logins
+                      </p>
+                      <div className="-mx-4"><UsersMaster /></div>
+                    </>
+                  )}
+                </>
+              )}
+              {panel === 'about' && <AboutContent />}
+            </div>
+          </>
+        ) : (
+          /* ── ROOT ──────────────────────────────────────────────────────── */
+          <>
+            {/* Header — you, and the farm you are in. Tap yourself for your
+                profile; tap the farm to switch, right here. */}
+            <div className="shrink-0 px-4 pt-5 pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <button onClick={() => setPanel('profile')} className="flex items-center gap-3 min-w-0 text-left">
+                  <div className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 overflow-hidden"
+                    style={{ background: '#8A9A5B', color: '#fff' }}>
+                    {profile?.avatar_url
+                      ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
+                      : initial}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>
+                      {profile?.full_name || 'You'}
+                    </p>
+                    <p className="text-[12px]" style={{ color: 'var(--c-faint)' }}>View profile</p>
+                  </div>
+                </button>
+                <button onClick={close} aria-label="Close menu"
+                  className="w-8 h-8 flex items-center justify-center rounded-full shrink-0"
+                  style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
+                  <X size={15} />
+                </button>
+              </div>
 
-          {/* Support needs no heading — two plain rows. Light/dark moved to the
-              top bar's switch (owner, 7 Dec). */}
-          <div className="mx-5 my-3 border-t" style={{ borderColor: 'var(--c-border)' }} />
-          <Row icon={Info} label="About" onClick={() => { setShowAbout(true); setOpen(false) }} />
-          <Row icon={LifeBuoy} label="Help"
-            onClick={() => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Farm Manager — help request')}` }} />
-        </div>
+              {/* The farm switcher — a pill that opens a short list beneath it */}
+              <button onClick={() => setFarmsOpen(o => !o)}
+                className="mt-3 w-full flex items-center gap-2 h-10 px-3 rounded-xl border text-left"
+                style={{ borderColor: 'var(--c-border-md)', background: 'var(--c-card)' }}>
+                <Tractor size={15} style={{ color: '#8A9A5B' }} />
+                <span className="flex-1 min-w-0 truncate text-[14px] font-semibold" style={{ color: 'var(--c-text)' }}>
+                  {activeFarm?.farm_name || 'Choose a farm'}
+                </span>
+                {farms.length > 1 && (farmsOpen
+                  ? <ChevronUp size={14} style={{ color: 'var(--c-faint)' }} />
+                  : <ChevronDown size={14} style={{ color: 'var(--c-faint)' }} />)}
+              </button>
+              {farmsOpen && farms.length > 1 && (
+                <div className="mt-1 rounded-xl border overflow-hidden drawer-panel-in" style={{ borderColor: 'var(--c-border)' }}>
+                  {farms.map(f => {
+                    const current = f.farm_id === activeFarmId
+                    return (
+                      <button key={f.farm_id}
+                        onClick={() => { if (!current) switchFarm(f.farm_id); close() }}
+                        className="w-full flex items-center gap-2 h-10 px-3 text-left"
+                        style={{ background: current ? '#8A9A5B14' : 'transparent' }}>
+                        <span className={`flex-1 min-w-0 truncate text-[13px] ${current ? 'font-semibold' : 'font-medium'}`}
+                          style={{ color: current ? '#8A9A5B' : 'var(--c-text)' }}>{f.farm_name}</span>
+                        {f.total_acres ? <span className="text-[12px]" style={{ color: 'var(--c-faint)' }}>{f.total_acres} ac</span> : null}
+                        {current && <Check size={14} style={{ color: '#8A9A5B' }} />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
 
-        {/* Logout — pinned to bottom */}
-        <div className="shrink-0 border-t pt-1.5 pb-2" style={{ borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
-          <Row icon={LogOut} label="Log out" onClick={() => { logout(); setOpen(false) }} danger />
-        </div>
+            {/* Scrollable middle */}
+            <div className="flex-1 overflow-y-auto pb-2">
+              <SectionLabel>Work</SectionLabel>
+              {WORK_ITEMS.filter(item => VIEWER_PATHS.has(item.to) || manager).map(renderItem)}
+
+              {admin && (
+                <>
+                  <SectionLabel>Farm setup</SectionLabel>
+                  <Row icon={Tractor}     label="Farm"          onClick={() => setPanel('farm')} trailing={<Opens />} />
+                  <Row icon={UsersRound}  label="Team & access" onClick={() => setPanel('team')} trailing={<Opens />} />
+                  {renderItem(MASTERS_ITEM)}
+                  <Row icon={ClipboardList} label="Opening balances" onClick={openOpening} />
+                  <Row icon={RotateCcw} label="Go-live reset"
+                    onClick={() => go('/go-live')} active={location.pathname === '/go-live'} />
+                  {profile?.is_super_admin && (
+                    <Row icon={Shield} label="Super admin"
+                      onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Footer — two quiet doors side by side */}
+            <div className="shrink-0 border-t flex items-center gap-1 px-2 pt-1.5"
+              style={{ borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
+              <button onClick={() => setPanel('about')}
+                className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl text-[13px] font-medium active:bg-[var(--c-ghost)]"
+                style={{ color: 'var(--c-sub)' }}>
+                <Info size={15} /> About & help
+              </button>
+              <div className="w-px h-5" style={{ background: 'var(--c-border-md)' }} />
+              <button onClick={() => { logout(); close() }}
+                className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl text-[13px] font-semibold active:bg-[var(--c-ghost)]"
+                style={{ color: '#E24B4A' }}>
+                <LogOut size={15} /> Log out
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {showManage && <ManageFarmsModal onClose={() => setShowManage(false)} />}
-      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      {/* Outside the drawer: full-screen pieces that must not be clipped by it */}
+      {creatingFarm && <CreateFarmModal onClose={() => setCreatingFarm(false)} />}
+      {admin && !CHECKLIST_PAGES.has(location.pathname) && <SetupChecklist sheetOnly />}
     </div>
   )
 }

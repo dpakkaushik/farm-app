@@ -37,7 +37,12 @@ import useBackClose from '../hooks/useBackClose'
 
 const dismissKey = (farmId) => `setupCardDismissed:${farmId}`
 
-export default function SetupChecklist() {
+// `sheetOnly` (7 Dec): the profile drawer mounts its own instance so "Opening
+// balances" opens the sheet where you ARE, instead of navigating to /field just
+// to find an instance. That copy draws no setup card — the card belongs to the
+// Field and Reports pages — and ProfileMenu only mounts it off those two pages,
+// so there is never a second sheet over the first.
+export default function SetupChecklist({ sheetOnly = false }) {
   const navigate = useNavigate()
   const { activeFarm, activeFarmId } = useAuthStore()
   const {
@@ -94,7 +99,7 @@ export default function SetupChecklist() {
 
   return (
     <>
-      {looksUnSetUp && !dismissed && (
+      {!sheetOnly && looksUnSetUp && !dismissed && (
         <div className="rounded-xl border p-3.5"
           style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', boxShadow: '0 4px 20px rgba(0,0,0,0.12)' }}>
           <div className="flex items-start gap-2.5">

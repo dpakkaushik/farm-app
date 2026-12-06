@@ -37,8 +37,13 @@ main > * {
 @keyframes theme-spin { from { transform: rotate(-120deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .theme-knob-icon { animation: theme-spin .4s ease-out; }
 
+/* A drawer panel (Profile, Farm, Team…) slides in from the right, like a
+   phone's Settings drilling one level deeper. */
+@keyframes drawer-panel-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.drawer-panel-in { animation: drawer-panel-in .22s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  .nav-pop, .nav-label, .theme-knob-icon { animation: none; }
+  .nav-pop, .nav-label, .theme-knob-icon, .drawer-panel-in { animation: none; }
   .theme-knob, .nav-tab { transition: none; }
 }
 

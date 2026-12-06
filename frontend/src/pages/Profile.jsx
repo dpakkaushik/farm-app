@@ -11,7 +11,9 @@ import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachmen
 //                               email; they cannot enter the app until they've
 //                               given a name and mobile. No skip.
 //   <Profile />               → the /profile edit page, reachable any time.
-export default function Profile({ mustComplete = false }) {
+//   <Profile embedded />      → the same form inside the profile drawer's panel
+//                               (7 Dec) — no page chrome, no heading, no Back.
+export default function Profile({ mustComplete = false, embedded = false }) {
   const navigate = useNavigate()
   const { user, profile, updateMyProfile } = useAuthStore()
 
@@ -75,10 +77,10 @@ export default function Profile({ mustComplete = false }) {
   const initial = (fullName || profile?.email || '?')[0].toUpperCase()
 
   return (
-    <div className="h-full overflow-y-auto" style={{ background: 'var(--c-bg)' }}>
-      <div className="mx-auto px-5 pt-8 pb-10" style={{ maxWidth: '440px' }}>
+    <div className={embedded ? '' : 'h-full overflow-y-auto'} style={embedded ? undefined : { background: 'var(--c-bg)' }}>
+      <div className={embedded ? 'pt-2 pb-4' : 'mx-auto px-5 pt-8 pb-10'} style={embedded ? undefined : { maxWidth: '440px' }}>
 
-        {mustComplete ? (
+        {embedded ? null : mustComplete ? (
           <>
             <h1 className="text-xl font-extrabold" style={{ color: 'var(--c-text)' }}>
               👋 Welcome — one quick step
@@ -189,7 +191,7 @@ export default function Profile({ mustComplete = false }) {
            : 'Save changes'}
         </button>
 
-        {!mustComplete && (
+        {!mustComplete && !embedded && (
           <button
             onClick={() => navigate(-1)}
             className="w-full mt-2 py-2.5 text-xs"

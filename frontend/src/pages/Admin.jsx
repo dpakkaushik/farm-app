@@ -1579,7 +1579,10 @@ const ROLES = [
   { value: 'view_only', label: 'View Only', color: '#888',    desc: 'View + save media only' },
 ]
 
-function UsersMaster() {
+// Exported (7 Dec): the profile drawer's "Team & access" panel renders it under
+// the members list — logins and members were two doors to the same people.
+// /admin/users still renders it as a page, so nothing that links there breaks.
+export function UsersMaster() {
   const { users, loadUsers, createUser, updateUser, deactivateUser, reactivateUser, profile: me } = useAuthStore()
   const [form,    setForm]    = useState(null)
   const [saving,  setSaving]  = useState(false)

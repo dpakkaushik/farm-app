@@ -14,6 +14,8 @@ import ResourcesPage from './ResourcesPage'
 import Media from './Media'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
+import ProfileMenu from '../components/ProfileMenu'
+import ThemeToggle from '../components/ThemeToggle'
 
 // ── DEV-ONLY visual harness (/uikit) ────────────────────────────────────────
 // Not reachable in a production build (App.jsx gates it on import.meta.env.DEV).
@@ -147,9 +149,10 @@ const AUTH = {
   loading: false,
   user:    { id: 'u1', email: 'owner@example.com' },
   profile: { id: 'u1', full_name: 'Vipul Nanda', avatar_url: null },
-  farms:   [{ farm_id: 'f1', role: 'admin', farm_name: 'Pallia Farm', name: 'Pallia Farm' }],
+  farms:   [{ farm_id: 'f1', role: 'admin', farm_name: 'Pallia Farm', name: 'Pallia Farm', total_acres: 68 },
+            { farm_id: 'f2', role: 'admin', farm_name: 'River Farm',  name: 'River Farm',  total_acres: 22 }],
   activeFarmId: 'f1',
-  activeFarm:   { farm_id: 'f1', role: 'admin', name: 'Pallia Farm' },
+  activeFarm:   { farm_id: 'f1', role: 'admin', name: 'Pallia Farm', farm_name: 'Pallia Farm', farm_location: 'Pilibhit, UP', total_acres: 68 },
 }
 
 // The Ledger's P&L tab is pure props, so it draws here with no session at all —
@@ -243,7 +246,26 @@ function PlotDrawDemo() {
   )
 }
 
+// The real top bar — the profile drawer and the theme switch — so the drawer's
+// root, its panels and the farm switcher can be checked without a session.
+// (Team & access and Farm call Supabase for members/capex; here those calls
+// fail quietly and the sections render empty, which is fine for a layout check.)
+function DrawerDemo() {
+  return (
+    <div className="h-full flex flex-col">
+      <div className="shrink-0 flex items-center justify-between px-3 py-1.5" style={{ background: '#8A9A5B' }}>
+        <ProfileMenu />
+        <ThemeToggle />
+      </div>
+      <div className="flex-1 flex items-center justify-center text-sm" style={{ color: 'var(--c-faint)' }}>
+        Tap the avatar to open the drawer
+      </div>
+    </div>
+  )
+}
+
 const SCREENS = {
+  drawer:    { label: 'Drawer',    Component: DrawerDemo },
   today:     { label: 'Today',     Component: Today },
   harvest:   { label: 'Harvest',   Component: Harvest },
   resources: { label: 'Resources', Component: ResourcesPage },

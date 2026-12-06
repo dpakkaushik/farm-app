@@ -45,6 +45,28 @@ press dip — keyframes in `index.css`, off under reduced-motion. (d) **Light/da
 the top bar's right corner** ([`ThemeToggle.jsx`](frontend/src/components/ThemeToggle.jsx)):
 sliding white knob, sun/moon spins in; fixed white/glass colours because it sits on the sage bar
 in both themes. Its drawer row is deleted.
+**3rd round — the profile drawer was REBUILT as two levels** (his: *"options and pages are
+repeating … remove redirects to different pages and handle all from the left panel"*; he said
+"go ahead, make sure functionality is not hampered"). ROOT: you + a **farm switcher pill**, WORK
+(the six pages), FARM SETUP (Farm ›, Team & access ›, Masters ▾, Opening balances, Go-live reset),
+footer *About & help · Log out*. PANELS slide in **inside** the drawer (it widens to 440px):
+Profile (`<Profile embedded />`), Farm (`FarmDetailsSection` + inline `FarmsManager`), Team &
+access (`TeamSection` + `UsersMaster`), About & help (`AboutContent`). **Merges:** Manage farms +
+Settings' farm details → Farm (the current farm's pencil in the list is hidden — the card edits it,
+with capex); Settings' members/invites + Masters→Users → Team (Users left the Masters dropdown).
+**Opening balances no longer navigates to /field** — ProfileMenu mounts a `SetupChecklist
+sheetOnly` off /field and /reports (the two pages with their own instance), so exactly one sheet
+ever opens. **Go-live stays a page on purpose** — a one-time multi-step wizard. **Old routes all
+still render:** `/settings` (now themed — it was hard-coded white), `/profile`, `/admin/users`.
+**Drawer gotcha, load-bearing:** it is `transform: none` while open, NOT `translateX(0)` — any
+transform makes it the containing block for `position:fixed`, and the panels host full-screen
+pieces (avatar cropper, role picker). Add New Farm closes the drawer and opens `CreateFarmModal`
+outside it for the same reason. Panel back = `useBackClose(() => setPanel(null), open && panel)`.
+Team & access is **admin-only**, as /settings was. **Verified in a real Chromium at 360px** via a
+new `/uikit?screen=drawer`: every row, switcher, Masters (Users gone), all four panels, back
+gesture leaves a panel not the page, Opening balances sheet opens in place, theme switch flips,
+**zero page errors**. **Vibration:** confirmed the installed APK has **no VIBRATE permission**
+(only the haptics plugin's manifest adds it) — nothing in JS can buzz until the APK is rebuilt.
 
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.

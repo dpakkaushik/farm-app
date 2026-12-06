@@ -41,7 +41,7 @@ export default function ManageFarmsModal({ onClose }) {
           <button onClick={onClose} style={iconBtn} aria-label="Close"><X size={18} /></button>
         </div>
 
-        <div className="overflow-y-auto" style={{ maxHeight: '70vh' }}>
+        <div className={`overflow-y-auto ${view.mode === 'list' ? '' : 'px-4'}`} style={{ maxHeight: '70vh' }}>
           {view.mode === 'list'   && (
             <FarmList farms={farms}
               onEdit={f => setView({ mode: 'edit', farm: f })}
@@ -61,14 +61,38 @@ export default function ManageFarmsModal({ onClose }) {
   )
 }
 
+// ── Inline, for the profile drawer's Farm panel (7 Dec) ──────────────────────
+// The same list / edit / delete as the modal, with no overlay of its own.
+// Add New Farm is handed UP (`onAddFarm`): its map picker is full-screen and
+// must open outside the drawer, not squeezed inside it.
+export function FarmsManager({ onAddFarm, onDeleted }) {
+  const { farms, updateFarm, deleteFarm, activeFarmId } = useAuthStore()
+  const [view, setView] = useState({ mode: 'list' })
+  useBackClose(() => setView({ mode: 'list' }), view.mode !== 'list')
+  // The current farm is edited by the "This farm" card above this list (it
+  // carries the capital threshold too) — one pencil per farm, never two.
+
+  if (view.mode === 'edit')
+    return <EditFarm farm={view.farm} updateFarm={updateFarm} onDone={() => setView({ mode: 'list' })} />
+  if (view.mode === 'delete')
+    return <DeleteFarm farm={view.farm} deleteFarm={deleteFarm}
+      onCancel={() => setView({ mode: 'list' })}
+      onDeleted={() => { setView({ mode: 'list' }); onDeleted?.() }} />
+  return <FarmList farms={farms} compact noEditId={activeFarmId}
+    onEdit={f => setView({ mode: 'edit', farm: f })}
+    onDelete={f => setView({ mode: 'delete', farm: f })}
+    onAdd={onAddFarm} />
+}
+
 // ── List ─────────────────────────────────────────────────────────────────────
-function FarmList({ farms, onEdit, onDelete, onAdd }) {
+function FarmList({ farms, onEdit, onDelete, onAdd, compact, noEditId }) {
+  const pad = compact ? 'px-1' : 'px-5'
   return (
     <div className="py-2">
       {farms.map(f => {
         const admin = isAdmin(f.role)
         return (
-          <div key={f.farm_id} className="flex items-center gap-3 px-5 py-3">
+          <div key={f.farm_id} className={`flex items-center gap-3 ${pad} py-3`}>
             <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0" style={{ background: '#8A9A5B20' }}>🌾</div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold truncate" style={{ color: 'var(--c-text)' }}>{f.farm_name}</p>
@@ -78,7 +102,9 @@ function FarmList({ farms, onEdit, onDelete, onAdd }) {
             </div>
             {admin ? (
               <>
-                <button onClick={() => onEdit(f)} style={iconBtn} aria-label="Edit farm"><Pencil size={16} /></button>
+                {f.farm_id !== noEditId && (
+                  <button onClick={() => onEdit(f)} style={iconBtn} aria-label="Edit farm"><Pencil size={16} /></button>
+                )}
                 <button onClick={() => onDelete(f)} style={{ ...iconBtn, color: '#E24B4A' }} aria-label="Delete farm"><Trash2 size={16} /></button>
               </>
             ) : (
@@ -89,7 +115,7 @@ function FarmList({ farms, onEdit, onDelete, onAdd }) {
       })}
 
       <button onClick={onAdd}
-        className="w-full flex items-center gap-3 px-5 py-3 mt-1 text-left"
+        className={`w-full flex items-center gap-3 ${pad} py-3 mt-1 text-left`}
         style={{ color: '#8A9A5B' }}>
         <Plus size={18} />
         <span className="text-sm font-semibold">Add New Farm</span>
@@ -117,7 +143,7 @@ function EditFarm({ farm, updateFarm, onDone }) {
   }
 
   return (
-    <form onSubmit={submit} className="px-5 py-4 flex flex-col gap-4">
+    <form onSubmit={submit} className="px-1 py-4 flex flex-col gap-4">
       {error && <div style={errBox}>{error}</div>}
       <Field label="Farm Name *" value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} autoFocus />
       <Field label="Location" value={form.location} onChange={v => setForm(f => ({ ...f, location: v }))} placeholder="e.g. Pilibhit, Uttar Pradesh" />
@@ -160,7 +186,7 @@ function DeleteFarm({ farm, deleteFarm, onCancel, onDeleted }) {
   }
 
   return (
-    <div className="px-5 py-4 flex flex-col gap-4">
+    <div className="px-1 py-4 flex flex-col gap-4">
       <div className="flex gap-3 p-3 rounded-lg" style={{ background: 'rgba(226,75,74,0.1)', border: '1px solid rgba(226,75,74,0.3)' }}>
         <AlertTriangle size={20} style={{ color: '#E24B4A', flexShrink: 0, marginTop: 1 }} />
         <div className="text-[13px] leading-relaxed" style={{ color: 'var(--c-text)' }}>
