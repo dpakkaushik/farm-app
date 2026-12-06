@@ -11,7 +11,7 @@
 > every session; the `docs/HANDOFF-*.md` files do not. So the state that must never be lost
 > lives here, and the long reasoning lives in the handoff this section points at.
 
-**Last updated:** 2026-12-07, 8th round (**one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed**) · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
+**Last updated:** 2026-12-07, 9th round (**farms live in the drawer's switcher, Team & Roles rebuilt, Go-live folded into Opening balances, quick filters on every register, profile panel redesigned**) · 8th round: one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
 
 **Just done (7 Dec) — four asks in one message.** (1) **Bottom nav smaller**: 32px pills in a
 40px bar, 16px icons, 12px label, and the bar is capped at **300px and centred**, not phone-wide.
@@ -127,6 +127,45 @@ their colour. (4) **Dark `--c-input` is graphite `#232833`, was navy `#313d5e`**
 form looked like another app. Verified at 360px over `/uikit`, which gained Ledger, Masters
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
+
+**9th round — the drawer's setup half, rebuilt; quick filters everywhere.** His asks: *"merge farm
+option … with the heading under view profile, should not be a separate page … add farm from
+outside … quick filters for livestock, resources and trees … reimagine team & access … proper
+totals … better cards, rename it to Team & Roles … opening balance and live reset merge into one
+… reduce text"*, then *"fix view profile page as well"*. (1) **The Farm panel is GONE; the farm
+switcher under your name is the one home for farms** — it always expands now (even with one
+farm): tap a farm to switch, a **pencil** (admin farms) opens [`FarmSheet`](frontend/src/components/FarmSheet.jsx)
+(name · location · acres · capex when the column exists; **Delete this farm** at its foot turns it
+into the typed `delete <name>` check), **+ Add farm** closes the drawer and opens CreateFarmModal.
+`?panel=farm` now opens the drawer with the list expanded. **`ManageFarmsModal.jsx` and
+`FarmSettings.jsx` are DELETED** (nothing imported them after this). En route: the old Manage
+Farms edit read `farm.location`, which these rows do not carry (`farm_location` does) — **saving
+there blanked a farm's location**; FarmSheet reads the right field. (2) **Team & Roles**
+([`TeamRoles.jsx`](frontend/src/components/TeamRoles.jsx), logic in
+[`lib/teamRoster.js`](frontend/src/lib/teamRoster.js)): StatGrid People/Admins/Managers/View only
+(+ "N invited"), AddButton **Invite someone** (sheet → link → Share/Copy), a quiet **Create a login
+with password**, role chips, RegisterCard per member (role chip; **Change role** opens a role sheet
+with descriptions; **Remove** asks first; you get no actions), **Invited, not joined** cards
+(days left · Share · Copy · Revoke) and **Other logins** (user_profiles not on this farm —
+Deactivate/Reactivate). It replaces TeamSection + UsersMaster in the drawer; **`/admin/users`
+still renders UsersMaster**. Every sheet opened from inside the drawer is **z 70** — the drawer is
+61. (3) **Go-live reset left the drawer**: it is the last row of the Opening balances sheet
+(amber, "Fold past entries into openings") → `/go-live`. The sheet's rows are one line each with
+a tick or icon and where they lead (Ledger/Manpower/Cycles); the forms lost their paragraphs, the
+GoLive page lost ~80% of its text (its `defaultMonth` was UTC `toISOString()`, now local). Kept:
+the "each rupee once" line on opening stock and the irreversible warning on Go-live, per the text
+standard. (4) **Quick filters** — [`QuickFilters`](frontend/src/components/QuickFilters.jsx) over
+[`lib/quickFilters.js`](frontend/src/lib/quickFilters.js) (**13 specs with teamRoster, 490 green**):
+a search box, an optional FilterSelect beside it (`children`), then chips **with counts taken
+before the chip applies**; a chip with nothing under it hides. Inventory (In stock/Low/Out + type),
+Machinery & Assets (In use/Spare/Under repair/Sold-scrapped + type), Herd/Birds/Pets (Unwell/
+Checkup due/Female/Male), Trees (Fruiting/Timber/Not planted), tree Revenue (Unpaid/Part paid/Paid
++ sale type). (5) **Your profile** is a hero card (photo with camera badge, name, email, your role
+here), a details card whose **Save lights only when something changed**, and a "Your farms" list
+with your role on each. Build clean, no-undef sweep clean. **Checked at 360px over `/uikit`**
+(drawer fixture now stubs members/invites/logins): switcher, FarmSheet + delete step, Team & Roles
+top and bottom, invite and role sheets, profile dark + light, Opening balances sheet, Resources,
+Machinery, Herd, Trees — **zero page errors**.
 
 **8th round — one card, one tab order, totals everywhere, no subheadings.** His asks: *"trees back
 to left panel, solve tree icons … remove subheadings from all pages … fix resources stock value,
@@ -1179,7 +1218,7 @@ and the party row names "Party Ledger" while the toggle says "Party Khata".
 the farm, what counts as owner capital).
 
 **Flagged, not to be touched unprompted:** the two *add* forms in
-[`Assets.jsx`](frontend/src/pages/Assets.jsx#L250) (machinery, asset) still defaultat many places there are tiles instead of dropdown filter i want to replace those also place filter icon so that it is easily understandable
+[`Assets.jsx`](frontend/src/pages/Assets.jsx#L250) (machinery, asset) still default
 `purchaseDate` to today — the **same pattern** the bill form just lost, and `TODAY` there is
 still the UTC one. Not changed: the owner asked for the bill form, and an asset is usually
 added when acquired. Fix it the same way when he wants it. Payment-mode pickers still disagree

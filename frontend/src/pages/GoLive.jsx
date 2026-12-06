@@ -4,6 +4,7 @@ import { useAppStore } from '../store'
 import { useAuthStore, isAdmin } from '../store/auth'
 import { ArrowLeft, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import PageHeader from '../components/PageHeader'
+import { localIsoDate } from '../lib/harvestWindow'
 
 // Go-live conversion — a farm with backfilled history re-baselines as a fresh
 // mid-year signup. Everything before the cutover folds into opening balances;
@@ -31,7 +32,7 @@ export default function GoLive() {
   // run regardless — this is about showing the right screen, not safety.
   useEffect(() => { loadFarmOpening?.() }, [])
 
-  const defaultMonth = new Date().toISOString().slice(0, 7)
+  const defaultMonth = localIsoDate().slice(0, 7)
   const [month, setMonth]     = useState(defaultMonth)
   const [preview, setPreview] = useState(null)
   const [confirm, setConfirm] = useState('')
@@ -84,11 +85,8 @@ export default function GoLive() {
             <p className="text-[13px] font-bold" style={{ color: 'var(--c-text)' }}>
               These books are live
             </p>
-            <p className="text-[13px] mt-1 leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-              Transactions have been recorded as they happen since{' '}
-              <b>{farmOpening.goLiveDate}</b>. Positions from before that date are
-              stated as opening balances. A go-live conversion runs once — there is
-              nothing more to convert.
+            <p className="text-[13px] mt-1" style={{ color: 'var(--c-muted)' }}>
+              Since <b>{farmOpening.goLiveDate}</b>. A reset runs once.
             </p>
           </div>
         </div>
@@ -106,10 +104,8 @@ export default function GoLive() {
             <p className="text-[13px] font-bold" style={{ color: 'var(--c-text)' }}>
               Books start fresh from {result.cutover}
             </p>
-            <p className="text-[13px] mt-1 leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-              Every balance was verified unchanged before the conversion was allowed to
-              finish. Deleted rows are archived (batch {String(result.batch_id).slice(0, 8)}…),
-              and every opening figure is logged with who set it and when.
+            <p className="text-[13px] mt-1" style={{ color: 'var(--c-muted)' }}>
+              Balances verified. Removed rows archived (batch {String(result.batch_id).slice(0, 8)}…).
             </p>
           </div>
         </div>
@@ -132,12 +128,8 @@ export default function GoLive() {
 
   return (
     <Shell onBack={() => navigate(-1)}>
-      <p className="text-[14px] leading-relaxed mb-4" style={{ color: 'var(--c-muted)' }}>
-        Start the books fresh from a date. Everything before it becomes opening
-        balances — cash in each account, what each party owes or is owed, stock on
-        the shelf, what each standing crop has already cost. Settled old records are
-        archived and removed; unpaid items stay until they are settled. Actual
-        entries run from the date you pick.
+      <p className="text-[14px] mb-4" style={{ color: 'var(--c-muted)' }}>
+        Everything before the date becomes opening balances. Unpaid items stay.
       </p>
 
       <SectionTitle>Books start from</SectionTitle>
@@ -151,9 +143,7 @@ export default function GoLive() {
           {busy && !preview ? 'Working…' : 'Preview'}
         </button>
       </div>
-      <p className="text-[12px] -mt-3 mb-4" style={{ color: 'var(--c-faint)' }}>
-        Books always cut at the 1st of a month — the conversion runs from {cutover}.
-      </p>
+      <p className="text-[12px] -mt-3 mb-4" style={{ color: 'var(--c-faint)' }}>From {cutover}</p>
 
       {error && (
         <div className="p-3 rounded-xl text-[13px] mb-4"
@@ -162,34 +152,33 @@ export default function GoLive() {
 
       {preview && (
         <>
-          <PreviewTable title="Cash & bank — opening balance per account"
+          <PreviewTable title="Cash & bank"
             rows={(preview.accounts || []).map(a => ({ label: a.name, value: fmt(a.new_opening) }))} />
-          <PreviewTable title="Owed to vendors (folded into party opening balance)"
+          <PreviewTable title="Owed to vendors"
             rows={(preview.vendors || []).map(v => ({ label: v.name, value: fmt(v.new_opening) }))}
-            empty="No vendor balances to carry in." />
-          <PreviewTable title="Worker khata openings (earned − advances − paid)"
+            empty="None" />
+          <PreviewTable title="Worker balances"
             rows={(preview.labour || []).map(w => ({
               label: w.name,
               value: fmt(w.new_opening),
-              sub: w.new_opening < 0 ? 'owes the farm (advances)' : 'farm owes',
+              sub: w.new_opening < 0 ? 'owes farm' : 'farm owes',
             }))}
-            empty="No worker balances to carry in." />
-          <PreviewTable title="Stock on hand (becomes OPENING-STOCK)"
+            empty="None" />
+          <PreviewTable title="Stock in store"
             rows={(preview.stock || []).map(s => ({
               label: `${s.name} — ${Number(s.qty).toLocaleString('en-IN')} ${s.unit || ''}`,
               value: fmt(s.value),
             }))}
-            empty="No stock to carry in." />
-          <PreviewTable title="Standing crops — spend so far becomes opening cost"
+            empty="None" />
+          <PreviewTable title="Standing crops — spent so far"
             rows={(preview.cycles || []).filter(c => c.fold !== 0).map(c => ({
               label: `${c.plot} — ${c.crop}`, value: fmt(c.new_opening_cost),
             }))}
-            empty="No standing-crop costs to carry in." />
+            empty="None" />
 
           {(preview.cycles || []).some(c => c.revenue_erased > 0) && (
             <Warn>
-              Revenue from settled old sales is part of pre-go-live history and will not
-              appear in any report afterwards:{' '}
+              Old settled sales leave the reports:{' '}
               {(preview.cycles || []).filter(c => c.revenue_erased > 0)
                 .map(c => `${c.plot} ${fmt(c.revenue_erased)}`).join(', ')}.
             </Warn>
@@ -199,8 +188,7 @@ export default function GoLive() {
             || preview.kept_open_items?.unpaid_expenses?.length > 0
             || preview.kept_open_items?.unpaid_sales?.length > 0) && (
             <Warn tone="info">
-              Unpaid items survive with their original dates, because the row itself is
-              the record of the due:{' '}
+              Kept, still unpaid:{' '}
               {[
                 ...(preview.kept_open_items.unpaid_labour_logs || []).map(l => `${l.name} ${fmt(l.amount)} (labour, ${l.date})`),
                 ...(preview.kept_open_items.unpaid_expenses || []).map(x => `${x.paid_to || x.category} ${fmt(x.amount)} (expense, ${x.date})`),
@@ -209,7 +197,7 @@ export default function GoLive() {
             </Warn>
           )}
 
-          <SectionTitle>Old records removed (archived first)</SectionTitle>
+          <SectionTitle>Removed (archived first)</SectionTitle>
           <div className="rounded-xl border p-3 text-[13px] mb-4"
             style={{ borderColor: 'var(--c-border)', color: 'var(--c-muted)' }}>
             {Object.entries(preview.deletes || {}).filter(([, n]) => n > 0).map(([t, n]) => (
@@ -224,9 +212,7 @@ export default function GoLive() {
             <div className="flex items-start gap-2 mb-2.5">
               <AlertTriangle size={15} style={{ color: '#E24B4A', flexShrink: 0, marginTop: 1 }} />
               <p className="text-[13px] leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-                This runs once and cannot be re-run. Removed rows are archived, and the
-                conversion aborts itself if any balance would change — but the detailed
-                history above will no longer be visible anywhere in the app. Type{' '}
+                Runs once. The detail above leaves the app. Type{' '}
                 <b style={{ color: '#E24B4A' }}>{CONFIRM_PHRASE}</b> to continue.
               </p>
             </div>
@@ -257,7 +243,7 @@ function Shell({ onBack, children }) {
           <ArrowLeft size={16} style={{ color: 'var(--c-muted)' }} />
         </button>
         <div className="flex-1 min-w-0">
-          <PageHeader eyebrow="Farm setup" title="Go-live reset" border={false} />
+          <PageHeader eyebrow="Opening balances" title="Go-live reset" border={false} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">

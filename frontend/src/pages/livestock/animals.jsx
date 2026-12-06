@@ -12,6 +12,8 @@ import React, { useState } from 'react'
 import { Plus, Minus, ChevronDown, ChevronUp, Archive, Stethoscope } from 'lucide-react'
 import AddButton from '../../components/AddButton'
 import SummaryBox from '../../components/SummaryBox'
+import QuickFilters from '../../components/QuickFilters'
+import { livestockQuick, applyQuick, matchesQuery } from '../../lib/quickFilters'
 import RegisterCard, { CardThumb, CardChip } from '../../components/RegisterCard'
 import { useAppStore } from '../../store'
 import { pendingCheckups, isDue } from './health'
@@ -34,6 +36,12 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
 
   const checkups = pendingCheckups(animals, livestockHealthLogs)
   const dueBy    = new Map(checkups.filter(isDue).map(c => [c.animal.id, c]))
+
+  const [quick, setQuick] = useState('all')
+  const [query, setQuery] = useState('')
+  const quickDefs = livestockQuick(new Set(dueBy.keys()))
+  const searched  = animals.filter(l => matchesQuery(l, query, ['name', 'tagId', 'breed', 'species']))
+  const shown     = applyQuick(searched, quickDefs, quick)
 
   // The page's total, the same box every register opens with.
   const summary = (() => {
@@ -148,10 +156,18 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
       <SummaryBox label={summary.label} value={summary.value} tone={summary.tone} meta={summary.meta} />
       <AddButton onClick={onAdd}>{face.add}</AddButton>
 
-      {animals.map(isBirds ? poultryCard : individualCard)}
+      {animals.length > 0 && (
+        <QuickFilters items={searched} defs={quickDefs} value={quick} onChange={setQuick}
+          query={query} onQuery={setQuery} placeholder={`Search ${face.title.toLowerCase()}`} />
+      )}
+
+      {shown.map(isBirds ? poultryCard : individualCard)}
 
       {animals.length === 0 && (
         <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>{face.empty}</p>
+      )}
+      {animals.length > 0 && shown.length === 0 && (
+        <p className="text-center py-8 text-sm" style={{ color: 'var(--c-faint)' }}>Nothing matches</p>
       )}
 
       {closed.length > 0 && (

@@ -195,7 +195,22 @@ const FIXTURE = {
 const AUTH = {
   loading: false,
   user:    { id: 'u1', email: 'owner@example.com' },
-  profile: { id: 'u1', full_name: 'Vipul Nanda', avatar_url: null },
+  profile: { id: 'u1', full_name: 'Vipul Nanda', email: 'owner@example.com', phone: '9876543210', avatar_url: null },
+  // Team & Roles reads these through the store; stubbed so the panel draws people.
+  loadMembers: async () => [
+    { user_id: 'u1', role: 'admin',     user_profiles: { full_name: 'Vipul Nanda',  email: 'owner@example.com' } },
+    { user_id: 'u2', role: 'manager',   user_profiles: { full_name: 'Ramesh Kumar', email: 'ramesh@example.com' } },
+    { user_id: 'u3', role: 'manager',   user_profiles: { full_name: 'Sunil Yadav',  email: 'sunil@example.com' } },
+    { user_id: 'u4', role: 'view_only', user_profiles: { full_name: 'Puneet Nanda', email: 'puneet@example.com' } },
+  ],
+  loadInvitations: async () => [
+    { id: 'i1', role: 'manager', email: 'new.manager@example.com', token: 'tok', expires_at: new Date(Date.now() + 5 * 864e5).toISOString() },
+  ],
+  loadUsers: async () => {},
+  users: [
+    { id: 'u1', full_name: 'Vipul Nanda', email: 'owner@example.com', is_active: true },
+    { id: 'u9', full_name: 'Old Munshi',  email: 'munshi@example.com', is_active: false },
+  ],
   farms:   [{ farm_id: 'f1', role: 'admin', farm_name: 'Pallia Farm', name: 'Pallia Farm', total_acres: 68 },
             { farm_id: 'f2', role: 'admin', farm_name: 'River Farm',  name: 'River Farm',  total_acres: 22 }],
   activeFarmId: 'f1',

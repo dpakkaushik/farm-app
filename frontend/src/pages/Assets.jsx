@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import FilterSelect from '../components/FilterSelect'
+import QuickFilters from '../components/QuickFilters'
+import { ASSET_QUICK, applyQuick, matchesQuery } from '../lib/quickFilters'
 import AddButton from '../components/AddButton'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
@@ -282,17 +284,24 @@ function AddFarmAssetModal({ onClose, onConfirm, saving, vendors, moneyFields })
 // card opens — the register is for finding a thing, not reading its file.
 function RegisterTab({ items, kind, onOpen, onAdd, onIssueDiesel }) {
   const [filter, setFilter] = useState('all')
+  const [quick,  setQuick]  = useState('all')
+  const [query,  setQuery]  = useState('')
   const field = kind === 'machinery' ? 'type' : 'category'
   const kinds = [...new Set(items.map(i => i[field]))].filter(Boolean).sort()
-  const list  = filter === 'all' ? items : items.filter(i => i[field] === filter)
+  const searched = (filter === 'all' ? items : items.filter(i => i[field] === filter))
+    .filter(i => matchesQuery(i, query, ['name', 'make', 'model']))
+  const list  = applyQuick(searched, ASSET_QUICK, quick)
   const label = k => (CAT_EMOJI[k] || (kind === 'machinery' ? '🔧' : '📦')) + ' ' + humanise(k)
   const noun  = kind === 'machinery' ? 'machinery' : 'assets'
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
         <AddButton onClick={onAdd}>{kind === 'machinery' ? 'Add Machinery' : 'Add Farm Asset'}</AddButton>
-        <FilterSelect value={filter} onChange={setFilter} title="Type"
-          options={[['all', `All ${noun}`], ...kinds.map(k => [k, label(k)])]} />
+        <QuickFilters items={searched} defs={ASSET_QUICK} value={quick} onChange={setQuick}
+          query={query} onQuery={setQuery} placeholder={`Search ${noun}`}>
+          <FilterSelect value={filter} onChange={setFilter} title="Type" className="w-full"
+            options={[['all', 'All types'], ...kinds.map(k => [k, label(k)])]} />
+        </QuickFilters>
         {list.map(item => (
           <AssetCard key={item.id} item={item} kind={kind} onOpen={onOpen} onIssueDiesel={onIssueDiesel} />
         ))}

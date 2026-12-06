@@ -1,0 +1,315 @@
+import { useState, useEffect } from 'react'
+import { UserPlus, KeyRound, Share2, Copy, X, ShieldCheck, Trash2, Check, Mail, Phone } from 'lucide-react'
+import { useAuthStore } from '../store/auth'
+import StatGrid from './StatGrid'
+import AddButton from './AddButton'
+import QuickFilters from './QuickFilters'
+import RegisterCard, { CardChip } from './RegisterCard'
+import FormSheet from './FormSheet'
+import BottomSheet from './BottomSheet'
+import {
+  ROLE_ORDER, ROLE_META, sortMembers, rosterCounts, membersInRole, otherLogins, inviteDaysLeft, memberName,
+} from '../lib/teamRoster'
+
+// Team & Roles (owner, 7 Dec: "reimagine team & access … proper totals … better
+// cards, rename it to Team & Roles"). One panel in the profile drawer:
+//
+//   totals · Invite someone · role chips · member cards · pending invites ·
+//   logins that are not on this farm
+//
+// It replaced FarmSettings' TeamSection and the Logins list (Admin's
+// UsersMaster) that sat beneath it — two lists of the same people, in two card
+// styles. Every sheet is z 70 so it covers the drawer it opens from.
+
+const Z = 70
+const linkFor = token => `${window.location.origin}/invite/${token}`
+
+function Avatar({ name, color = '#8A9A5B' }) {
+  return (
+    <div className="w-11 h-11 rounded-xl flex items-center justify-center text-[16px] font-bold shrink-0"
+      style={{ background: `${color}22`, color }}>
+      {(name || '?')[0].toUpperCase()}
+    </div>
+  )
+}
+
+function Section({ children, count }) {
+  return (
+    <p className="pt-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--c-faint)' }}>
+      {children}
+      {count != null && <span className="px-1.5 rounded-full text-[10px]" style={{ background: 'var(--c-ghost)' }}>{count}</span>}
+    </p>
+  )
+}
+
+function RolePicker({ value, onPick }) {
+  return (
+    <div className="space-y-1.5">
+      {ROLE_ORDER.map(r => {
+        const m = ROLE_META[r], on = value === r
+        return (
+          <button key={r} type="button" onClick={() => onPick(r)}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left"
+            style={{ borderColor: on ? `${m.color}99` : 'var(--c-border)', background: on ? `${m.color}14` : 'var(--c-card)' }}>
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.color }} />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>{m.label}</span>
+              <span className="block text-[12px]" style={{ color: 'var(--c-muted)' }}>{m.desc}</span>
+            </span>
+            {on && <Check size={15} style={{ color: m.color }} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function share(farmName, role, link) {
+  const msg = `You've been invited to ${farmName || 'the farm'} as ${ROLE_META[role]?.label || role}.\n\n${link}`
+  if (navigator.share) navigator.share({ title: 'Farm invitation', text: msg }).catch(() => {})
+  else window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank')
+}
+
+export default function TeamRoles() {
+  const {
+    user, activeFarm, activeFarmId,
+    loadMembers, removeMember, updateMemberRole,
+    loadInvitations, createInvitation, revokeInvitation,
+    users, loadUsers, createUser, deactivateUser, reactivateUser,
+  } = useAuthStore()
+
+  const [members, setMembers] = useState([])
+  const [invites, setInvites] = useState([])
+  const [role, setRole]       = useState('all')
+  const [error, setError]     = useState('')
+  const [copied, setCopied]   = useState(null)
+  const [sheet, setSheet]     = useState(null)  // {type:'invite'|'login'|'role'|'remove', member?}
+
+  useEffect(() => {
+    if (!activeFarmId) return
+    loadMembers().then(setMembers)
+    loadInvitations().then(setInvites)
+    loadUsers()
+  }, [activeFarmId])
+
+  const run = async (fn) => { setError(''); try { await fn() } catch (e) { setError(e.message || String(e)) } }
+  const copy = (id, link) => { navigator.clipboard?.writeText(link); setCopied(id); setTimeout(() => setCopied(null), 1800) }
+
+  const counts = rosterCounts(members, invites)
+  const sorted = sortMembers(members, user?.id)
+  const shown  = membersInRole(sorted, role)
+  const others = otherLogins(users || [], members)
+  const roleDefs = ROLE_ORDER.map(r => ({ key: r, label: ROLE_META[r].label, color: ROLE_META[r].color, test: m => m.role === r }))
+
+  return (
+    <div className="space-y-3 pb-4">
+      <StatGrid items={[
+        { label: 'People',    value: counts.people,    color: '#8A9A5B',
+          sub: counts.pending ? `${counts.pending} invited` : null },
+        { label: 'Admins',    value: counts.admin,     color: ROLE_META.admin.color },
+        { label: 'Managers',  value: counts.manager,   color: ROLE_META.manager.color },
+        { label: 'View only', value: counts.view_only, color: ROLE_META.view_only.color },
+      ]} />
+
+      <AddButton onClick={() => setSheet({ type: 'invite' })} icon={UserPlus}>Invite someone</AddButton>
+      <button onClick={() => setSheet({ type: 'login' })}
+        className="w-full flex items-center justify-center gap-1.5 h-9 rounded-xl text-[13px] font-semibold"
+        style={{ color: 'var(--c-sub)', background: 'var(--c-ghost)' }}>
+        <KeyRound size={14} /> Create a login with password
+      </button>
+
+      {error && (
+        <div className="rounded-xl px-3 py-2 text-[13px]"
+          style={{ background: 'rgba(226,75,74,0.1)', border: '1px solid rgba(226,75,74,0.35)', color: '#E24B4A' }}>{error}</div>
+      )}
+
+      <Section count={members.length}>Members</Section>
+      <QuickFilters items={sorted} defs={roleDefs} value={role} onChange={setRole} />
+
+      {shown.map(m => {
+        const p = m.user_profiles || {}
+        const isMe = m.user_id === user?.id
+        const meta = ROLE_META[m.role] || ROLE_META.view_only
+        return (
+          <RegisterCard key={m.user_id}
+            thumb={<Avatar name={memberName(m)} color={meta.color} />}
+            title={`${p.full_name || p.email || 'Unnamed'}${isMe ? ' (you)' : ''}`}
+            subline={p.full_name ? p.email : null}
+            chips={<CardChip color={meta.color}>{meta.label}</CardChip>}
+            actions={isMe ? undefined : [
+              { label: 'Change role', icon: <ShieldCheck size={12} />, grow: true, onClick: () => setSheet({ type: 'role', member: m }) },
+              { label: 'Remove', icon: <Trash2 size={12} />, tone: 'danger', onClick: () => setSheet({ type: 'remove', member: m }) },
+            ]} />
+        )
+      })}
+
+      {invites.length > 0 && (
+        <>
+          <Section count={invites.length}>Invited, not joined</Section>
+          {invites.map(inv => {
+            const meta = ROLE_META[inv.role] || ROLE_META.view_only
+            const days = inviteDaysLeft(inv.expires_at)
+            return (
+              <RegisterCard key={inv.id}
+                thumb={<div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'var(--c-ghost)' }}>
+                  {inv.email ? <Mail size={18} style={{ color: 'var(--c-muted)' }} /> : <Phone size={18} style={{ color: 'var(--c-muted)' }} />}
+                </div>}
+                title={inv.email || inv.invitee_phone || 'Open invite'}
+                subline={days != null ? `${days} ${days === 1 ? 'day' : 'days'} left` : null}
+                chips={<CardChip color={meta.color}>{meta.label}</CardChip>}
+                actions={[
+                  inv.token && { label: 'Share', icon: <Share2 size={12} />, tone: 'primary', grow: true,
+                    onClick: () => share(activeFarm?.farm_name, inv.role, linkFor(inv.token)) },
+                  inv.token && { label: copied === inv.id ? 'Copied' : 'Copy', icon: <Copy size={12} />,
+                    onClick: () => copy(inv.id, linkFor(inv.token)) },
+                  { label: 'Revoke', icon: <X size={12} />, tone: 'danger',
+                    onClick: () => run(async () => { await revokeInvitation(inv.id); setInvites(is => is.filter(i => i.id !== inv.id)) }) },
+                ].filter(Boolean)} />
+            )
+          })}
+        </>
+      )}
+
+      {others.length > 0 && (
+        <>
+          <Section count={others.length}>Other logins</Section>
+          {others.map(u => {
+            const active = u.is_active !== false
+            return (
+              <RegisterCard key={u.id} dimmed={!active}
+                thumb={<Avatar name={u.full_name || u.email} color="#888888" />}
+                title={u.full_name || u.email}
+                subline={u.full_name ? u.email : null}
+                chips={<CardChip color={active ? '#888888' : '#E24B4A'}>{active ? 'Not on this farm' : 'Deactivated'}</CardChip>}
+                actions={u.id === user?.id ? undefined : [active
+                  ? { label: 'Deactivate', tone: 'danger', onClick: () => run(() => deactivateUser(u.id)) }
+                  : { label: 'Reactivate', tone: 'primary', onClick: () => run(() => reactivateUser(u.id)) }]} />
+            )
+          })}
+        </>
+      )}
+
+      {sheet?.type === 'invite' && (
+        <InviteSheet farmName={activeFarm?.farm_name} onClose={() => setSheet(null)}
+          create={async (payload) => { const inv = await createInvitation(payload); setInvites(is => [inv, ...is]); return inv }} />
+      )}
+      {sheet?.type === 'login' && <LoginSheet createUser={createUser} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'role' && (
+        <BottomSheet z={Z} title="Change role" subtitle={memberName(sheet.member)} onClose={() => setSheet(null)}>
+          <div className="px-4 pt-3 pb-5">
+            <RolePicker value={sheet.member.role} onPick={r => {
+              const id = sheet.member.user_id
+              setSheet(null)
+              run(async () => { await updateMemberRole(id, r); setMembers(ms => ms.map(x => x.user_id === id ? { ...x, role: r } : x)) })
+            }} />
+          </div>
+        </BottomSheet>
+      )}
+      {sheet?.type === 'remove' && (
+        <BottomSheet z={Z} title="Remove from farm?" subtitle={memberName(sheet.member)} onClose={() => setSheet(null)}>
+          <div className="px-4 pt-3 pb-5 space-y-3">
+            <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>They lose access to this farm. Their login stays.</p>
+            <div className="flex gap-2">
+              <button className="flex-1 btn-primary" style={{ background: '#E24B4A' }} onClick={() => {
+                const id = sheet.member.user_id
+                setSheet(null)
+                run(async () => { await removeMember(id); setMembers(ms => ms.filter(x => x.user_id !== id)) })
+              }}>Remove</button>
+              <button className="btn-secondary" onClick={() => setSheet(null)}>Cancel</button>
+            </div>
+          </div>
+        </BottomSheet>
+      )}
+    </div>
+  )
+}
+
+function InviteSheet({ farmName, create, onClose }) {
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [role, setRole]   = useState('manager')
+  const [busy, setBusy]   = useState(false)
+  const [error, setError] = useState('')
+  const [made, setMade]   = useState(null)
+  const [copied, setCopied] = useState(false)
+
+  const go = async () => {
+    if (!email.trim() && !phone.trim()) return setError('Enter an email or a mobile number')
+    setBusy(true); setError('')
+    try { setMade(await create({ role, email: email.trim(), phone: phone.trim() })) }
+    catch (e) { setError(e.message || 'Could not create the invite') }
+    setBusy(false)
+  }
+
+  if (made) {
+    const link = linkFor(made.token)
+    return (
+      <FormSheet z={Z} title="Invite ready" subtitle={made.email || made.invitee_phone} onClose={onClose} dismissOnBackdrop>
+        <div className="rounded-xl px-3 py-2.5 text-[12px] break-all" style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>{link}</div>
+        <p className="text-[12px]" style={{ color: 'var(--c-faint)' }}>Valid 7 days · only this email or mobile can accept</p>
+        <div className="flex gap-2">
+          <button className="flex-1 btn-primary" style={{ background: '#25D366' }}
+            onClick={() => share(farmName, role, link)}>Share</button>
+          <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true) }}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      </FormSheet>
+    )
+  }
+
+  return (
+    <FormSheet z={Z} title="Invite someone" onClose={() => { if (!busy) onClose() }}>
+      {error && <p className="text-[13px]" style={{ color: '#E24B4A' }}>{error}</p>}
+      <div>
+        <label className="form-label">Email</label>
+        <input className="finput" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" />
+      </div>
+      <div>
+        <label className="form-label">or mobile</label>
+        <input className="finput" type="tel" inputMode="numeric" value={phone} onChange={e => setPhone(e.target.value)} placeholder="10-digit number" />
+      </div>
+      <div>
+        <label className="form-label">Role</label>
+        <RolePicker value={role} onPick={setRole} />
+      </div>
+      <button className="w-full btn-primary" disabled={busy} onClick={go}>{busy ? 'Creating…' : 'Get invite link'}</button>
+    </FormSheet>
+  )
+}
+
+function LoginSheet({ createUser, onClose }) {
+  const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', role: 'manager' })
+  const [busy, setBusy]   = useState(false)
+  const [error, setError] = useState('')
+  const u = (k, v) => setF(p => ({ ...p, [k]: v }))
+
+  const save = async () => {
+    if (!f.email || !f.password || !f.full_name) return setError('Name, email and password are required')
+    if (f.password.length < 6) return setError('Password needs at least 6 characters')
+    setBusy(true); setError('')
+    try { await createUser(f); onClose() }
+    catch (e) { setError(e.message || 'Could not create the login'); setBusy(false) }
+  }
+
+  return (
+    <FormSheet z={Z} title="Create a login" onClose={() => { if (!busy) onClose() }}>
+      {error && <p className="text-[13px]" style={{ color: '#E24B4A' }}>{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <div><label className="form-label">Name</label>
+          <input className="finput" value={f.full_name} onChange={e => u('full_name', e.target.value)} /></div>
+        <div><label className="form-label">Mobile</label>
+          <input className="finput" type="tel" value={f.phone} onChange={e => u('phone', e.target.value)} /></div>
+      </div>
+      <div><label className="form-label">Email</label>
+        <input className="finput" type="email" value={f.email} onChange={e => u('email', e.target.value)} /></div>
+      <div><label className="form-label">Password</label>
+        <input className="finput" type="password" value={f.password} placeholder="6+ characters" onChange={e => u('password', e.target.value)} /></div>
+      <div><label className="form-label">Role</label><RolePicker value={f.role} onPick={r => u('role', r)} /></div>
+      <div className="flex gap-2">
+        <button className="flex-1 btn-primary" disabled={busy} onClick={save}>{busy ? 'Creating…' : 'Create login'}</button>
+        <button className="btn-secondary" onClick={onClose}>Cancel</button>
+      </div>
+    </FormSheet>
+  )
+}

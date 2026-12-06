@@ -7,6 +7,8 @@ import Attachment from '../components/Attachment'
 import RegisterCard, { CardThumb } from '../components/RegisterCard'
 import { stockSummary } from '../lib/resourceValue'
 import FilterSelect from '../components/FilterSelect'
+import QuickFilters from '../components/QuickFilters'
+import { INVENTORY_QUICK, applyQuick, matchesQuery } from '../lib/quickFilters'
 import AddButton from '../components/AddButton'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
@@ -51,6 +53,8 @@ export default function Inventory() {
   // ?cat=fuel lands on the diesel shelf directly (Assets → "Issue Diesel").
   const [params]                  = useSearchParams()
   const [logView,   setLogView]   = useState(null)   // 'purchase' | 'issue' — the history overlay
+  const [quick, setQuick]         = useState('all')
+  const [query, setQuery]         = useState('')
   const [catFilter, setCat]       = useState(CATS.includes(params.get('cat')) ? params.get('cat') : 'all')
   const [modal,     setModal]     = useState(null)   // 'bill' | 'issue'
   const [selected,  setSelected]  = useState(null)   // for issue only
@@ -197,7 +201,9 @@ export default function Inventory() {
   // actually have was buried among things you don't. The sort is STABLE, so
   // within each group the store's own order — alphabetical — is untouched, and
   // it copies first: `inventoryMaster` is store state, never sorted in place.
-  const items = (catFilter === 'all' ? inventoryMaster : inventoryMaster.filter(i => i.category === catFilter))
+  const inCat    = catFilter === 'all' ? inventoryMaster : inventoryMaster.filter(i => i.category === catFilter)
+  const searched = inCat.filter(i => matchesQuery(i, query, ['name']))
+  const items = applyQuick(searched, INVENTORY_QUICK, quick)
     .slice()
     .sort((a, b) => (Number(a.currentStock) > 0 ? 0 : 1) - (Number(b.currentStock) > 0 ? 0 : 1))
 
@@ -235,8 +241,11 @@ export default function Inventory() {
           {/* Stock only ever arrives on a bill, so "add" here is a purchase —
               the same dashed row every other register opens with. */}
           <AddButton onClick={openBillModal}>New Purchase</AddButton>
-          <FilterSelect value={catFilter} onChange={setCat} title="Category"
-            options={[['all', 'All categories'], ...CATS.map(c => [c, `${CAT_EMOJI[c]} ${CAT_LABEL[c]}`])]} />
+          <QuickFilters items={searched} defs={INVENTORY_QUICK} value={quick} onChange={setQuick}
+            query={query} onQuery={setQuery} placeholder="Search items">
+            <FilterSelect value={catFilter} onChange={setCat} title="Category" className="w-full"
+              options={[['all', 'All types'], ...CATS.map(c => [c, `${CAT_EMOJI[c]} ${CAT_LABEL[c]}`])]} />
+          </QuickFilters>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 pb-4">
           {items.map(item => {

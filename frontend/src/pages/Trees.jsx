@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, ChevronRight, MapPin, CalendarOff } from 'lucide-react'
 import FilterSelect from '../components/FilterSelect'
+import QuickFilters from '../components/QuickFilters'
+import { treeQuick, PAYMENT_QUICK, applyQuick, matchesQuery } from '../lib/quickFilters'
 import AddButton from '../components/AddButton'
 import { useTreeStore } from '../store/trees'
 import { useAppStore } from '../store'
@@ -865,8 +867,10 @@ function RevenueTab({ canEdit }) {
   const revenue = useTreeStore(s => s.revenue)
   const [newSale, setNew] = useState(false)
   const [filter, setFilter] = useState('all')
+  const [quick, setQuick]   = useState('all')
 
-  const shown = revenue.filter(r => filter === 'all' || r.revenueType === filter)
+  const ofKind = revenue.filter(r => filter === 'all' || r.revenueType === filter)
+  const shown  = applyQuick(ofKind, PAYMENT_QUICK, quick)
 
   const agreed   = revenue.reduce((s, r) => s + r.amount, 0)
   const received = revenue.reduce((s, r) => s + r.amountReceived, 0)
@@ -883,8 +887,10 @@ function RevenueTab({ canEdit }) {
       {canEdit && <AddButton onClick={() => setNew(true)}>Record a sale</AddButton>}
 
       {revenue.length > 0 && (
-        <FilterSelect value={filter} onChange={setFilter} title="Sale type"
-          options={[['all', 'All sales'], ['fruit_lease', 'Fruit leases'], ['timber_sale', 'Timber sales']]} />
+        <QuickFilters items={ofKind} defs={PAYMENT_QUICK} value={quick} onChange={setQuick}>
+          <FilterSelect value={filter} onChange={setFilter} title="Sale type" className="w-full"
+            options={[['all', 'All sales'], ['fruit_lease', 'Fruit leases'], ['timber_sale', 'Timber sales']]} />
+        </QuickFilters>
       )}
 
       {shown.length === 0 && (
@@ -944,7 +950,8 @@ export default function Trees() {
   const canEdit = isManager(farms.find(f => f.farm_id === activeFarmId)?.role)
 
   const [tab, setTab]           = useState('trees')
-  const [filter, setFilter]     = useState('all')     // fruit / timber, within the trees tab
+  const [filter, setFilter]     = useState('all')     // a quick chip, within the trees tab
+  const [query, setQuery]       = useState('')
   const [newSpecies, setNew]    = useState(false)
   const [plantNew, setPlantNew] = useState(null)      // {id, name} — planting step of add-a-tree
   const [error, setError]       = useState(null)
@@ -993,8 +1000,10 @@ export default function Trees() {
   const fruit  = species.filter(s => s.purpose === 'fruit').reduce((s, sp) => s + countOf(sp.id), 0)
   const timber = species.filter(s => s.purpose === 'timber').reduce((s, sp) => s + countOf(sp.id), 0)
 
-  const shown = species
-    .filter(s => filter === 'all' || s.purpose === filter)
+  const quickDefs = treeQuick(new Set(species.filter(s => countOf(s.id) > 0).map(s => s.id)))
+  const searched  = species.filter(s => matchesQuery(s, query, ['nameEn', 'nameLocal']))
+  const shown = applyQuick(searched, quickDefs, filter)
+    .slice()
     .sort((a, b) => countOf(b.id) - countOf(a.id))
 
   return (
@@ -1036,8 +1045,8 @@ export default function Trees() {
             {canEdit && <AddButton onClick={() => setNew(true)}>Add a tree</AddButton>}
 
             {species.length > 0 && (
-              <FilterSelect value={filter} onChange={setFilter} title="Tree type"
-                options={[['all', 'All trees'], ['fruit', 'Fruiting'], ['timber', 'Timber']]} />
+              <QuickFilters items={searched} defs={quickDefs} value={filter} onChange={setFilter}
+                query={query} onQuery={setQuery} placeholder="Search trees" />
             )}
 
             {shown.length === 0 && (

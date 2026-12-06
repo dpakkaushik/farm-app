@@ -1,21 +1,22 @@
 import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Camera, Check } from 'lucide-react'
+import { Camera, Check, Mail, Tractor } from 'lucide-react'
 import { useAuthStore } from '../store/auth'
-import { supabase } from '../lib/supabase'
 import ImageCropper from '../components/ImageCropper'
 import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachments'
+import { ROLE_META } from '../lib/teamRoster'
 
 // Serves two roles:
 //   <Profile mustComplete />  → the gate. Invited users arrive with only an
 //                               email; they cannot enter the app until they've
 //                               given a name and mobile. No skip.
-//   <Profile />               → the /profile edit page, reachable any time.
-//   <Profile embedded />      → the same form inside the profile drawer's panel
-//                               (7 Dec) — no page chrome, no heading, no Back.
+//   <Profile embedded />      → the profile drawer's "Your profile" panel.
+//
+// Reimagined 7 Dec (owner: "fix view profile page … reimagine it … following
+// the theme"): a hero card (photo, name, email, the role you hold here), the two
+// editable fields in a card of their own with Save lit only when something
+// changed, then the farms you belong to and your role on each.
 export default function Profile({ mustComplete = false, embedded = false }) {
-  const navigate = useNavigate()
-  const { user, profile, updateMyProfile } = useAuthStore()
+  const { user, profile, farms, activeFarmId, updateMyProfile } = useAuthStore()
 
   const [fullName, setFullName] = useState(profile?.full_name || '')
   const [phone,    setPhone]    = useState(profile?.phone     || '')
@@ -29,25 +30,22 @@ export default function Profile({ mustComplete = false, embedded = false }) {
 
   const nameOk  = fullName.trim().length >= 2
   const phoneOk = /^[0-9]{10}$/.test(phone.replace(/\D/g, ''))
-  const canSave = nameOk && phoneOk && !saving && !uploading
+  const dirty   = fullName.trim() !== (profile?.full_name || '').trim()
+               || phone.replace(/\D/g, '') !== (profile?.phone || '').replace(/\D/g, '')
+  const canSave = nameOk && phoneOk && !saving && !uploading && (dirty || mustComplete)
 
-  // An avatar renders in a circle, so it goes through the cropper before it is uploaded.
-  // The URL is written to the profile IMMEDIATELY, not on Save: it used to wait
-  // for the Save button, so a picked photo looked saved (it showed on screen),
-  // was never persisted, and vanished on the next reload — the owner met that
-  // after every deploy. The file was already in Storage; only the row was ever
-  // missing.
+  // The URL is written to the profile IMMEDIATELY on upload, not on Save: a
+  // picked photo that waited for Save looked saved, was never persisted, and
+  // vanished on the next reload (21 Aug).
   const pickPhoto = async (file) => {
     if (!file) return
-    setUploading(true)
-    setError('')
+    setUploading(true); setError('')
     try {
       const oldUrl = profile?.avatar_url || null
       const path   = await uploadAttachment(file, { folder: 'avatars', entityId: user.id })
       const url    = resolveUrl(path)
       await updateMyProfile({ avatar_url: url })
       setAvatar(url)
-      // Cleanup of the replaced file must never fail the save that succeeded.
       if (oldUrl) await deleteAttachment(oldUrl).catch(() => {})
     } catch (e) {
       setError('Photo upload failed: ' + e.message)
@@ -57,16 +55,10 @@ export default function Profile({ mustComplete = false, embedded = false }) {
 
   const save = async () => {
     if (!canSave) return
-    setSaving(true)
-    setError('')
+    setSaving(true); setError('')
     try {
-      await updateMyProfile({
-        full_name:  fullName,
-        phone:      phone.replace(/\D/g, ''),
-        avatar_url: avatar,
-      })
+      await updateMyProfile({ full_name: fullName.trim(), phone: phone.replace(/\D/g, ''), avatar_url: avatar })
       setSaved(true)
-      // The gate unmounts itself once the store has a complete profile.
       if (!mustComplete) setTimeout(() => setSaved(false), 2000)
     } catch (e) {
       setError(e.message || 'Could not save your profile')
@@ -74,132 +66,110 @@ export default function Profile({ mustComplete = false, embedded = false }) {
     setSaving(false)
   }
 
-  const initial = (fullName || profile?.email || '?')[0].toUpperCase()
+  const initial  = (fullName || profile?.email || '?')[0].toUpperCase()
+  const hereRole = farms?.find(f => f.farm_id === activeFarmId)?.role
+  const roleMeta = ROLE_META[hereRole]
 
-  return (
-    <div className={embedded ? '' : 'h-full overflow-y-auto'} style={embedded ? undefined : { background: 'var(--c-bg)' }}>
-      <div className={embedded ? 'pt-2 pb-4' : 'mx-auto px-5 pt-8 pb-10'} style={embedded ? undefined : { maxWidth: '440px' }}>
-
-        {embedded ? null : mustComplete ? (
-          <>
-            <h1 className="text-xl font-extrabold" style={{ color: 'var(--c-text)' }}>
-              👋 Welcome — one quick step
-            </h1>
-            <p className="text-xs mt-1.5 mb-6" style={{ color: 'var(--c-muted)' }}>
-              Tell us who you are so your name shows on the activity you log,
-              instead of your email address.
-            </p>
-          </>
-        ) : (
-          <>
-            <h1 className="text-xl font-extrabold" style={{ color: 'var(--c-text)' }}>Your Profile</h1>
-            <p className="text-xs mt-1.5 mb-6" style={{ color: 'var(--c-muted)' }}>
-              Visible to others on your farm.
-            </p>
-          </>
-        )}
-
-        {/* Avatar */}
-        <div className="flex flex-col items-center mb-7">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-            className="relative w-24 h-24 rounded-full flex items-center justify-center font-extrabold text-3xl overflow-hidden"
-            style={{ background: '#8A9A5B', color: '#fff' }}>
-            {avatar
-              ? <img src={avatar} alt="" className="w-full h-full object-cover" />
-              : initial}
-            <span
-              className="absolute bottom-0 right-0 w-8 h-8 rounded-full flex items-center justify-center border-2"
-              style={{ background: 'var(--c-nav)', borderColor: 'var(--c-bg)', color: 'var(--c-sub)' }}>
-              <Camera size={14} />
-            </span>
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setCropFile(f) }}
-          />
-          {cropFile && (
-            <ImageCropper file={cropFile}
-              onDone={f => { setCropFile(null); pickPhoto(f) }}
-              onCancel={() => setCropFile(null)} />
-          )}
-          <p className="text-[13px] mt-2" style={{ color: 'var(--c-faint)' }}>
-            {uploading ? 'Uploading…' : 'Tap to add a photo (optional)'}
-          </p>
+  const body = (
+    <div className="space-y-3">
+      {mustComplete && (
+        <div className="pb-1">
+          <h1 className="text-xl font-extrabold" style={{ color: 'var(--c-text)' }}>Welcome — one quick step</h1>
+          <p className="text-[13px] mt-1" style={{ color: 'var(--c-muted)' }}>Your name shows on what you log.</p>
         </div>
+      )}
 
-        {/* Email — fixed, this is their login */}
-        <label className="text-[13px] font-semibold block mb-1" style={{ color: 'var(--c-muted)' }}>
-          EMAIL
-        </label>
-        <div
-          className="w-full px-3.5 py-2.5 rounded-xl text-sm mb-4"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-faint)', border: '1px solid var(--c-border)' }}>
-          {profile?.email}
-        </div>
-
-        {/* Name */}
-        <label className="text-[13px] font-semibold block mb-1" style={{ color: 'var(--c-muted)' }}>
-          FULL NAME <span style={{ color: '#E24B4A' }}>*</span>
-        </label>
-        <input
-          className="finput mb-4"
-          placeholder="e.g. Ramesh Kumar"
-          value={fullName}
-          onChange={e => setFullName(e.target.value)}
-        />
-
-        {/* Mobile */}
-        <label className="text-[13px] font-semibold block mb-1" style={{ color: 'var(--c-muted)' }}>
-          MOBILE <span style={{ color: '#E24B4A' }}>*</span>
-        </label>
-        <input
-          className="finput"
-          type="tel"
-          inputMode="numeric"
-          placeholder="10-digit number"
-          value={phone}
-          onChange={e => setPhone(e.target.value)}
-        />
-        {phone && !phoneOk && (
-          <p className="text-[13px] mt-1" style={{ color: '#BA7517' }}>
-            Enter a 10-digit mobile number.
-          </p>
-        )}
-
-        {error && (
-          <div
-            className="mt-4 px-3.5 py-2.5 rounded-xl text-xs"
-            style={{ background: 'rgba(226,75,74,0.1)', border: '1px solid rgba(226,75,74,0.35)', color: '#E24B4A' }}>
-            {error}
-          </div>
-        )}
-
-        <button
-          onClick={save}
-          disabled={!canSave}
-          className="w-full mt-6 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-40"
-          style={{ background: saved ? '#16a34a' : '#8A9A5B', color: '#fff' }}>
-          {saved   ? <><Check size={15} /> Saved</>
-           : saving ? 'Saving…'
-           : mustComplete ? 'Continue →'
-           : 'Save changes'}
+      {/* Hero */}
+      <div className="rounded-2xl border p-5 flex flex-col items-center text-center"
+        style={{ borderColor: '#8A9A5B33', background: 'linear-gradient(180deg, #8A9A5B26 0%, #8A9A5B08 100%)' }}>
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+          aria-label="Change photo"
+          className="relative w-24 h-24 rounded-full flex items-center justify-center font-extrabold text-3xl"
+          style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 0 0 4px var(--c-nav)' }}>
+          <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+            {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : initial}
+          </span>
+          <span className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full flex items-center justify-center"
+            style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 0 0 3px var(--c-nav)' }}>
+            {uploading ? <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin" /> : <Camera size={14} />}
+          </span>
         </button>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden"
+          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setCropFile(f) }} />
+        {cropFile && (
+          <ImageCropper file={cropFile}
+            onDone={f => { setCropFile(null); pickPhoto(f) }}
+            onCancel={() => setCropFile(null)} />
+        )}
 
-        {!mustComplete && !embedded && (
-          <button
-            onClick={() => navigate(-1)}
-            className="w-full mt-2 py-2.5 text-xs"
-            style={{ color: 'var(--c-faint)' }}>
-            Back
-          </button>
+        <p className="mt-3 text-[18px] font-bold leading-tight" style={{ color: 'var(--c-text)' }}>
+          {fullName.trim() || 'Your name'}
+        </p>
+        <p className="mt-1 flex items-center gap-1.5 text-[13px] max-w-full" style={{ color: 'var(--c-muted)' }}>
+          <Mail size={13} className="shrink-0" /><span className="truncate">{profile?.email}</span>
+        </p>
+        {roleMeta && (
+          <span className="mt-2.5 text-[12px] font-semibold px-2.5 py-1 rounded-full"
+            style={{ background: `${roleMeta.color}22`, color: roleMeta.color }}>
+            {roleMeta.label}
+          </span>
         )}
       </div>
+
+      {/* Details */}
+      <div className="rounded-2xl border p-4 space-y-3" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+        <div>
+          <label className="form-label">Full name</label>
+          <input className="finput" placeholder="e.g. Ramesh Kumar" value={fullName} onChange={e => setFullName(e.target.value)} />
+        </div>
+        <div>
+          <label className="form-label">Mobile</label>
+          <input className="finput" type="tel" inputMode="numeric" placeholder="10-digit number"
+            value={phone} onChange={e => setPhone(e.target.value)} />
+          {phone && !phoneOk && <p className="text-[12px] mt-1" style={{ color: '#BA7517' }}>10 digits</p>}
+        </div>
+        {error && (
+          <div className="px-3 py-2 rounded-xl text-[13px]"
+            style={{ background: 'rgba(226,75,74,0.1)', border: '1px solid rgba(226,75,74,0.35)', color: '#E24B4A' }}>{error}</div>
+        )}
+        <button onClick={save} disabled={!canSave && !saved}
+          className="w-full btn-primary flex items-center justify-center gap-2 disabled:opacity-40">
+          {saved ? <><Check size={15} /> Saved</>
+           : saving ? 'Saving…'
+           : mustComplete ? 'Continue' : 'Save'}
+        </button>
+      </div>
+
+      {/* Your farms */}
+      {!mustComplete && farms?.length > 0 && (
+        <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+          <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
+            Your farms
+          </p>
+          {farms.map(f => {
+            const m = ROLE_META[f.role] || ROLE_META.view_only
+            const here = f.farm_id === activeFarmId
+            return (
+              <div key={f.farm_id} className="flex items-center gap-3 px-4 py-2.5">
+                <Tractor size={15} className="shrink-0" style={{ color: here ? '#8A9A5B' : 'var(--c-faint)' }} />
+                <span className={`flex-1 min-w-0 truncate text-[14px] ${here ? 'font-semibold' : ''}`} style={{ color: 'var(--c-text)' }}>
+                  {f.farm_name}
+                  {f.total_acres ? <span className="text-[12px] font-normal" style={{ color: 'var(--c-faint)' }}> · {f.total_acres} ac</span> : null}
+                </span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  style={{ background: `${m.color}1F`, color: m.color }}>{m.label}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+
+  if (embedded) return <div className="pt-1 pb-4">{body}</div>
+  return (
+    <div className="h-full overflow-y-auto" style={{ background: 'var(--c-bg)' }}>
+      <div className="mx-auto px-5 pt-8 pb-10" style={{ maxWidth: '440px' }}>{body}</div>
     </div>
   )
 }

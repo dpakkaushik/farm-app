@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { X, ChevronLeft, Package, Sprout, Check, Wallet, Store, Truck, Users } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Package, Sprout, Check, Wallet, Store, Truck, Users, RotateCcw } from 'lucide-react'
 import { useAppStore } from '../store'
 import { useAuthStore, isAdmin, getActiveFarmRole } from '../store/auth'
 import useBackClose from '../hooks/useBackClose'
@@ -96,6 +96,7 @@ export default function SetupChecklist({ sheetOnly = false }) {
   // The opening-balance editor lives in the Manpower master, not the Labour
   // screen — Labour only displays the figure.
   const goLabour  = () => { close(); navigate('/admin?tab=Manpower') }
+  const goLive    = () => { close(); navigate('/go-live') }
 
   return (
     <>
@@ -109,8 +110,7 @@ export default function SetupChecklist({ sheetOnly = false }) {
                 Finish setting up {activeFarm?.name || 'your farm'}
               </p>
               <p className="text-[13px] mt-0.5 leading-snug" style={{ color: 'var(--c-muted)' }}>
-                Already farming? Record what's in your store and in the ground, so
-                costs and profit are honest from day one.
+                Cash, stock and what is owed, as of your start date.
               </p>
             </div>
             <button onClick={dismiss} aria-label="Dismiss setup card"
@@ -133,7 +133,7 @@ export default function SetupChecklist({ sheetOnly = false }) {
             done={{ cash: cashDone, stock: stockDone, parties: partiesDone,
                     buyers: buyersDone, labour: labourDone, crops: cropsDone }}
             goLiveDate={farmOpening?.goLiveDate}
-            onPick={setView} onCycles={goCycles} onLedger={goLedger} onLabour={goLabour}
+            onPick={setView} onCycles={goCycles} onLedger={goLedger} onLabour={goLabour} onGoLive={goLive}
             onClose={close} />}
           {effectiveView === 'stock'  && <StockForm items={inventoryMaster} purchases={purchases}
             onBack={() => setView('menu')} onSave={recordOpeningStock} onDone={close} />}
@@ -208,9 +208,7 @@ function DontDoubleCount() {
   return (
     <div className="mx-4 mt-3 rounded-lg px-3 py-2.5 text-[13px] leading-snug"
       style={{ background: '#BA751715', color: '#BA7517', border: '1px solid #BA751730' }}>
-      <strong>Don't count the same rupee twice.</strong> Opening stock = what is
-      <em> still in the store</em>. Spent-so-far = what a crop <em>already used or
-      paid for</em>. Enter each rupee in one place only.
+      Enter each rupee once: stock still in store here, what a crop already used in Cycles.
     </div>
   )
 }
@@ -219,9 +217,7 @@ function SaveBar({ onSave, saving, disabled, label = 'Save' }) {
   return (
     <div className="px-4 pt-4">
       <button onClick={onSave} disabled={saving || disabled}
-        className="w-full py-3 rounded-xl text-[14px] font-bold"
-        style={{ background: saving || disabled ? 'var(--c-ghost)' : '#8A9A5B',
-                 color: saving || disabled ? 'var(--c-faint)' : '#fff' }}>
+        className="w-full btn-primary disabled:opacity-40">
         {saving ? 'Saving…' : label}
       </button>
     </div>
@@ -245,49 +241,52 @@ const inputStyle = {
 
 // ── Menu (opened from ProfileMenu) ────────────────────────────────────────────
 
-function MenuView({ done, goLiveDate, onPick, onCycles, onLedger, onLabour, onClose }) {
+// One line per position (owner, 7 Dec: "reduce text"). A row that opens
+// another screen says where in its trailing word; a row stated here opens its
+// form. Go-live reset closes the list — it is the other way to set openings
+// (fold history into them), so it lives with them, not as its own drawer row.
+function MenuView({ done, goLiveDate, onPick, onCycles, onLedger, onLabour, onGoLive, onClose }) {
   const rows = [
-    { key: 'cash', Icon: Wallet, done: done.cash, title: 'Cash in hand',
-      body: 'How much cash you hold, and the date everything below is counted from.',
-      go: () => onPick('cash') },
-    { key: 'stock', Icon: Package, done: done.stock, title: 'Opening stock',
-      body: "What's in your store today — quantity and the rate you paid.",
-      go: () => onPick('stock') },
-    { key: 'parties', Icon: Store, done: done.parties, title: 'Party balances',
-      body: 'What you already owe each shop. Set on the shop in Ledger → Party Ledger. Opens it →',
-      go: onLedger },
-    { key: 'buyers', Icon: Truck, done: done.buyers, title: 'Buyer balances',
-      body: 'What buyers already owe you for crop taken before you started.',
-      go: () => onPick('buyers') },
-    { key: 'labour', Icon: Users, done: done.labour, title: 'Labour balances',
-      body: 'Advances given and wages still due. Set on each worker in Labour. Opens it →',
-      go: onLabour },
-    { key: 'crops', Icon: Sprout, done: done.crops, title: 'Standing crops',
-      body: 'Entered in the Cycles master — start a pre-app cycle or edit "spent before the app" there. Opens it →',
-      go: onCycles },
+    { key: 'cash',    Icon: Wallet,  done: done.cash,    title: 'Cash & bank',     go: () => onPick('cash') },
+    { key: 'stock',   Icon: Package, done: done.stock,   title: 'Stock in store',  go: () => onPick('stock') },
+    { key: 'buyers',  Icon: Truck,   done: done.buyers,  title: 'Buyers owe you',  go: () => onPick('buyers') },
+    { key: 'parties', Icon: Store,   done: done.parties, title: 'You owe shops',   where: 'Ledger',   go: onLedger },
+    { key: 'labour',  Icon: Users,   done: done.labour,  title: 'Worker balances', where: 'Manpower', go: onLabour },
+    { key: 'crops',   Icon: Sprout,  done: done.crops,   title: 'Standing crops',  where: 'Cycles',   go: onCycles },
   ]
+  const count = rows.filter(r => r.done).length
   return (
     <>
       <SheetHeader title="Opening balances"
-        sub={goLiveDate
-          ? `Where the farm stood on ${goLiveDate}. Everything after that date is entered as it happens.`
-          : 'For a farm that was already running before it joined the app. Start with cash — it sets the date the rest is counted from.'}
+        sub={goLiveDate ? `As of ${goLiveDate} · ${count} of ${rows.length} set` : 'Start with cash & bank — it sets the date'}
         onClose={onClose} />
-      <div className="p-4 flex flex-col gap-2.5">
-        {rows.map(({ key, Icon, done, title, body, go }) => (
+      <div className="p-4 flex flex-col gap-2">
+        {rows.map(({ key, Icon, done, title, where, go }) => (
           <button key={key} onClick={go}
-            className="flex items-start gap-3 rounded-xl border p-3.5 text-left"
-            style={{ borderColor: 'var(--c-border)', background: 'var(--c-bg)' }}>
-            <Icon size={18} style={{ color: '#8A9A5B', marginTop: '1px' }} />
-            <div className="flex-1 min-w-0">
-              <p className="text-[13px] font-bold flex items-center gap-1.5" style={{ color: 'var(--c-text)' }}>
-                {title}
-                {done && <Check size={13} style={{ color: '#8A9A5B' }} />}
-              </p>
-              <p className="text-[13px] mt-0.5 leading-snug" style={{ color: 'var(--c-muted)' }}>{body}</p>
-            </div>
+            className="flex items-center gap-3 h-12 rounded-xl border px-3.5 text-left"
+            style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{ background: done ? '#8A9A5B1F' : 'var(--c-ghost)' }}>
+              {done ? <Check size={15} style={{ color: '#8A9A5B' }} /> : <Icon size={15} style={{ color: 'var(--c-muted)' }} />}
+            </span>
+            <span className="flex-1 min-w-0 truncate text-[14px] font-semibold" style={{ color: 'var(--c-text)' }}>{title}</span>
+            {where && <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>{where}</span>}
+            <ChevronRight size={15} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
           </button>
         ))}
+
+        <button onClick={onGoLive}
+          className="mt-2 flex items-center gap-3 h-12 rounded-xl border px-3.5 text-left"
+          style={{ borderColor: '#BA751740', background: '#BA75170D' }}>
+          <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: '#BA75171F' }}>
+            <RotateCcw size={15} style={{ color: '#BA7517' }} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[14px] font-semibold" style={{ color: 'var(--c-text)' }}>Go-live reset</span>
+            <span className="block text-[12px]" style={{ color: 'var(--c-faint)' }}>Fold past entries into openings</span>
+          </span>
+          <ChevronRight size={15} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
+        </button>
       </div>
     </>
   )
@@ -317,7 +316,7 @@ function StockForm({ items, purchases, onBack, onSave, onDone }) {
 
   const save = async () => {
     if (filled.some(r => isNaN(r.unitPrice) || r.unitPrice < 0)) {
-      setError('Every item with a quantity also needs the rate you paid — that is what prices future usage correctly.')
+      setError('Each item with a quantity needs its rate.')
       return
     }
     setSaving(true)
@@ -334,12 +333,12 @@ function StockForm({ items, purchases, onBack, onSave, onDone }) {
   return (
     <>
       <SheetHeader title="Opening stock" onBack={onBack} onClose={onDone}
-        sub="Stock on hand on your go-live date — not today's count. Saved as an opening balance dated 31 March — it will not appear in this season's spend." />
+        sub="On your go-live date, not today" />
       <DontDoubleCount />
       {error && <ErrorBox>{error}</ErrorBox>}
       {items.length === 0 ? (
         <p className="px-4 py-6 text-[14px]" style={{ color: 'var(--c-muted)' }}>
-          No inventory items yet — add them in Admin → Farm Masters first.
+          No items yet — add them in Masters → Inventory.
         </p>
       ) : (
         <div className="px-4 pt-3 flex flex-col gap-2">
@@ -392,7 +391,7 @@ function CashForm({ opening, accounts = [], onBack, onSave, onSaveAccount, onDon
   const [error,  setError]  = useState('')
 
   const save = async () => {
-    if (!date) { setError('Pick the date you are counting from — every other opening figure is stated as of this day.'); return }
+    if (!date) { setError('Pick the go-live date.'); return }
     setSaving(true); setError('')
     try {
       // The farm keeps the go-live date; opening cash lives on the accounts.
@@ -413,32 +412,26 @@ function CashForm({ opening, accounts = [], onBack, onSave, onSaveAccount, onDon
   return (
     <>
       <SheetHeader title="Cash & bank" onBack={onBack} onClose={onDone}
-        sub="What each account held on the day you start. Opens the Cash Book, so its balances are real rather than counted from zero." />
+        sub="What each account held on go-live" />
       {error && <ErrorBox>{error}</ErrorBox>}
       <div className="px-4 pt-3 flex flex-col gap-3">
         <div>
-          <label className="text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>Counting from</label>
-          <p className="text-[12px] mb-1.5 leading-snug" style={{ color: 'var(--c-faint)' }}>
-            Your go-live date. Before it, you state balances; after it, everything is entered as it happens.
-          </p>
-          <input type="date" style={inputStyle} value={date} onChange={e => setDate(e.target.value)} />
+          <label className="form-label">Go-live date</label>
+          <input type="date" className="finput" value={date} onChange={e => setDate(e.target.value)} />
         </div>
         {accounts.map(a => (
           <div key={a.id}>
-            <label className="text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>
-              {a.type === 'bank' ? '🏦' : '💵'} {a.name} (₹)
+            <label className="form-label">
+              {a.type === 'bank' ? '🏦' : '💵'} {a.name}
             </label>
-            <p className="text-[12px] mb-1.5 leading-snug" style={{ color: 'var(--c-faint)' }}>
-              {a.type === 'bank' ? 'Balance in this account on that day.' : 'Notes actually in the box on that day.'} Leave blank if nothing.
-            </p>
-            <input type="number" inputMode="decimal" placeholder="e.g. 50000" style={inputStyle}
+            <input type="number" inputMode="decimal" placeholder="0" className="finput"
               value={amounts[a.id] ?? ''}
               onChange={e => setAmounts(m => ({ ...m, [a.id]: e.target.value }))} />
           </div>
         ))}
         {accounts.length === 0 && (
           <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>
-            No accounts found — the accounts migration has not been applied yet.
+            No accounts yet.
           </p>
         )}
       </div>
@@ -477,12 +470,11 @@ function BuyersForm({ buyers, goLiveDate, onBack, onSave, onDone }) {
   return (
     <>
       <SheetHeader title="Buyer balances" onBack={onBack} onClose={onDone}
-        sub="What each buyer still owes you for crop taken before you started. Leave blank if they owe nothing." />
-      <DontDoubleCount />
+        sub="Unpaid crop taken before go-live" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {active.length === 0 ? (
         <p className="px-4 py-6 text-[14px]" style={{ color: 'var(--c-muted)' }}>
-          No buyers yet — add them in Admin → Farm Masters first.
+          No buyers yet — add them in Masters → Buyers.
         </p>
       ) : (
         <div className="px-4 pt-3 flex flex-col gap-2">

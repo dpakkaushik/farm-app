@@ -3,34 +3,33 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
   LogOut, Info, ClipboardList, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
-  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, RotateCcw, TreePine,
+  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, TreePine, Pencil, Plus,
 } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
-import { FarmsManager } from './ManageFarmsModal'
+import FarmSheet from './FarmSheet'
+import TeamRoles from './TeamRoles'
 import CreateFarmModal from './CreateFarmModal'
 import { AboutContent } from './AboutModal'
 import SetupChecklist from './SetupChecklist'
 import Profile from '../pages/Profile'
-import { FarmDetailsSection, TeamSection } from '../pages/FarmSettings'
-import { UsersMaster } from '../pages/Admin'
 import useBackClose from '../hooks/useBackClose'
 
 // ── The profile drawer, reimagined (owner, 7 Dec) ────────────────────────────
 // "some options and pages are repeating … remove redirects to different pages
 // and handle all from the left panel." Two levels now:
 //   ROOT   — who you are, which farm, the WORK pages, FARM SETUP, a footer.
-//   PANEL  — Profile, Farm, Team & access, About & help slide in INSIDE the
-//            drawer (like phone Settings), with a back arrow. You never leave the
-//            page you were on to change a setting.
+//   PANEL  — Profile, Team & Roles, About & help slide in INSIDE the drawer
+//            (like phone Settings), with a back arrow.
 // What merged, so nothing is offered twice:
-//   Manage farms + Settings' farm details   → Farm
-//   Settings' members/invites + Masters→Users → Team & access
-//   Opening balances + Go-live reset        → one Opening balances row (its
-//                                             checklist sheet opens in place; the
-//                                             go-live WIZARD stays a page — a
-//                                             multi-step, one-time conversion)
-// /settings and /profile open their panel here (?panel=), /admin/users still renders.
+//   Manage farms + farm details + Farm panel → the farm switcher under your
+//                                             name (list · pencil · Add farm)
+//   Members/invites + Masters→Users          → Team & Roles
+//   Opening balances + Go-live reset         → one Opening balances row; its
+//                                             sheet carries Go-live reset (the
+//                                             wizard stays a page — one-time,
+//                                             multi-step)
+// /settings and /profile open here (?panel=), /admin/users still renders.
 
 // A row with `children` expands in place instead of navigating; each child is a
 // page of its own under the parent's path.
@@ -70,7 +69,7 @@ const VIEWER_PATHS = new Set(['/harvest'])
 // the drawer mounts a sheet-only copy so Opening balances opens in place.
 const CHECKLIST_PAGES = new Set(['/field'])
 
-const PANEL_TITLES = { profile: 'Your profile', farm: 'Farm', team: 'Team & access', about: 'About & help' }
+const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'About & help' }
 
 // One line per row — the label is the door (owner, 7 Dec: "reduce text").
 // The current page wears a soft sage pill. A row that opens a panel ends in ›.
@@ -108,6 +107,7 @@ export default function ProfileMenu() {
   const [panel, setPanel]       = useState(null)     // null | 'profile' | 'farm' | 'team' | 'about'
   const [farmsOpen, setFarmsOpen] = useState(false)  // the farm switcher under the header
   const [creatingFarm, setCreatingFarm] = useState(false)
+  const [editingFarm, setEditingFarm]   = useState(null)   // a farm row, in FarmSheet
   const ref = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
@@ -149,7 +149,9 @@ export default function ProfileMenu() {
     if (!want) return
     q.delete('panel')
     navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
-    if (!PANEL_TITLES[want] || ((want === 'farm' || want === 'team') && !admin)) return
+    // 'farm' has no panel any more — it opens the drawer on the farm list.
+    if (want === 'farm') { setOpen(true); setFarmsOpen(true); return }
+    if (!PANEL_TITLES[want] || (want === 'team' && !admin)) return
     setOpen(true); setPanel(want)
   }, [location.search])
   const go = (path) => { navigate(path); close() }
@@ -247,28 +249,7 @@ export default function ProfileMenu() {
             <div key={panel} className="flex-1 overflow-y-auto px-4 pt-3 drawer-panel-in"
               style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
               {panel === 'profile' && <Profile embedded />}
-              {panel === 'farm' && (
-                <>
-                  <FarmDetailsSection />
-                  <SectionLabel>All farms</SectionLabel>
-                  <FarmsManager
-                    onAddFarm={() => { close(); setCreatingFarm(true) }}
-                    onDeleted={close} />
-                </>
-              )}
-              {panel === 'team' && (
-                <>
-                  <TeamSection />
-                  {admin && (
-                    <>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider pt-2 pb-1" style={{ color: 'var(--c-faint)' }}>
-                        Logins
-                      </p>
-                      <div className="-mx-4"><UsersMaster /></div>
-                    </>
-                  )}
-                </>
-              )}
+              {panel === 'team' && <TeamRoles />}
               {panel === 'about' && <AboutContent />}
             </div>
           </>
@@ -308,26 +289,48 @@ export default function ProfileMenu() {
                 <span className="flex-1 min-w-0 truncate text-[14px] font-semibold" style={{ color: 'var(--c-text)' }}>
                   {activeFarm?.farm_name || 'Choose a farm'}
                 </span>
-                {farms.length > 1 && (farmsOpen
+                {activeFarm?.total_acres ? (
+                  <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>{activeFarm.total_acres} ac</span>
+                ) : null}
+                {farmsOpen
                   ? <ChevronUp size={14} style={{ color: 'var(--c-faint)' }} />
-                  : <ChevronDown size={14} style={{ color: 'var(--c-faint)' }} />)}
+                  : <ChevronDown size={14} style={{ color: 'var(--c-faint)' }} />}
               </button>
-              {farmsOpen && farms.length > 1 && (
-                <div className="mt-1 rounded-xl border overflow-hidden drawer-panel-in" style={{ borderColor: 'var(--c-border)' }}>
+              {/* The ONE home for farms (owner, 7 Dec: "merge farm option … with
+                  the heading under view profile"): tap a farm to switch, its pencil
+                  edits it (and deletes it, at the sheet's foot), Add farm is always
+                  here — even with a single farm. */}
+              {farmsOpen && (
+                <div className="mt-1 rounded-xl border overflow-hidden drawer-panel-in" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
                   {farms.map(f => {
                     const current = f.farm_id === activeFarmId
                     return (
-                      <button key={f.farm_id}
-                        onClick={() => { if (!current) switchFarm(f.farm_id); close() }}
-                        className="w-full flex items-center gap-2 h-10 px-3 text-left"
+                      <div key={f.farm_id} className="flex items-center"
                         style={{ background: current ? '#8A9A5B14' : 'transparent' }}>
-                        <span className={`flex-1 min-w-0 truncate text-[13px] ${current ? 'font-semibold' : 'font-medium'}`}
-                          style={{ color: current ? '#8A9A5B' : 'var(--c-text)' }}>{f.farm_name}</span>
-                        {f.total_acres ? <span className="text-[12px]" style={{ color: 'var(--c-faint)' }}>{f.total_acres} ac</span> : null}
-                        {current && <Check size={14} style={{ color: '#8A9A5B' }} />}
-                      </button>
+                        <button onClick={() => { if (!current) switchFarm(f.farm_id); close() }}
+                          className="flex-1 min-w-0 flex items-center gap-2 h-11 pl-3 text-left">
+                          <span className="w-4 shrink-0 flex justify-center">
+                            {current ? <Check size={14} style={{ color: '#8A9A5B' }} />
+                                     : <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--c-border-md)' }} />}
+                          </span>
+                          <span className={`flex-1 min-w-0 truncate text-[13px] ${current ? 'font-semibold' : 'font-medium'}`}
+                            style={{ color: current ? '#8A9A5B' : 'var(--c-text)' }}>{f.farm_name}</span>
+                          {f.total_acres ? <span className="text-[12px] shrink-0" style={{ color: 'var(--c-faint)' }}>{f.total_acres} ac</span> : null}
+                        </button>
+                        {isAdmin(f.role) ? (
+                          <button onClick={() => setEditingFarm(f)} aria-label={`Edit ${f.farm_name}`}
+                            className="w-10 h-11 flex items-center justify-center shrink-0" style={{ color: 'var(--c-muted)' }}>
+                            <Pencil size={14} />
+                          </button>
+                        ) : <span className="w-3 shrink-0" />}
+                      </div>
                     )
                   })}
+                  <button onClick={() => { close(); setCreatingFarm(true) }}
+                    className="w-full flex items-center gap-2 h-11 px-3 text-left border-t text-[13px] font-semibold"
+                    style={{ borderColor: 'var(--c-border)', color: '#8A9A5B' }}>
+                    <span className="w-4 flex justify-center"><Plus size={15} /></span> Add farm
+                  </button>
                 </div>
               )}
             </div>
@@ -340,12 +343,10 @@ export default function ProfileMenu() {
               {admin && (
                 <>
                   <SectionLabel>Farm setup</SectionLabel>
-                  <Row icon={Tractor}     label="Farm"          onClick={() => setPanel('farm')} trailing={<Opens />} />
-                  <Row icon={UsersRound}  label="Team & access" onClick={() => setPanel('team')} trailing={<Opens />} />
+                  <Row icon={UsersRound}  label="Team & Roles" onClick={() => setPanel('team')} trailing={<Opens />} />
                   {renderItem(MASTERS_ITEM)}
-                  <Row icon={ClipboardList} label="Opening balances" onClick={openOpening} />
-                  <Row icon={RotateCcw} label="Go-live reset"
-                    onClick={() => go('/go-live')} active={location.pathname === '/go-live'} />
+                  <Row icon={ClipboardList} label="Opening balances" onClick={openOpening}
+                    active={location.pathname === '/go-live'} />
                   {profile?.is_super_admin && (
                     <Row icon={Shield} label="Super admin"
                       onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />
@@ -375,6 +376,7 @@ export default function ProfileMenu() {
 
       {/* Outside the drawer: full-screen pieces that must not be clipped by it */}
       {creatingFarm && <CreateFarmModal onClose={() => setCreatingFarm(false)} />}
+      {editingFarm && <FarmSheet farm={editingFarm} onClose={() => setEditingFarm(null)} onDeleted={close} />}
       {admin && !CHECKLIST_PAGES.has(location.pathname) && <SetupChecklist sheetOnly />}
     </div>
   )
