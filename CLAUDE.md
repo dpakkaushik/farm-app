@@ -67,6 +67,37 @@ new `/uikit?screen=drawer`: every row, switcher, Masters (Users gone), all four 
 gesture leaves a panel not the page, Opening balances sheet opens in place, theme switch flips,
 **zero page errors**. **Vibration:** confirmed the installed APK has **no VIBRATE permission**
 (only the haptics plugin's manifest adds it) — nothing in JS can buzz until the APK is rebuilt.
+**4th round — one design language for pages, forms and buttons, plus pull-to-refresh.**
+(1) **Pull down at the top of any page reloads it** — [`lib/pullToRefresh.js`](frontend/src/lib/pullToRefresh.js)
+(10 specs, **461 green**) owns WHEN: only if every scroller under the finger is at top, **never
+inside anything position:fixed (a sheet/modal — a reload would lose the form), never on the
+MapLibre map, never under `data-no-ptr`**. `hooks/usePullToRefresh` takes the root ELEMENT via a
+callback ref (App's `<main>` mounts after login; a ref object would never re-fire the effect).
+It does a full `location.reload()` on purpose — screens fetch in their own effects. (2) **Every
+form rises from below in ONE shell:** [`FormSheet`](frontend/src/components/FormSheet.jsx) over the
+refreshed [`BottomSheet`](frontend/src/components/BottomSheet.jsx) (left-aligned 17px title,
+optional `subtitle`, round ✕, fade-in backdrop). **A form's backdrop tap does NOT close it by
+default** (`dismissOnBackdrop` opts in, and every converted sheet kept what it had). The six local
+`Modal`s delegate to it; Harvest's 9 sheets, Labour's payment, Ledger's Record Sale, Today's Log
+Activity, AssetSheet and **CreateFarmModal (was centred)** converted; **every Admin master's
+add/edit form was INLINE in the list and is now a sheet** — Plots' step 1 only (step 2
+`PlotDrawScreen` untouched), Partners' rename and Cycles' "Spent before the app" editor too.
+**FormSheet/BottomSheet own the back trap — each converted overlay's old `useBackClose` was
+REMOVED; never add one back beside a FormSheet** (two traps = two swipes). Admin toasts went
+z-50 → z-60 so warnings show above a sheet. (3) **[`PageHeader`](frontend/src/components/PageHeader.jsx)
+heads every drawer page** (eyebrow · 20px title · subtitle · actions · tabs as children):
+Resources, People, Livestock (title is `face.title`, so animals read "Herd"), Trees, Harvest,
+Reports, Masters, Go-live, Super admin. **Tabs under a head are one segmented control** (ghost
+track, sage active pill) on Resources, Labour, Livestock, Trees. SuperAdmin and /settings were
+hard-coded light-mode and are themed now. (4) **Buttons, globally in `index.css`:** press sinks
+via the standalone `scale` property (NOT transform — it would clobber centred FABs' translate),
+no Android tap flash, sage focus ring, solid-sage buttons get a soft glow; `.finput` gains a focus
+ring and 44px min-height; `.form-label` is the field label. **Verified in a real Chromium at
+360px** over `/uikit` (which now runs pull-to-refresh as a counter): pull at top refreshes, short
+pull / scrolled page / inside a sheet do not; New Purchase, Log Activity, Log Expense, Record
+Harvest, Log Supply, New Cycle, drawer → Add New User all rise from the bottom and back closes
+them on the same page; **zero page errors**. Not visually checked: Admin masters' sheets, Labour
+payment, CreateFarmModal's map drag on a phone.
 
 **Earlier (21 Oct) — Record Harvest is never locked, and the window is the CYCLE's.** *"paddy
 is all done but there is still some time remaining in harvest window opening."* Two faults.

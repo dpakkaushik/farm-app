@@ -15,6 +15,7 @@ import DayCard from './today/DayCard'
 import TaskCalendar from './today/TaskCalendar'
 import HistorySheet from './today/HistorySheet'
 import SelectField from '../components/SelectField'
+import FormSheet from '../components/FormSheet'
 
 // Local date parts, never toISOString() — in IST that shift lands on yesterday
 // for the first five and a half hours of every day (see lib/period.js, which
@@ -95,8 +96,8 @@ function TodayBoard() {
 
   // The back gesture dismisses whatever is open over the board — a half-filled
   // Log Activity form is exactly what it must not walk off with. (The expense
-  // form and the History sheet bring their own from their shells.)
-  useBackClose(() => { if (!saving) setShowModal(false) }, showModal)
+  // form, the History sheet and the Log Activity FormSheet bring their own from
+  // their shells.)
   useBackClose(() => setShowNotif(false), showNotif)
 
   // Deep link: /today?log=expense opens the expense form straight away — the
@@ -606,21 +607,11 @@ function TodayBoard() {
 
       {/* ── Log Activity Modal ── */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center"
-          style={{ background: 'rgba(0,0,0,0.7)' }}
-          onClick={e => e.target === e.currentTarget && setShowModal(false)}>
-          <div className="w-full max-w-lg rounded-t-2xl overflow-hidden"
-            style={{ background: 'var(--c-nav)', maxHeight: '90vh', overflowY: 'auto' }}>
+        <FormSheet title="Log Activity"
+          onClose={() => { if (!saving) setShowModal(false) }}
+          dismissOnBackdrop maxHeight="90vh">
 
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[var(--c-border-md)]">
-              <h2 className="text-base font-bold text-[var(--c-text)]">Log Activity</h2>
-              <button onClick={() => setShowModal(false)}
-                className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--c-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-ghost)]">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="px-5 py-4 space-y-5">
+            <div className="space-y-5">
 
               {/* Plot selection */}
               <div>
@@ -845,8 +836,7 @@ function TodayBoard() {
               </div>
 
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* ── History — the date filter on the feed ── */}

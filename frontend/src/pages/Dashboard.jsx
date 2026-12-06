@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase'
 import { summarizeCropPnl, cycleExpected } from '../lib/farmOverview'
 import Attachment from '../components/Attachment'
 import SetupChecklist from '../components/SetupChecklist'
+import PageHeader from '../components/PageHeader'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -292,17 +293,14 @@ export default function Dashboard() {
     <div className="h-full overflow-y-auto pb-10" style={{ background: 'var(--c-bg)' }}>
 
       {/* ── Sticky header ── */}
-      <div className="sticky top-0 z-10 px-4 pt-4 pb-3 flex items-start justify-between"
-        style={{ background: 'var(--c-bg)', borderBottom: '1px solid var(--c-border)' }}>
-        <div>
-          <h1 className="text-xl font-black text-[var(--c-text)] leading-tight">
-            {greeting}, {firstName} 👋
-          </h1>
-          <p className="text-[13px] text-[var(--c-faint)] mt-0.5">
-            {format(now, 'EEE d MMM yyyy')} · {totalAcres.toFixed(1)} ac · {activeCycles.length} running
-            {presentToday > 0 ? ` · ${presentToday} present` : ''}
-          </p>
-        </div>
+      {/* The shared page head, held sticky by this wrapper because the whole
+          page scrolls (PageHeader itself carries no background). */}
+      <div className="sticky top-0 z-10" style={{ background: 'var(--c-bg)' }}>
+      <PageHeader
+        eyebrow={`${greeting}, ${firstName}`}
+        title="Reports"
+        subtitle={`${format(now, 'EEE d MMM yyyy')} · ${totalAcres.toFixed(1)} ac · ${activeCycles.length} running${presentToday > 0 ? ` · ${presentToday} present` : ''}`}
+        actions={
         <button
           onClick={async () => {
             try { await AppLauncher.openUrl({ url: 'package:com.mm.android.direct.g_CMOB_XU' }) }
@@ -317,6 +315,7 @@ export default function Dashboard() {
           <span className="text-[13px] font-bold text-[#E24B4A] tracking-widest">LIVE</span>
           <span className="text-sm">📹</span>
         </button>
+        } />
       </div>
 
       <div className="px-4 pt-4 space-y-4">

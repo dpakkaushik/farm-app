@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Package, Wrench, Boxes } from 'lucide-react'
 import Inventory from './Inventory'
 import Assets    from './Assets'
+import PageHeader from '../components/PageHeader'
 
 // The three registers of things the farm owns, across ONE page head (owner,
 // 26 Aug: "resources can be page head with inventory, assets and machinery on
@@ -35,21 +36,22 @@ export default function ResourcesPage() {
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
 
-      {/* Page head — one strip, three registers */}
-      <div className="shrink-0 flex gap-2 px-3 py-2 border-b"
-        style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-        {TABS.map(({ key, label, Icon }) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[14px] font-semibold transition-all"
-            style={tab === key
-              ? { background: '#8A9A5B', color: '#fff' }
-              : { background: 'var(--c-ghost)', color: 'var(--c-muted)' }
-            }>
-            <Icon size={14} />
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* Page head — one title, three registers as a segmented control */}
+      <PageHeader title="Resources" subtitle="Stock, machinery and farm assets">
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
+          {TABS.map(({ key, label, Icon }) => (
+            <button key={key} onClick={() => setTab(key)}
+              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+              style={tab === key
+                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                : { background: 'transparent', color: 'var(--c-muted)' }
+              }>
+              <Icon size={14} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
       <div className="flex-1 min-h-0 overflow-hidden">
         {tab === 'inventory' && <Inventory />}

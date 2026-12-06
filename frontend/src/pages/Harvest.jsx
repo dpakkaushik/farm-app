@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { CheckCircle2, X, Plus, AlertTriangle, Pencil, Building2 } from 'lucide-react'
+import { CheckCircle2, Plus, AlertTriangle, Pencil, Building2 } from 'lucide-react'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
 import { useAuthStore, isManager, getActiveFarmRole } from '../store/auth'
@@ -7,7 +7,8 @@ import FilePicker from '../components/FilePicker'
 import Attachment from '../components/Attachment'
 import OpeningCostBreakup from '../components/OpeningCostBreakup'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
-import useBackClose from '../hooks/useBackClose'
+import FormSheet from '../components/FormSheet'
+import PageHeader from '../components/PageHeader'
 import SelectField from '../components/SelectField'
 import { cycleClock, earlyHarvestNote, localIsoDate } from '../lib/harvestWindow'
 
@@ -110,17 +111,10 @@ export default function Harvest() {
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 3500) }
 
-  // The phone's back gesture dismisses whichever modal is open instead of
-  // leaving the screen with a half-filled form. Same guard as each backdrop:
-  // never while a save is in flight. (The filter sheet brings its own.)
-  useBackClose(() => { if (!saving) setModal(null) },         !!modal)
-  useBackClose(() => { if (!saving) setSaleModal(null) },     !!saleModal)
-  useBackClose(() => { if (!saving) setCropPayModal(null) },  !!cropPayModal)
-  useBackClose(() => { if (!saving) setResidualModal(null) }, !!residualModal)
-  useBackClose(() => { if (!saving) setSupplyModal(null) },   !!supplyModal)
-  useBackClose(() => { if (!saving) setPayModal(null) },      !!payModal)
-  useBackClose(() => { if (!saving) setMillModal(null) },     !!millModal)
-  useBackClose(() => { if (!saving) setCloseModal(null) },    !!closeModal)
+  // The phone's back gesture: every modal below is a FormSheet, which traps
+  // back itself (its onClose carries the same never-while-saving guard as the
+  // backdrop). A page-level trap here as well would park a second history
+  // entry, and one swipe would then pop only one of the two.
 
   // ── Derived data ──────────────────────────────────────────────────────────────
   const isCane = (cycle) => {
@@ -477,26 +471,20 @@ export default function Harvest() {
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <div className="shrink-0 px-4 pt-4 pb-2 flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-[var(--c-text)]">Harvest</h2>
-          <p className="text-xs text-[var(--c-muted)]">
-            {active.length} active{openSales.length > 0 ? ` · ${openSales.length} open sale${openSales.length !== 1 ? 's' : ''}` : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+      <PageHeader title="Harvest"
+        subtitle={`${active.length} active${openSales.length > 0 ? ` · ${openSales.length} open sale${openSales.length !== 1 ? 's' : ''}` : ''}`}
+        actions={<>
           <FilterSheet value={filters} onChange={setFilters}
             groups={filterGroups} applyLabel={applyLabel} />
           <button onClick={openNewCycle} className="flex items-center gap-1.5 h-9 px-3 bg-[#8A9A5B]/20 border border-[#8A9A5B]/40 rounded-xl text-xs text-[#8A9A5B] font-semibold">
             <Plus size={13}/> New Cycle
           </button>
-        </div>
-      </div>
+        </>} />
 
       <AppliedChips value={filters} groups={filterGroups} onChange={setFilters}
-        className="shrink-0 px-4 pb-2" />
+        className="shrink-0 px-4 pt-2" />
 
-      <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-3">
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 space-y-3">
         {active.length === 0 && openSales.length === 0 && pastHarvests.length === 0 && (
           <p className="text-center text-[var(--c-faint)] text-sm py-8">No crop cycles yet.</p>
         )}
@@ -800,12 +788,8 @@ export default function Harvest() {
 
       {/* Record Harvest Modal */}
       {modal === 'record' && selected && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Record Harvest — {selected.plotLabel}</h3>
-              <button onClick={() => !saving && setModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Record Harvest" subtitle={selected.plotLabel}
+          onClose={() => { if (!saving) setModal(null) }} dismissOnBackdrop>
             {(() => {
               // Measured on the harvest date entered, not today: back-dating
               // a harvest can make it early even when today is in the window.
@@ -941,18 +925,13 @@ export default function Harvest() {
                 {saving ? 'Uploading & saving…' : 'Confirm Harvest'}
               </button>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* New Cycle Modal */}
       {modal === 'newCycle' && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Start New Crop Cycle</h3>
-              <button onClick={() => !saving && setModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Start New Crop Cycle"
+          onClose={() => { if (!saving) setModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Plot</label>
                 <SelectField value={form.plotId || ''} onChange={e => f('plotId', e.target.value)} className="finput" style={{ background: '#1a2030' }}>
@@ -1015,8 +994,7 @@ export default function Harvest() {
                 {saving ? 'Starting…' : newPlotHasActive ? 'Start Mixed Cycle' : 'Start Cycle'}
               </button>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* Record Sale Modal */}
@@ -1030,12 +1008,8 @@ export default function Harvest() {
         const net   = Math.max(0, gross - commAmt - freight)
         const hasBreakdown = gross > 0 && (commAmt > 0 || freight > 0)
         return (
-          <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setSaleModal(null)}>
-            <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold text-[var(--c-text)]">Record Sale — {saleModal.cycle.plotLabel}</h3>
-                <button onClick={() => !saving && setSaleModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-              </div>
+          <FormSheet title="Record Sale" subtitle={saleModal.cycle.plotLabel}
+            onClose={() => { if (!saving) setSaleModal(null) }} dismissOnBackdrop>
 
               {/* Crop info bar */}
               <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 mb-4 flex items-center justify-between">
@@ -1144,8 +1118,7 @@ export default function Harvest() {
                   {saving ? 'Saving…' : 'Record Sale'}
                 </button>
               </div>
-            </div>
-          </div>
+          </FormSheet>
         )
       })()}
 
@@ -1159,12 +1132,8 @@ export default function Harvest() {
         const net        = Math.max(0, gross - commAmt - freight - extraDed)
         const hasSaleDeds = commAmt > 0 || freight > 0
         return (
-          <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setCropPayModal(null)}>
-            <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold text-[var(--c-text)]">Mark Payment — {cropPayModal.cycle.plotLabel}</h3>
-                <button onClick={() => !saving && setCropPayModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-              </div>
+          <FormSheet title="Mark Payment" subtitle={cropPayModal.cycle.plotLabel}
+            onClose={() => { if (!saving) setCropPayModal(null) }} dismissOnBackdrop>
 
               {/* Sale summary */}
               <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 space-y-1.5 mb-4">
@@ -1268,19 +1237,14 @@ export default function Harvest() {
                   </p>
                 )}
               </div>
-            </div>
-          </div>
+          </FormSheet>
         )
       })()}
 
       {/* Residual Sale Modal */}
       {residualModal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setResidualModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Sell — {residualModal.productName}</h3>
-              <button onClick={() => !saving && setResidualModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title={`Sell — ${residualModal.productName}`}
+          onClose={() => { if (!saving) setResidualModal(null) }} dismissOnBackdrop>
             <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2 mb-4 flex items-center justify-between">
               <p className="text-sm font-bold text-[var(--c-text)]">{residualModal.quantity.toFixed(1)} {residualModal.unit}</p>
               {residualModal.expectedRate > 0 && <p className="text-[12px] text-[var(--c-faint)]">Est. ₹{residualModal.expectedRate}/{residualModal.unit}</p>}
@@ -1318,18 +1282,13 @@ export default function Harvest() {
                 {saving ? 'Saving…' : 'Record Residual Sale'}
               </button>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* Cane: Add Supply Modal */}
       {supplyModal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setSupplyModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Log Supply — {supplyModal.plotLabel}</h3>
-              <button onClick={() => !saving && setSupplyModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Log Supply" subtitle={supplyModal.plotLabel}
+          onClose={() => { if (!saving) setSupplyModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Supply date</label>
                 <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput" style={{ colorScheme: 'dark' }}/></div>
@@ -1370,18 +1329,13 @@ export default function Harvest() {
                 {saving ? 'Saving…' : 'Log Supply'}
               </button>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* Cane: Payment Modal */}
       {payModal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setPayModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Supply Payment</h3>
-              <button onClick={() => !saving && setPayModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Supply Payment"
+          onClose={() => { if (!saving) setPayModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 space-y-1">
                 {[
@@ -1457,18 +1411,13 @@ export default function Harvest() {
                 </>
               )}
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* Cane: Mill Info Modal */}
       {millModal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setMillModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Mill Info — {millModal.plotLabel}</h3>
-              <button onClick={() => !saving && setMillModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Mill Info" subtitle={millModal.plotLabel}
+          onClose={() => { if (!saving) setMillModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="text-xs text-[var(--c-sub)] block mb-1">Mill name</label>
                 <input placeholder="e.g. Kisan Sahkari Chini Mill" value={millForm.millName} onChange={e => setMillForm(p => ({ ...p, millName: e.target.value }))} className="finput"/></div>
@@ -1479,18 +1428,13 @@ export default function Harvest() {
                 {saving ? 'Saving…' : 'Save Mill Info'}
               </button>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {/* Cane: Close Harvest Modal */}
       {closeModal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => !saving && setCloseModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto border-t border-[var(--c-border-md)]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-[var(--c-text)]">Close Harvest — {closeModal.plotLabel}</h3>
-              <button onClick={() => !saving && setCloseModal(null)} className="text-[var(--c-muted)]"><X size={18}/></button>
-            </div>
+        <FormSheet title="Close Harvest" subtitle={closeModal.plotLabel}
+          onClose={() => { if (!saving) setCloseModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div className="bg-[#BA7517]/10 border border-[#BA7517]/30 rounded-xl px-3 py-2.5">
                 <p className="text-xs text-[#BA7517] font-semibold mb-1">Parchi numbers logged:</p>
@@ -1513,8 +1457,7 @@ export default function Harvest() {
               </button>
               <p className="text-[12px] text-[var(--c-faint)] text-center">After closing, no more supplies can be logged for this plot.</p>
             </div>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {toast && (

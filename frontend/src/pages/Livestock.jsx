@@ -24,6 +24,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../store'
 import ImageViewer from '../components/ImageViewer'
 import ImageCropper from '../components/ImageCropper'
+import PageHeader from '../components/PageHeader'
 import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachments'
 import HealthTab, { CheckupBanner, pendingCheckups } from './livestock/health'
 import AnimalsTab from './livestock/animals'
@@ -222,29 +223,22 @@ export default function Livestock() {
           onRemove={() => removePhoto(photoView.table, photoView.item.id, photoView.item.photoUrl)} />
       )}
 
-      <div className="shrink-0 px-4 pt-4 pb-3 border-b" style={{ borderColor: 'var(--c-border)' }}>
-        <div className="flex items-center gap-2 mb-3">
-          <face.Icon size={20} style={{ color: '#8A9A5B' }} />
-          <p className="text-base font-bold" style={{ color: 'var(--c-text)' }}>{face.title}</p>
-          <div className="flex gap-1.5 ml-auto text-[12px] items-center">
-            {chips.map(({ text, color }) => (
-              <span key={text} className="px-2 py-0.5 rounded-full font-semibold"
-                style={{ background: color ? color + '14' : 'var(--c-ghost)', color: color || 'var(--c-muted)' }}>
-                {text}
-              </span>
-            ))}
-          </div>
-        </div>
+      {/* The shared page head: group name as the title, its counts as the one
+          quiet subtitle line (they used to be chips beside the title). */}
+      <PageHeader eyebrow="Livestock" title={face.title}
+        subtitle={chips.map(c => c.text).join(' · ') || null}>
 
         {/* No group switcher here by design. Pets, Birds and Herd are three
             pages reached from the profile menu; listing all three names on each
             of them is what made them read as one shared screen. */}
         {/* Four tabs on a phone need the smaller type to stay on one line each. */}
-        <div className="flex rounded-xl overflow-hidden border border-[var(--c-border)]">
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {face.tabs.map(({ key, label }) => (
             <button key={key} onClick={() => setTab(key)}
-              className={`flex-1 py-2 font-semibold whitespace-nowrap transition-colors ${face.tabs.length > 3 ? 'text-[12px]' : 'text-xs'}`}
-              style={{ background: tab === key ? '#8A9A5B' : 'var(--c-ghost)', color: tab === key ? '#fff' : 'var(--c-muted)' }}>
+              className={`flex-1 py-1.5 rounded-lg font-semibold whitespace-nowrap transition-all ${face.tabs.length > 3 ? 'text-[12px]' : 'text-[13px]'}`}
+              style={tab === key
+                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                : { background: 'transparent', color: 'var(--c-muted)' }}>
               {label}
             </button>
           ))}
@@ -258,7 +252,7 @@ export default function Livestock() {
           <CheckupBanner checkups={checkups}
             onOpen={() => setTab(face.tabs.some(t => t.key === 'health') ? 'health' : 'animals')} />
         )}
-      </div>
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto px-4 pt-4">
         {tab === 'animals' && (

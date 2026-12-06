@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store'
 import { useAuthStore, isAdmin } from '../store/auth'
 import { ArrowLeft, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import PageHeader from '../components/PageHeader'
 
 // Go-live conversion — a farm with backfilled history re-baselines as a fresh
 // mid-year signup. Everything before the cutover folds into opening balances;
@@ -247,20 +248,23 @@ export default function GoLive() {
 
 function Shell({ onBack, children }) {
   return (
-    <div className="h-full overflow-y-auto" style={{ background: 'var(--c-bg)' }}>
-      <div className="max-w-lg mx-auto px-4 py-4 pb-10">
-        <div className="flex items-center gap-2 mb-4">
-          <button onClick={onBack} className="p-1.5 rounded-lg" style={{ background: 'var(--c-ghost)' }}>
-            <ArrowLeft size={16} style={{ color: 'var(--c-muted)' }} />
-          </button>
-          <div>
-            <h1 className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>Start fresh — go live</h1>
-            <p className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-              Opening balances in, old records out
-            </p>
-          </div>
+    <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
+      {/* The shared page head, with the back arrow held to its left */}
+      <div className="shrink-0 flex items-center pl-4"
+        style={{ borderBottom: '1px solid var(--c-border)' }}>
+        <button onClick={onBack} aria-label="Back" className="p-1.5 rounded-lg shrink-0"
+          style={{ background: 'var(--c-ghost)' }}>
+          <ArrowLeft size={16} style={{ color: 'var(--c-muted)' }} />
+        </button>
+        <div className="flex-1 min-w-0">
+          <PageHeader eyebrow="Farm setup" title="Go-live reset"
+            subtitle="Opening balances in, old records out" border={false} />
         </div>
-        {children}
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-lg mx-auto px-4 pt-4 pb-10">
+          {children}
+        </div>
       </div>
     </div>
   )

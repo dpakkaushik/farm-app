@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/auth'
+import PageHeader from '../components/PageHeader'
 
 export default function SuperAdmin() {
   const { profile } = useAuthStore()
@@ -17,66 +18,68 @@ export default function SuperAdmin() {
   }, [profile?.is_super_admin])
 
   if (!profile?.is_super_admin) return (
-    <div style={{ padding: '40px', textAlign: 'center', color: '#dc2626' }}>
-      <div style={{ fontSize: '40px', marginBottom: '12px' }}>🚫</div>
-      <div style={{ fontWeight: 700 }}>Super admin access only</div>
+    <div className="p-10 text-center" style={{ color: '#E24B4A' }}>
+      <div className="text-[40px] mb-3">🚫</div>
+      <div className="font-bold">Super admin access only</div>
     </div>
   )
 
-  const card = { background: '#fff', borderRadius: '12px', border: '0.5px solid #e5e7eb', padding: '16px', marginBottom: '10px' }
-
+  // Theme vars throughout — this page used hardcoded light colours and read
+  // as a white sheet inside the dark app.
   return (
-    <div style={{ maxWidth: '720px', margin: '0 auto', padding: '20px 16px 80px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
-        <span style={{ fontSize: '24px' }}>🛡️</span>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800 }}>Super Admin</h2>
-          <div style={{ fontSize: '12px', color: '#6b7280' }}>All farms across the platform</div>
+    <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
+      <PageHeader title="Super admin" subtitle="All farms across the platform" />
+
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-[720px] mx-auto px-4 pt-4 pb-20">
+          {loading ? (
+            <p className="text-center text-sm py-10" style={{ color: 'var(--c-muted)' }}>Loading…</p>
+          ) : (
+            <>
+              {/* Page-level summary boxes: separate tinted cards, the house style */}
+              <div className="grid grid-cols-3 gap-2 mb-4">
+                {[
+                  { label: 'Total Farms', value: farms.length },
+                  { label: 'Total Acres', value: farms.reduce((s, f) => s + (Number(f.total_acres) || 0), 0).toFixed(1) },
+                  { label: 'Total Members', value: farms.reduce((s, f) => s + (f.farm_memberships?.[0]?.count || 0), 0) },
+                ].map(({ label, value }) => (
+                  <div key={label} className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl p-3 text-center">
+                    <div className="text-[11px]" style={{ color: 'var(--c-muted)' }}>{label}</div>
+                    <div className="text-sm font-bold" style={{ color: '#8A9A5B' }}>{value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                {farms.map(f => (
+                  <div key={f.id} className="rounded-xl p-4"
+                    style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)' }}>
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-bold truncate" style={{ color: 'var(--c-text)' }}>{f.name}</div>
+                        <div className="text-[12px] mt-0.5" style={{ color: 'var(--c-muted)' }}>
+                          {f.location} · {f.total_acres} acres
+                        </div>
+                        <div className="text-[12px] mt-1 font-mono truncate" style={{ color: 'var(--c-faint)' }}>
+                          {f.id}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[13px] font-semibold" style={{ color: 'var(--c-sub)' }}>
+                          {f.farm_memberships?.[0]?.count || 0} member{(f.farm_memberships?.[0]?.count || 0) !== 1 ? 's' : ''}
+                        </div>
+                        <div className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>
+                          {new Date(f.created_at).toLocaleDateString('en-IN')}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </div>
-
-      {loading ? (
-        <div style={{ color: '#6b7280', textAlign: 'center', padding: '40px' }}>Loading…</div>
-      ) : (
-        <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '20px' }}>
-            {[
-              { label: 'Total Farms', value: farms.length },
-              { label: 'Total Acres', value: farms.reduce((s, f) => s + (Number(f.total_acres) || 0), 0).toFixed(1) },
-              { label: 'Total Members', value: farms.reduce((s, f) => s + (f.farm_memberships?.[0]?.count || 0), 0) },
-            ].map(({ label, value }) => (
-              <div key={label} style={{ background: '#fff', borderRadius: '12px', border: '0.5px solid #e5e7eb', padding: '16px', textAlign: 'center' }}>
-                <div style={{ fontSize: '24px', fontWeight: 800, color: '#8A9A5B' }}>{value}</div>
-                <div style={{ fontSize: '12px', color: '#6b7280' }}>{label}</div>
-              </div>
-            ))}
-          </div>
-
-          {farms.map(f => (
-            <div key={f.id} style={card}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '15px', color: '#111827' }}>{f.name}</div>
-                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>
-                    {f.location} · {f.total_acres} acres
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#9ca3af', marginTop: '4px', fontFamily: 'monospace' }}>
-                    {f.id}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>
-                    {f.farm_memberships?.[0]?.count || 0} member{(f.farm_memberships?.[0]?.count || 0) !== 1 ? 's' : ''}
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#9ca3af', marginTop: '2px' }}>
-                    {new Date(f.created_at).toLocaleDateString('en-IN')}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </>
-      )}
     </div>
   )
 }

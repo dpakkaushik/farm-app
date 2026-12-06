@@ -13,6 +13,8 @@ import useBackClose from '../hooks/useBackClose'
 import { buildStaffBalance } from '../lib/staffBalance'
 import { balanceBeforeMonth } from '../lib/salaryLedger'
 import SelectField from '../components/SelectField'
+import PageHeader from '../components/PageHeader'
+import FormSheet from '../components/FormSheet'
 import {
   owedToFarm, owedToWorker, splitAdvances, hiddenWithBalance, khataPosition,
   khataEvents, buildWorkerKhata, recoveryOutcome,
@@ -106,19 +108,20 @@ export default function Labour() {
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
       {/* Header */}
-      <div className="shrink-0 px-4 pt-4 pb-0 bg-[var(--c-bg)]">
-        <h2 className="text-lg font-bold text-[var(--c-text)]">Manpower</h2>
-        <p className="text-xs text-[var(--c-muted)] mb-3">Attendance · Work logs · Payments</p>
-        <div className="flex gap-1 border-b border-[var(--c-border)]">
+      {/* Same segmented control as Resources, Livestock and Trees (7 Dec) */}
+      <PageHeader title="Manpower" subtitle="Attendance · Work logs · Payments">
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {[['attendance','📋 Attendance'], ['salary','💰 Salary']].map(([k, lbl]) => (
             <button key={k} onClick={() => setSubTab(k)}
-              className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition-colors
-                ${subTab === k ? 'border-[#8A9A5B] text-[#8A9A5B]' : 'border-transparent text-[var(--c-muted)]'}`}>
+              className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+              style={subTab === k
+                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                : { background: 'transparent', color: 'var(--c-muted)' }}>
               {lbl}
             </button>
           ))}
         </div>
-      </div>
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
         {subTab === 'attendance' && <LabourToday permanentStaff={permanentStaff} regularLabourers={regularLabourers} labourLogs={labourLogs} cropCycles={cropCycles} cropMaster={cropMaster} showToast={showToast} plots={plots} logLabourBatch={logLabourBatch} summaryMonth={logMonth} setSummaryMonth={setLogMonth} summaryAtt={logMonthAtt} onAttendanceMarked={onAttendanceMarked} />}
@@ -651,8 +654,8 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
 
   // The phone's back gesture dismisses whichever of these is open, rather than
   // walking off the screen with a half-filled payment form.
+  // The payment sheet is a FormSheet, which brings its own trap.
   useBackClose(() => setLedger(null), !!ledger)
-  useBackClose(() => { if (!saving) setModal(null) }, !!modal)
 
   // v_salary_dues is the authoritative khata balance, and — unlike this screen's
   // worker lists — it has no status filter, so it is the only place a worker who
@@ -1170,20 +1173,13 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
 
       {/* Payment modal */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.75)' }} onClick={() => setModal(null)}>
-          <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 border-t border-[var(--c-border-md)] space-y-3" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--c-text)]">
-                  {modal.type === 'salary' ? '💵 Pay Salary' : modal.type === 'recovery' ? '⬇️ Recover Money' : '⬆️ Give Advance'}
-                </h3>
-                <p className="text-xs text-[var(--c-muted)]">
-                  {modal.worker.name}
-                  {modal.type === 'recovery' && ' · money coming back INTO the farm'}
-                </p>
-              </div>
-              <button onClick={() => setModal(null)} className="text-[var(--c-muted)] hover:text-[var(--c-text)]"><X size={18}/></button>
-            </div>
+        // FormSheet owns the back-gesture trap for this sheet (the page-level
+        // one was removed); close stays guarded while a save is in flight.
+        <FormSheet
+          title={modal.type === 'salary' ? 'Pay Salary' : modal.type === 'recovery' ? 'Recover Money' : 'Give Advance'}
+          subtitle={`${modal.worker.name}${modal.type === 'recovery' ? ' · money coming back INTO the farm' : ''}`}
+          onClose={() => { if (!saving) setModal(null) }}
+          dismissOnBackdrop>
             <FRow label="Amount (₹)">
               <input type="number" className="finput" placeholder="Enter amount" value={form.amount}
                 onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} />
@@ -1242,8 +1238,7 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
               {saving ? 'Saving…' : MODAL_KIND[modal.type].cta}
             </button>
             <style>{`.finput{width:100%;background:var(--c-input);border:1px solid var(--c-border-md);border-radius:12px;padding:10px 14px;color:var(--c-text);font-size:14px;outline:none;}.finput:focus{border-color:#8A9A5B;}`}</style>
-          </div>
-        </div>
+        </FormSheet>
       )}
     </div>
   )

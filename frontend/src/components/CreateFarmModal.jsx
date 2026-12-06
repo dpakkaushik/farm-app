@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import MapPicker from './MapPicker'
 import PlaceSearch from './PlaceSearch'
-import useBackClose from '../hooks/useBackClose'
+import FormSheet from './FormSheet'
 
 // Create a farm — the same form FarmOnboarding shows the very first time, so it
 // uses the same picker.
@@ -22,8 +22,6 @@ export default function CreateFarmModal({ onClose }) {
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState('')
   const [mapCentre, setMapCentre] = useState(null)  // [lng, lat] — where the map should open
-
-  useBackClose(() => { if (!loading) onClose() })
 
   const centre = (form.lat !== '' && form.lng !== '')
     ? { lat: parseFloat(form.lat), lng: parseFloat(form.lng) }
@@ -54,14 +52,14 @@ export default function CreateFarmModal({ onClose }) {
     }
   }
 
+  // A tall form sheet rising from below (7 Dec), drawn straight over the page —
+  // never inside another overlay, so nothing above the map can swallow its drags.
+  // z 2000 as before, so it sits above anything that opened it. A stray tap on
+  // the backdrop does not close it; ✕, Cancel and the back gesture do. The
+  // sheet brings the back-gesture trap, guarded while the farm is being created.
   return (
-    <div style={overlay}>
-      <div style={card}>
-        <h2 style={{ margin: '0 0 4px', fontSize: '20px', fontWeight: 700, color: 'var(--c-text)' }}>Create New Farm</h2>
-        <p style={{ margin: '0 0 20px', color: 'var(--c-muted)', fontSize: '14px' }}>
-          You'll be the admin of this farm and can invite managers.
-        </p>
-
+    <FormSheet title="Create New Farm" subtitle="You'll be the admin of this farm and can invite managers."
+      onClose={() => { if (!loading) onClose() }} z={2000} maxHeight="94vh">
         {error && <div style={errBox}>{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -158,24 +156,13 @@ export default function CreateFarmModal({ onClose }) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </FormSheet>
   )
 }
 
 // ── Styles ───────────────────────────────────────────────────────────────────
-const overlay = {
-  position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
-  display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000,
-  padding: `calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))`,
-}
-// The map makes this form tall enough to outgrow a phone, so the card scrolls
-// rather than pushing its buttons off the screen.
-const card = {
-  background: 'var(--c-nav)', borderRadius: '16px', padding: '24px', width: '100%',
-  maxWidth: '420px', maxHeight: '100%', overflowY: 'auto',
-  boxShadow: '0 20px 60px rgba(0,0,0,0.4)',
-}
+// The map makes this form tall enough to outgrow a phone; FormSheet's body
+// scrolls, so the buttons are never pushed off the screen.
 const label = { fontSize: '13px', fontWeight: 600, color: 'var(--c-text)', display: 'block', marginBottom: '4px' }
 const showOnMap = {
   marginTop: '8px', width: '100%', padding: '8px', cursor: 'pointer',

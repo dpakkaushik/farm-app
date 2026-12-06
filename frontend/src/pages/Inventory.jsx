@@ -15,6 +15,7 @@ import SummaryBox from '../components/SummaryBox'
 import { MACHINE_TYPES, ASSET_CATS } from './Assets'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
+import FormSheet from '../components/FormSheet'
 
 const TODAY_STR = localToday()
 // A bill line lands in one of three registers. Stock is consumed; machinery and
@@ -897,20 +898,13 @@ function IssueLogs({ issues, inventoryMaster, plots }) {
 }
 
 // ── Shared ────────────────────────────────────────────────────────────────────
-function Modal({ title, onClose, children }) {
-  useBackClose(onClose)   // one hook here covers every modal on this page
-
+function Modal({ title, subtitle, onClose, children }) {
+  // The shared form sheet (7 Dec) — rises from below with one clean heading.
+  // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={onClose}>
-      <div className="w-full bg-[var(--c-nav)] rounded-t-3xl p-5 max-h-[92vh] overflow-y-auto border-t border-[var(--c-border-md)]"
-        onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-[var(--c-text)]">{title}</h3>
-          <button onClick={onClose} className="text-[var(--c-muted)] hover:text-[var(--c-text)]"><X size={18} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <FormSheet title={title} subtitle={subtitle} onClose={onClose} dismissOnBackdrop>
+      {children}
+    </FormSheet>
   )
 }
 

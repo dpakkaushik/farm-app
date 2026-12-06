@@ -16,6 +16,8 @@ import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
 import ProfileMenu from '../components/ProfileMenu'
 import ThemeToggle from '../components/ThemeToggle'
+import PullIndicator from '../components/PullIndicator'
+import usePullToRefresh from '../hooks/usePullToRefresh'
 
 // ── DEV-ONLY visual harness (/uikit) ────────────────────────────────────────
 // Not reachable in a production build (App.jsx gates it on import.meta.env.DEV).
@@ -293,6 +295,13 @@ export default function UiKit() {
 
   const Chosen = SCREENS[screen]?.Component
 
+  // Pull-to-refresh, wired exactly as App does but counting instead of
+  // reloading, so a harness can drive a touch drag and read the result.
+  const [ptrEl, setPtrEl] = useState(null)
+  const [ptrCount, setPtrCount] = useState(0)
+  const onPtr = React.useCallback(() => setPtrCount(c => c + 1), [])
+  const ptr = usePullToRefresh(ptrEl, onPtr)
+
   return (
     <div className="h-screen flex flex-col" style={{ background: 'var(--c-bg)', color: 'var(--c-text)' }}>
       <div className="shrink-0 flex gap-1.5 px-3 py-2 overflow-x-auto no-scrollbar border-b"
@@ -308,7 +317,9 @@ export default function UiKit() {
         ))}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div ref={setPtrEl} className="relative flex-1 min-h-0 overflow-hidden">
+        <PullIndicator distance={ptr.distance} refreshing={ptr.refreshing} />
+        <span data-testid="ptr-count" className="hidden">{ptrCount}</span>
         {!seeded ? null : Chosen ? <Chosen /> : <Gallery />}
       </div>
     </div>

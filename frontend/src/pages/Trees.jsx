@@ -11,6 +11,8 @@ import SummaryBox from '../components/SummaryBox'
 import ImageCropper from '../components/ImageCropper'
 import { uploadAttachment, deleteAttachment } from '../lib/attachments'
 import SelectField from '../components/SelectField'
+import FormSheet from '../components/FormSheet'
+import PageHeader from '../components/PageHeader'
 
 const TODAY = new Date().toISOString().slice(0, 10)
 const YEAR  = new Date().getFullYear()
@@ -47,27 +49,20 @@ const money = n => `₹${Math.round(n || 0).toLocaleString('en-IN')}`
 
 const inp = 'w-full px-3 py-2.5 rounded-xl text-sm border outline-none bg-[var(--c-ghost)] border-[var(--c-border)] text-[var(--c-text)]'
 
-function Modal({ title, onClose, children }) {
-  useBackClose(onClose)   // one hook here covers every modal on this page
-
+function Modal({ title, subtitle, onClose, children }) {
+  // The shared form sheet (7 Dec) — rises from below with one clean heading.
+  // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.5)' }}>
-      <div className="w-full max-w-lg rounded-t-2xl p-5 pb-8 space-y-4"
-        style={{ background: 'var(--c-nav)', maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="flex items-center justify-between">
-          <p className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>{title}</p>
-          <button onClick={onClose} className="text-lg" style={{ color: 'var(--c-muted)' }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+      {children}
+    </FormSheet>
   )
 }
 
 function FRow({ label, children }) {
   return (
     <div className="space-y-1">
-      <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{label}</p>
+      <p className="form-label" style={{ marginBottom: 0 }}>{label}</p>
       {children}
     </div>
   )
@@ -1030,23 +1025,22 @@ export default function Trees() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
-      <div className="shrink-0 px-4 pt-4 pb-3 border-b" style={{ borderColor: 'var(--c-border)' }}>
-        <div className="flex items-center gap-2 mb-3">
-          <TreePine size={20} style={{ color: '#8A9A5B' }} />
-          <p className="text-base font-bold" style={{ color: 'var(--c-text)' }}>Trees</p>
-        </div>
-
-        <div className="flex rounded-xl overflow-hidden border border-[var(--c-border)]">
+      <PageHeader title="Trees"
+        subtitle={loaded && species.length > 0
+          ? `${species.length} species · fruit and timber`
+          : 'Fruit and timber trees · sales'}>
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
           {[['trees', 'Trees'], ['sales', 'Sales']].map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)}
-              className="flex-1 py-2 text-xs font-semibold transition-colors"
-              style={{ background: tab === k ? '#8A9A5B' : 'var(--c-ghost)',
-                       color:      tab === k ? '#fff'    : 'var(--c-muted)' }}>
+              className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+              style={tab === k
+                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                : { background: 'transparent', color: 'var(--c-muted)' }}>
               {label}
             </button>
           ))}
         </div>
-      </div>
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 space-y-3 pb-6">
         {error && (

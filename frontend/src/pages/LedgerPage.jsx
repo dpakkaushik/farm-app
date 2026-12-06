@@ -12,7 +12,6 @@ import {
   monthLabel, periodLabel, periodSlug,
 } from '../lib/period'
 import { summarizeCropPnl } from '../lib/farmOverview'
-import useBackClose from '../hooks/useBackClose'
 import { groupLabourRows, shortDate } from '../lib/labourGroups'
 import { salaryMonthRows, salaryTotals } from '../lib/salaryLedger'
 import {
@@ -30,8 +29,9 @@ import {
 } from 'recharts'
 import {
   BookOpen, Plus, Wallet, AlertCircle, TrendingUp, TrendingDown,
-  ChevronDown, X, CheckCircle, Download, Pencil,
+  ChevronDown, CheckCircle, Download, Pencil,
 } from 'lucide-react'
+import FormSheet from '../components/FormSheet'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmt = (n) =>
@@ -113,21 +113,13 @@ function MetricCard({ label, value, color, sub }) {
 }
 
 // ── Modal wrapper ─────────────────────────────────────────────────────────────
-function Modal({ title, onClose, children }) {
-  useBackClose(onClose)   // one hook here covers every modal on this page
-
+function Modal({ title, subtitle, onClose, children }) {
+  // The shared form sheet (7 Dec) — rises from below with one clean heading.
+  // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center"
-      style={{ background: 'rgba(0,0,0,0.5)' }} onClick={onClose}>
-      <div className="w-full max-w-lg rounded-t-2xl p-5 pb-8"
-        style={{ background: 'var(--c-card)' }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>{title}</h3>
-          <button onClick={onClose}><X size={16} style={{ color: 'var(--c-muted)' }} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <FormSheet title={title} subtitle={subtitle} onClose={onClose} dismissOnBackdrop>
+      {children}
+    </FormSheet>
   )
 }
 
@@ -993,8 +985,7 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
   const [saving, setSaving]     = useState(false)
   const [saleData, setSaleData] = useState({ actualRate: '', buyerName: '', saleDate: new Date().toISOString().slice(0, 10), paymentStatus: 'pending', notes: '' })
 
-  // This one is drawn inline rather than through the Modal shell above
-  useBackClose(() => { if (!saving) setSaleForm(null) }, !!saleForm)
+  // The sale form is a FormSheet, which brings its own back-gesture trap.
 
   const totalIncome    = incomeLedger.reduce((s, r) => s + Number(r.amount || 0), 0)
   const livestockTotal = incomeLedger.filter(r => r.source_type === 'livestock').reduce((s, r) => s + Number(r.amount || 0), 0)
@@ -1078,12 +1069,8 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
 
       {/* Record sale modal */}
       {saleForm && (
-        <div className="fixed inset-0 z-50 flex items-end" style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="w-full rounded-t-3xl p-5 space-y-3" style={{ background: 'var(--c-card)', border: '0.5px solid var(--c-border)' }}>
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>Record Sale — {saleForm.productName}</p>
-              <button onClick={() => setSaleForm(null)} style={{ color: 'var(--c-faint)' }}><X size={18} /></button>
-            </div>
+        <FormSheet title="Record Sale" subtitle={saleForm.productName}
+          onClose={() => { if (!saving) setSaleForm(null) }}>
             <p className="text-xs" style={{ color: 'var(--c-faint)' }}>
               Qty: {saleForm.quantity} {saleForm.unit}
               {saleForm.expectedRate > 0 && ` · Expected rate: ₹${saleForm.expectedRate}/${saleForm.unit}`}
@@ -1130,8 +1117,7 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
               style={{ background: '#8A9A5B', color: '#fff' }}>
               {saving ? 'Saving…' : 'Record Sale'}
             </button>
-          </div>
-        </div>
+        </FormSheet>
       )}
 
       {sorted.length === 0 ? (

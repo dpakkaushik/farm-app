@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import usePullToRefresh from './hooks/usePullToRefresh'
+import PullIndicator from './components/PullIndicator'
 import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { useAppStore } from './store'
 import { useAuthStore, isAdmin } from './store/auth'
@@ -74,6 +76,8 @@ export default function App() {
   const { mediaItems } = useAppStore()
   const location = useLocation()
   const [mediaUnread, setMediaUnread] = useState(0)
+  const [mainEl, setMainEl] = useState(null)   // callback ref — <main> mounts after login
+  const ptr = usePullToRefresh(mainEl)
 
   useEffect(() => { init() }, [])
 
@@ -147,7 +151,11 @@ export default function App() {
         <ThemeToggle />
       </div>
 
-      <main className="flex-1 overflow-hidden min-h-0">
+      {/* Pull down from the top of any page to refresh (lib/pullToRefresh.js
+          decides when a drag counts — never on the map, inside a sheet, or on
+          a page that is scrolled). */}
+      <main ref={setMainEl} className="relative flex-1 overflow-hidden min-h-0">
+        <PullIndicator distance={ptr.distance} refreshing={ptr.refreshing} />
         <Routes>
           <Route path="/"             element={<Navigate to="/field" replace />} />
           <Route path="/field"        element={<Field />} />

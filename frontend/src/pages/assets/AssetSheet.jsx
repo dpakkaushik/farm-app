@@ -1,9 +1,9 @@
-import { Pencil, Camera, Trash2, X } from 'lucide-react'
+import { Pencil, Camera, Trash2 } from 'lucide-react'
 import Attachment from '../../components/Attachment'
+import BottomSheet from '../../components/BottomSheet'
 import { BUCKETS } from '../../lib/attachments'
 import { CAT_EMOJI, StatusPill } from './vocab'
 import { sheetSubline, assetFacts, disposalFacts, isRetired } from './assetFacts'
-import useBackClose from '../../hooks/useBackClose'
 
 // The record behind a register card. Opens as a bottom sheet over the list and
 // carries everything the card deliberately does not: price, dates, the bill, the
@@ -16,23 +16,13 @@ export default function AssetSheet({ item, kind, vendorName, onClose, onEdit, on
   const gone    = disposalFacts(item)
   const retired = isRetired(item)
 
-  useBackClose(onClose)   // back gesture = ✕
-
+  // The shared BottomSheet draws the handle, the heading (name + subline) and
+  // the ✕, and brings the back-gesture trap. A tap on the backdrop still closes
+  // it, as before — this is a record to read, not a half-filled form.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.5)' }} onClick={onClose}>
-      <div onClick={e => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-3xl flex flex-col animate-slide-up shadow-2xl"
-        style={{ background: 'var(--c-nav)', maxHeight: '92vh', paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}>
+    <BottomSheet title={item.name} subtitle={sheetSubline(item, kind)} onClose={onClose} maxHeight="92vh">
 
-        {/* Handle + close, outside the scroll area so ✕ never scrolls away */}
-        <div className="shrink-0 relative pt-2.5 pb-1">
-          <div className="mx-auto w-10 h-1 rounded-full" style={{ background: 'var(--c-border)' }} />
-          <button onClick={onClose} aria-label="Close" className="absolute right-3 top-2 p-1.5 rounded-full" style={{ color: 'var(--c-muted)' }}>
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="overflow-y-auto px-5 pb-2 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-4 pb-2 space-y-4">
           {/* Hero: the photo is the record's face. Tap to view / change / add. */}
           <button onClick={() => onPhoto(item)} className="block w-full">
             {item.photoUrl
@@ -46,13 +36,9 @@ export default function AssetSheet({ item, kind, vendorName, onClose, onEdit, on
               )}
           </button>
 
-          {/* Identity */}
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold leading-tight" style={{ color: 'var(--c-text)' }}>{item.name}</h2>
-              <StatusPill status={item.status} />
-            </div>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--c-muted)' }}>{sheetSubline(item, kind)}</p>
+          {/* Status — the name and subline now sit in the sheet's heading */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <StatusPill status={item.status} />
           </div>
 
           {item.requiresDiesel && !retired && (
@@ -123,7 +109,6 @@ export default function AssetSheet({ item, kind, vendorName, onClose, onEdit, on
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   )
 }

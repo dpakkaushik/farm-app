@@ -15,6 +15,7 @@ import AssetCard  from './assets/AssetCard'
 import AssetSheet from './assets/AssetSheet'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
+import FormSheet from '../components/FormSheet'
 
 const TODAY = new Date().toISOString().slice(0, 10)
 // Exported: the purchase-bill screen offers the same vocabularies when a bill
@@ -71,25 +72,19 @@ function PurchaseSource({ f, u, vendors, billFile, setBillFile }) {
   )
 }
 
-function Modal({ title, onClose, children }) {
-  useBackClose(onClose)   // one hook here covers every modal on this page
-
+function Modal({ title, subtitle, onClose, children }) {
+  // The shared form sheet (7 Dec) — rises from below with one clean heading.
+  // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.5)' }}>
-      <div className="w-full max-w-lg rounded-t-2xl p-5 pb-8 space-y-4" style={{ background: 'var(--c-nav)', maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="flex items-center justify-between">
-          <p className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>{title}</p>
-          <button onClick={onClose} className="text-lg" style={{ color: 'var(--c-muted)' }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+      {children}
+    </FormSheet>
   )
 }
 function FRow({ label, children }) {
   return (
     <div className="space-y-1">
-      <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{label}</p>
+      <p className="form-label" style={{ marginBottom: 0 }}>{label}</p>
       {children}
     </div>
   )

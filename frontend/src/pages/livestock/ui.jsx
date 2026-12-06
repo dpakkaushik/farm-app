@@ -4,6 +4,7 @@ import React from 'react'
 import { Beef, Bird, Dog } from 'lucide-react'
 import { BUCKETS } from '../../lib/attachments'
 import useBackClose from '../../hooks/useBackClose'
+import FormSheet from '../../components/FormSheet'
 
 export const DOCS  = BUCKETS.docs
 export const TODAY = new Date().toISOString().slice(0, 10)
@@ -198,27 +199,20 @@ export const daysFromToday = iso => {
 
 export const inp = 'w-full px-3 py-2.5 rounded-xl text-sm border outline-none bg-[var(--c-ghost)] border-[var(--c-border)] text-[var(--c-text)]'
 
-export function Modal({ title, onClose, children }) {
-  useBackClose(onClose)   // one hook here covers every modal on all three livestock pages
-
+export function Modal({ title, subtitle, onClose, children }) {
+  // The shared form sheet (7 Dec) — rises from below with one clean heading.
+  // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.5)' }}>
-      <div className="w-full max-w-lg rounded-t-2xl p-5 pb-8 space-y-4"
-        style={{ background: 'var(--c-nav)', maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="flex items-center justify-between">
-          <p className="font-semibold text-sm" style={{ color: 'var(--c-text)' }}>{title}</p>
-          <button onClick={onClose} className="text-lg" style={{ color: 'var(--c-muted)' }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+      {children}
+    </FormSheet>
   )
 }
 
 export function FRow({ label, children }) {
   return (
     <div className="space-y-1">
-      <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{label}</p>
+      <p className="form-label" style={{ marginBottom: 0 }}>{label}</p>
       {children}
     </div>
   )

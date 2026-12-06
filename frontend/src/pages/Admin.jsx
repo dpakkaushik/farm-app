@@ -13,6 +13,8 @@ import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
 import { polygonAcres } from '../components/MapPicker'
 import PlotDrawScreen from '../components/PlotDrawScreen'
+import FormSheet from '../components/FormSheet'
+import PageHeader from '../components/PageHeader'
 import { cornersFromPlot } from '../lib/plotCorners'
 import { detailsError, resolveAreaAcres, saveBlock } from '../lib/plotDraft'
 
@@ -53,10 +55,7 @@ export default function Admin() {
   const tab = adminTabFor(section, location.search)
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
-      <div className="shrink-0 px-4 pt-4 pb-3 border-b border-[var(--c-border)]">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--c-faint)]">Masters</p>
-        <h2 className="text-lg font-bold text-[var(--c-text)]">{tab}</h2>
-      </div>
+      <PageHeader eyebrow="Masters" title={tab} />
       <div className="flex-1 overflow-y-auto">
         {tab === 'Crops'     && <CropsMaster />}
         {tab === 'Cycles'    && <CyclesMaster />}
@@ -143,8 +142,7 @@ function CropsMaster() {
       </button>
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">{form.id ? 'Edit Crop' : 'New Crop'}</p>
+        <FormSheet title={form.id ? 'Edit crop' : 'New crop'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Crop">
             <SelectField
               className="finput"
@@ -294,7 +292,7 @@ function CropsMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {cropMaster.map(c => {
@@ -395,8 +393,7 @@ function InventoryMaster() {
       </button>
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">{form.id ? 'Edit Item' : 'New Item'}</p>
+        <FormSheet title={form.id ? 'Edit item' : 'New inventory item'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="e.g. DAP"
               value={form.name || ''} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -429,7 +426,7 @@ function InventoryMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {inventoryMaster.map(i => (
@@ -515,8 +512,7 @@ function ActivityTypesMaster() {
       </button>
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">New Activity Type</p>
+        <FormSheet title="New activity type" onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="e.g. Land Levelling"
               value={form.label} onChange={e => setForm(p => ({ ...p, label: e.target.value }))}
@@ -539,7 +535,7 @@ function ActivityTypesMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {customTypes.map(a => (
@@ -816,8 +812,8 @@ function LabourMaster() {
           <Plus size={14} /> Add Staff Member
         </button>
         {form !== null && (
-          <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-            <p className="text-xs font-bold text-[#8A9A5B]">{form.id ? 'Edit Staff' : 'New Staff Member'}</p>
+          <FormSheet title={form.id ? 'Edit staff member' : 'New staff member'}
+            onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
             <div className="grid grid-cols-2 gap-2">
               <FRow label="Full name">
                 <input className="finput" placeholder="e.g. Suresh Sharma"
@@ -859,7 +855,7 @@ function LabourMaster() {
               </button>
               <button onClick={() => { setForm(null); setPhotoFile(null) }} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
             </div>
-          </div>
+          </FormSheet>
         )}
         {permanentStaff.map(s => (
           <PersonCard key={s.id}
@@ -885,8 +881,8 @@ function LabourMaster() {
           <Plus size={14} /> Add Regular Labourer
         </button>
         {form !== null && (
-          <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-            <p className="text-xs font-bold text-[#8A9A5B]">{form.id ? 'Edit Labourer' : 'New Regular Labourer'}</p>
+          <FormSheet title={form.id ? 'Edit labourer' : 'New regular labourer'}
+            onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
             <FRow label="Full name">
               <input className="finput" placeholder="e.g. Ramesh Kumar"
                 value={form.name || ''} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -922,7 +918,7 @@ function LabourMaster() {
               </button>
               <button onClick={() => { setForm(null); setPhotoFile(null) }} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
             </div>
-          </div>
+          </FormSheet>
         )}
         {regularLabourers.map(l => (
           <PersonCard key={l.id}
@@ -955,8 +951,7 @@ function LabourMaster() {
           </button>
 
           {advForm !== null && (
-            <div className="bg-[var(--c-nav)] rounded-2xl border border-[#BA7517]/30 p-4 space-y-3">
-              <p className="text-xs font-bold text-[#BA7517]">New Salary Advance</p>
+            <FormSheet title="New salary advance" onClose={() => { if (!saving) setAdvForm(null) }}>
               <FRow label="Person">
                 <SelectField className="finput" value={advForm.labourerId} onChange={e => setAdvForm(p => ({ ...p, labourerId: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
                   <option value="" style={{ background: 'var(--c-surface)' }}>Select…</option>
@@ -992,7 +987,7 @@ function LabourMaster() {
                 </button>
                 <button onClick={() => setAdvForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
               </div>
-            </div>
+            </FormSheet>
           )}
 
           {advances.length === 0 ? (
@@ -1306,7 +1301,7 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
           </button>
         </div>
         {hForm && (
-          <div className="bg-[var(--c-nav)] rounded-2xl border border-[#7B2D8B]/30 p-4 space-y-3 mb-2">
+          <FormSheet title="New public holiday" onClose={() => { if (!hSaving) setHForm(null) }}>
             <div className="grid grid-cols-2 gap-2">
               <FRow label="Date">
                 <input type="date" className="finput" value={hForm.date} onChange={e => setHForm(p => ({ ...p, date: e.target.value }))} style={{ colorScheme: 'dark' }} />
@@ -1323,7 +1318,7 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
               </button>
               <button onClick={() => setHForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
             </div>
-          </div>
+          </FormSheet>
         )}
         {publicHolidays.length === 0
           ? <p className="text-[12px] text-[var(--c-faint)] text-center py-2">No public holidays added</p>
@@ -1456,10 +1451,8 @@ function PlotsMaster() {
       </button>
 
       {form !== null && step === STEPS.DETAILS && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">
-            {form.id ? 'Edit Plot' : 'New Plot'} <span className="font-normal text-[var(--c-faint)]">· step 1 of 2</span>
-          </p>
+        <FormSheet title={form.id ? 'Edit plot' : 'New plot'} subtitle="Step 1 of 2 · details"
+          onClose={() => { if (!saving) closeForm() }}>
 
           <div className="grid grid-cols-2 gap-2">
             <FRow label="Plot name">
@@ -1501,7 +1494,7 @@ function PlotsMaster() {
             </button>
             <button onClick={closeForm} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {form !== null && step === STEPS.DRAW && (
@@ -1649,8 +1642,7 @@ export function UsersMaster() {
       </button>
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">New User</p>
+        <FormSheet title="New user" onClose={() => { if (!saving) setForm(null) }}>
           <div className="grid grid-cols-2 gap-2">
             <FRow label="Full name">
               <input className="finput" placeholder="Ramesh Kumar"
@@ -1692,7 +1684,7 @@ export function UsersMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {users.map(user => {
@@ -1975,7 +1967,7 @@ function Toast({ msg, type = 'success' }) {
   const bg   = type === 'warn' ? '#BA7517' : '#8A9A5B'
   const Icon = type === 'warn' ? AlertTriangle : CheckCircle2
   return (
-    <div className="fixed bottom-24 left-4 right-4 px-4 py-3 rounded-2xl text-sm font-medium text-[var(--c-text)] shadow-xl z-50 flex items-center gap-2"
+    <div className="fixed bottom-24 left-4 right-4 px-4 py-3 rounded-2xl text-sm font-medium text-[var(--c-text)] shadow-xl z-[60] flex items-center gap-2"
       style={{ background: bg }}>
       <Icon size={16} /> {msg}
     </div>
@@ -2054,8 +2046,7 @@ function BuyersMaster() {
         options={[['all', 'All buyers'], ...BUYER_CATEGORIES.map(cat => [cat.key, `${cat.emoji} ${cat.label}`])]} />
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">{form.id ? 'Edit Buyer' : 'New Buyer'}</p>
+        <FormSheet title={form.id ? 'Edit buyer' : 'New buyer'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="Buyer / mill name"
               value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -2096,7 +2087,7 @@ function BuyersMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {visible.map(b => {
@@ -2180,22 +2171,7 @@ function PartnersMaster() {
 
       {partners.map(p => (
         <div key={p.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4">
-          {editRow?.id === p.id ? (
-            <div className="space-y-2">
-              <input className="finput" value={editRow.name}
-                onChange={e => setEditRow(r => ({ ...r, name: e.target.value }))}
-                autoFocus />
-              <div className="flex gap-2">
-                <button onClick={save} disabled={saving}
-                  className="flex-1 py-2 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
-                  {saving ? 'Saving…' : 'Save'}
-                </button>
-                <button onClick={() => setEditRow(null)}
-                  className="px-4 py-2 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
-              </div>
-            </div>
-          ) : (
-            <div>
+          <div>
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[var(--c-text)]">{p.name}</p>
                 <button onClick={() => setEditRow({ id: p.id, name: p.name })}
@@ -2214,9 +2190,26 @@ function PartnersMaster() {
                 </div>
               ))}
             </div>
-          )}
         </div>
       ))}
+
+      {editRow && (
+        <FormSheet title="Edit partner" onClose={() => { if (!saving) setEditRow(null) }}>
+          <FRow label="Name">
+            <input className="finput" value={editRow.name}
+              onChange={e => setEditRow(r => ({ ...r, name: e.target.value }))}
+              autoFocus />
+          </FRow>
+          <div className="flex gap-2">
+            <button onClick={save} disabled={saving}
+              className="flex-1 py-2.5 bg-[#8A9A5B] text-[var(--c-text)] text-xs font-bold rounded-xl disabled:opacity-40">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button onClick={() => setEditRow(null)}
+              className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+          </div>
+        </FormSheet>
+      )}
 
       {partners.length === 0 && <p className="text-xs text-[var(--c-faint)] text-center py-6">No partners loaded.</p>}
       {toast && <Toast msg={toast.m} type={toast.type} />}
@@ -2334,8 +2327,7 @@ function CyclesMaster() {
       </button>
 
       {form !== null && (
-        <div className="bg-[var(--c-nav)] rounded-2xl border border-[#8A9A5B]/30 p-4 space-y-3">
-          <p className="text-xs font-bold text-[#8A9A5B]">New Crop Cycle</p>
+        <FormSheet title="New crop cycle" onClose={() => { if (!saving) setForm(null) }}>
 
           <FRow label="Plot (empty plots only)">
             <SelectField className="finput" value={form.plotId || ''} onChange={e => setForm(p => ({ ...p, plotId: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
@@ -2412,7 +2404,7 @@ function CyclesMaster() {
             </button>
             <button onClick={() => setForm(null)} className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
           </div>
-        </div>
+        </FormSheet>
       )}
 
       {activeCycles.length > 0 && (
@@ -2437,34 +2429,10 @@ function CyclesMaster() {
                   {/* Cycles sown before the farm joined can carry pre-app spend
                       (crop_cycles.opening_cost) — editable right here. */}
                   {farmJoined && c.sowDate < farmJoined.slice(0, 10) && (
-                    editCost?.cycleId === c.id ? (
-                      <div className="mt-1.5">
-                        {editCost.itemised ? (
-                          <div className="rounded-xl p-2.5 mb-2" style={{ background: 'var(--c-ghost)' }}>
-                            <OpeningCostBreakup value={editCost.lines}
-                              onChange={lines => setEditCost(ec => ({ ...ec, lines }))} />
-                          </div>
-                        ) : (
-                          <input type="number" min="0" inputMode="decimal" autoFocus
-                            className="finput mb-2" style={{ width: '130px', padding: '4px 8px', fontSize: '13px' }}
-                            placeholder="Spent before app ₹"
-                            value={editCost.value}
-                            onChange={e => setEditCost(ec => ({ ...ec, value: e.target.value }))} />
-                        )}
-                        <div className="flex items-center gap-1.5">
-                          <button onClick={saveOpeningCost}
-                            className="px-2.5 py-1 text-[12px] font-bold rounded-lg"
-                            style={{ background: '#8A9A5B', color: '#fff' }}>Save</button>
-                          <button onClick={() => setEditCost(null)}
-                            className="px-1.5 py-1 text-[12px] rounded-lg text-[var(--c-muted)]">✕</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button onClick={() => openCostEditor(c)}
-                        className="mt-1 text-[12px] font-semibold" style={{ color: '#BA7517' }}>
-                        Spent before app: {c.openingCost != null ? `₹${Number(c.openingCost).toLocaleString('en-IN')}` : 'not set'} · edit
-                      </button>
-                    )
+                    <button onClick={() => openCostEditor(c)}
+                      className="mt-1 text-[12px] font-semibold" style={{ color: '#BA7517' }}>
+                      Spent before app: {c.openingCost != null ? `₹${Number(c.openingCost).toLocaleString('en-IN')}` : 'not set'} · edit
+                    </button>
                   )}
                 </div>
                 <button onClick={() => handleEndCycle(c)}
@@ -2491,6 +2459,37 @@ function CyclesMaster() {
           })}
         </div>
       )}
+
+      {editCost && (() => {
+        const ec    = cropCycles.find(c => c.id === editCost.cycleId)
+        const eCrop = ec && cropMaster.find(cr => cr.id === ec.cropId)
+        return (
+          <FormSheet title="Spent before the app"
+            subtitle={ec ? `${ec.plotLabel} — ${eCrop?.name || 'Unknown'}` : undefined}
+            onClose={() => setEditCost(null)}>
+            {editCost.itemised ? (
+              <div className="rounded-xl p-2.5" style={{ background: 'var(--c-ghost)' }}>
+                <OpeningCostBreakup value={editCost.lines}
+                  onChange={lines => setEditCost(ec => ({ ...ec, lines }))} />
+              </div>
+            ) : (
+              <FRow label="Amount (₹)">
+                <input type="number" min="0" inputMode="decimal" autoFocus
+                  className="finput"
+                  placeholder="Spent before app ₹"
+                  value={editCost.value}
+                  onChange={e => setEditCost(ec => ({ ...ec, value: e.target.value }))} />
+              </FRow>
+            )}
+            <div className="flex gap-2">
+              <button onClick={saveOpeningCost}
+                className="flex-1 py-2.5 bg-[#8A9A5B] text-white text-xs font-bold rounded-xl">Save</button>
+              <button onClick={() => setEditCost(null)}
+                className="px-4 py-2.5 bg-[var(--c-ghost)] text-[var(--c-sub)] text-xs rounded-xl">Cancel</button>
+            </div>
+          </FormSheet>
+        )
+      })()}
 
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast} type={toastType} />}
