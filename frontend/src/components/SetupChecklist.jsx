@@ -5,6 +5,7 @@ import { X, ChevronLeft, ChevronRight, Package, Sprout, Check, Wallet, Store, Tr
 import { useAppStore } from '../store'
 import { useAuthStore, isAdmin, getActiveFarmRole } from '../store/auth'
 import useBackClose from '../hooks/useBackClose'
+import SheetIcon from './SheetIcon'
 
 // Mid-year onboarding (docs/PLAN-mid-year-onboarding.md). A farm that signs up
 // mid-season already has stock in the store and crops in the ground — some near
@@ -176,7 +177,7 @@ function Sheet({ onClose, children }) {
     <div className="fixed inset-0 z-[70] flex items-end justify-center">
       <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.5)' }} onClick={onClose} />
       <div className="relative w-full overflow-y-auto rounded-t-2xl"
-        style={{ maxWidth: '480px', maxHeight: '90dvh', background: 'var(--c-nav)',
+        style={{ maxWidth: '480px', maxHeight: 'calc(90dvh / var(--zoom, 1))', background: 'var(--c-nav)',
                  paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)' }}>
         {children}
       </div>
@@ -185,17 +186,18 @@ function Sheet({ onClose, children }) {
   )
 }
 
-function SheetHeader({ title, sub, onBack, onClose }) {
+function SheetHeader({ title, sub, icon, onBack, onClose }) {
   return (
-    <div className="sticky top-0 z-10 flex items-start gap-2 px-4 pt-4 pb-3 border-b"
+    <div className="sticky top-0 z-10 flex items-center gap-2.5 px-4 pt-4 pb-3 border-b"
       style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
       {onBack && (
         <button onClick={onBack} className="p-1 -ml-1 shrink-0" style={{ color: 'var(--c-muted)' }} aria-label="Back">
           <ChevronLeft size={18} />
         </button>
       )}
+      <SheetIcon title={title} icon={icon} />
       <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-bold" style={{ color: 'var(--c-text)' }}>{title}</p>
+        <p className="font-display text-[17px] font-extrabold leading-snug" style={{ color: 'var(--c-text)' }}>{title}</p>
         {sub && <p className="text-[13px] mt-0.5 leading-snug" style={{ color: 'var(--c-muted)' }}>{sub}</p>}
       </div>
       <button onClick={onClose} className="p-1 shrink-0" style={{ color: 'var(--c-faint)' }} aria-label="Close">
@@ -259,7 +261,7 @@ function MenuView({ done, goLiveDate, onPick, onCycles, onLedger, onLabour, onGo
   const count = rows.filter(r => r.done).length
   return (
     <>
-      <SheetHeader title="Opening balances"
+      <SheetHeader title="Opening Balances"
         sub={goLiveDate ? `As of ${goLiveDate} · ${count} of ${rows.length} set` : 'Start with cash & bank — it sets the date'}
         onClose={onClose} />
       <div className="p-4 flex flex-col gap-2">
@@ -334,7 +336,7 @@ function StockForm({ items, purchases, onBack, onSave, onDone }) {
 
   return (
     <>
-      <SheetHeader title="Opening stock" onBack={onBack} onClose={onDone}
+      <SheetHeader title="Opening Stock" onBack={onBack} onClose={onDone}
         sub="On your go-live date, not today" />
       <DontDoubleCount />
       {error && <ErrorBox>{error}</ErrorBox>}
@@ -413,7 +415,7 @@ function CashForm({ opening, accounts = [], onBack, onSave, onSaveAccount, onDon
 
   return (
     <>
-      <SheetHeader title="Cash & bank" onBack={onBack} onClose={onDone}
+      <SheetHeader title="Cash & Bank" icon={Wallet} onBack={onBack} onClose={onDone}
         sub="What each account held on go-live" />
       {error && <ErrorBox>{error}</ErrorBox>}
       <div className="px-4 pt-3 flex flex-col gap-3">
@@ -471,7 +473,7 @@ function BuyersForm({ buyers, goLiveDate, onBack, onSave, onDone }) {
 
   return (
     <>
-      <SheetHeader title="Buyer balances" onBack={onBack} onClose={onDone}
+      <SheetHeader title="Buyer Balances" onBack={onBack} onClose={onDone}
         sub="Unpaid crop taken before go-live" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {active.length === 0 ? (

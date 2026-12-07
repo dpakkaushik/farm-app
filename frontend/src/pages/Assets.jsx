@@ -20,6 +20,8 @@ import AssetSheet from './assets/AssetSheet'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
 import FormSheet from '../components/FormSheet'
+import { Tractor, Package } from 'lucide-react'
+import EmptyState from '../components/EmptyState'
 
 // LOCAL date parts — toISOString() is yesterday on an Indian evening.
 const TODAY = localIsoDate()
@@ -53,7 +55,7 @@ function PurchaseSource({ f, u, vendors, billFile, setBillFile }) {
             u('vendorId', e.target.value); u('vendorName', v?.name || '')
           }}
           style={{ background: 'var(--c-ghost)' }}>
-          <option value="">Nobody — already owned / cash purchase</option>
+          <option value="">Nobody (owned / cash)</option>
           {(vendors || []).filter(v => v.is_active).map(v => (
             <option key={v.id} value={v.id}>{v.name}</option>
           ))}
@@ -61,16 +63,15 @@ function PurchaseSource({ f, u, vendors, billFile, setBillFile }) {
       </FRow>
       {f.vendorId && (
         <>
-          <FRow label="Invoice No. (optional)">
+          <FRow label="Invoice No.">
             <input className={inp} placeholder="e.g. 4237" value={f.invoiceNo || ''}
               onChange={e => u('invoiceNo', e.target.value)} />
           </FRow>
-          <FRow label="Bill (photo or PDF, optional)">
+          <FRow label="Bill Photo">
             <FilePicker accept="image/*,application/pdf" file={billFile} onFile={setBillFile} />
           </FRow>
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-            This adds the full amount to that party's ledger. Settle it from
-            Ledger → Vendor Khata, the same as any other bill.
+            Adds the full amount to their Vendor Khata.
           </p>
         </>
       )}
@@ -78,11 +79,11 @@ function PurchaseSource({ f, u, vendors, billFile, setBillFile }) {
   )
 }
 
-function Modal({ title, subtitle, onClose, children }) {
+function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose}>
       {children}
     </FormSheet>
   )
@@ -120,7 +121,7 @@ function EditMachineryModal({ item, onClose, onSave, saving }) {
   })
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
   return (
-    <Modal title={`Edit ${item.name}`} onClose={onClose}>
+    <Modal title="Edit Machine" subtitle={item.name} icon={Tractor} iconColor="#4169E1" onClose={onClose}>
       <FRow label="Name"><input className={inp} value={f.name} onChange={e => u('name', e.target.value)} /></FRow>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Type">
@@ -135,14 +136,14 @@ function EditMachineryModal({ item, onClose, onSave, saving }) {
         </FRow>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <FRow label="Make / Brand"><input className={inp} placeholder="e.g. John Deere" value={f.make} onChange={e => u('make', e.target.value)} /></FRow>
+        <FRow label="Make"><input className={inp} placeholder="e.g. John Deere" value={f.make} onChange={e => u('make', e.target.value)} /></FRow>
         <FRow label="Model"><input className={inp} placeholder="e.g. 575 DI" value={f.model} onChange={e => u('model', e.target.value)} /></FRow>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
-        <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+        <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
       </div>
-      <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+      <FRow label="Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       <label className="flex items-center gap-2 cursor-pointer py-1">
         <input type="checkbox" checked={f.requiresDiesel} onChange={e => u('requiresDiesel', e.target.checked)} className="w-4 h-4 accent-[#8A9A5B]" />
         <span className="text-sm" style={{ color: 'var(--c-text)' }}>⛽ Requires diesel</span>
@@ -164,7 +165,7 @@ function EditFarmAssetModal({ item, onClose, onSave, saving }) {
   })
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
   return (
-    <Modal title={`Edit ${item.name}`} onClose={onClose}>
+    <Modal title="Edit Asset" subtitle={item.name} icon={Package} iconColor="#BA7517" onClose={onClose}>
       <FRow label="Name"><input className={inp} value={f.name} onChange={e => u('name', e.target.value)} /></FRow>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Category">
@@ -180,9 +181,9 @@ function EditFarmAssetModal({ item, onClose, onSave, saving }) {
       </div>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
-        <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+        <FRow label="Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       </div>
-      <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+      <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
       <button onClick={() => onSave(f)} disabled={saving || !f.name} className="w-full btn-primary">
         {saving ? 'Saving…' : 'Save'}
@@ -196,8 +197,8 @@ function DisposeModal({ item, onClose, onConfirm, saving }) {
   const [form, setForm] = useState({ type: 'scrapped', date: TODAY, amount: '', buyer: '', notes: '' })
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
   return (
-    <Modal title={`Dispose: ${item.name}`} onClose={onClose}>
-      <FRow label="Disposal Type">
+    <Modal title="Sell or Scrap" subtitle={item.name} onClose={onClose}>
+      <FRow label="Type">
         <SegPicker value={form.type} options={[['scrapped','🗑 Scrapped'],['sold','💰 Sold']]} onChange={v => f('type', v)} danger />
       </FRow>
       <FRow label="Date"><input type="date" className={inp} value={form.date} onChange={e => f('date', e.target.value)} /></FRow>
@@ -232,10 +233,10 @@ function AddMachineryModal({ onClose, onConfirm, saving, vendors, moneyFields })
         </FRow>
         <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
       </div>
-      <FRow label="Make / Brand"><input className={inp} placeholder="e.g. John Deere" value={f.make} onChange={e => u('make', e.target.value)} /></FRow>
+      <FRow label="Make"><input className={inp} placeholder="e.g. John Deere" value={f.make} onChange={e => u('make', e.target.value)} /></FRow>
       <div className="grid grid-cols-2 gap-3">
-        <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
-        <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+        <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+        <FRow label="Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       </div>
       <label className="flex items-center gap-2 cursor-pointer py-1">
         <input type="checkbox" checked={f.requiresDiesel} onChange={e => u('requiresDiesel', e.target.checked)} className="w-4 h-4 accent-[#8A9A5B]" />
@@ -257,7 +258,7 @@ function AddFarmAssetModal({ onClose, onConfirm, saving, vendors, moneyFields })
   const [billFile, setBillFile] = useState(null)
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
   return (
-    <Modal title="Add Farm Asset" onClose={onClose}>
+    <Modal title="Add Asset" icon={Package} iconColor="#BA7517" onClose={onClose}>
       <FRow label="Name *"><input className={inp} placeholder="e.g. Water Tank 500L" value={f.name} onChange={e => u('name', e.target.value)} /></FRow>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Category">
@@ -268,8 +269,8 @@ function AddFarmAssetModal({ onClose, onConfirm, saving, vendors, moneyFields })
         <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
-        <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+        <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+        <FRow label="Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       </div>
       {moneyFields && <PurchaseSource f={f} u={u} vendors={vendors} billFile={billFile} setBillFile={setBillFile} />}
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
@@ -311,9 +312,7 @@ function RegisterTab({ items, kind, stats, onOpen, onPhoto, onAdd, onIssueDiesel
           <AssetCard key={item.id} item={item} kind={kind} onOpen={onOpen} onPhoto={onPhoto} onIssueDiesel={onIssueDiesel} />
         ))}
         {list.length === 0 && (
-          <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>
-            {kind === 'machinery' ? 'No machinery' : 'No assets'}
-          </p>
+          <EmptyState icon={kind === 'machinery' ? Tractor : Package} title={kind === 'machinery' ? 'No machinery' : 'No assets'} />
         )}
       </div>
     </div>

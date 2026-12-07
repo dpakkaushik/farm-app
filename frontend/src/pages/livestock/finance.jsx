@@ -11,7 +11,8 @@
 // walking to Today. Shared spend — a feed bill with no single animal against
 // it — still shows on both earning faces, marked Shared.
 import React, { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Trash2, Receipt, TrendingUp } from 'lucide-react'
+import EmptyState from '../../components/EmptyState'
 import { useAppStore } from '../../store'
 import Attachment from '../../components/Attachment'
 import AddButton from '../../components/AddButton'
@@ -169,7 +170,7 @@ export default function FinanceTab({ animals, face, mode }) {
           {filters}
           {noMatch}
           {livestockExpenses.length === 0
-            ? <p className="text-center text-sm py-6" style={{ color: 'var(--c-muted)' }}>No expenses recorded</p>
+            ? <EmptyState compact icon={Receipt} title="No expenses yet" />
             : shown.map(e => {
                 const [, emoji, label] = catInfo(e.category)
                 const animal = name(e.livestockId)
@@ -204,7 +205,7 @@ export default function FinanceTab({ animals, face, mode }) {
           {filters}
           {noMatch}
           {revenue.length === 0 ? (
-            <p className="text-center text-sm py-6" style={{ color: 'var(--c-muted)' }}>No revenue recorded</p>
+            <EmptyState compact icon={TrendingUp} title="No revenue yet" />
           ) : (
             shown.map(r => {
               const [, emoji, label] = revInfo(r.revenueType)

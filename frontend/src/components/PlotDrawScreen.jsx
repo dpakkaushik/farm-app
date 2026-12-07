@@ -54,7 +54,7 @@ export default function PlotDrawScreen({
     <div className="fixed inset-0 z-50 flex flex-col" style={{ background: 'var(--c-bg)' }}>
 
       <div className="shrink-0 flex items-center gap-2 px-2 pb-2 border-b"
-        style={{ paddingTop: 'calc(8px + env(safe-area-inset-top, 0px))', background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
+        style={{ paddingTop: 'calc(8px + var(--sat))', background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
         <button type="button" onClick={onBack} aria-label="Back to plot details"
           className="w-9 h-9 flex items-center justify-center rounded-xl shrink-0" style={{ color: 'var(--c-text)' }}>
           <ChevronLeft size={22} />

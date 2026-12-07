@@ -14,9 +14,9 @@ import BottomSheet from './BottomSheet'
 //
 // A tap on the dim backdrop does NOT close a form by default — a mis-tap must
 // not throw away a half-filled entry. ✕ and the back gesture always close it.
-export default function FormSheet({ title, subtitle, onClose, children, footer, maxHeight = '92vh', z, dismissOnBackdrop = false }) {
+export default function FormSheet({ title, subtitle, icon, iconColor, onClose, children, footer, maxHeight = '92vh', z, dismissOnBackdrop = false }) {
   return (
-    <BottomSheet title={title} subtitle={subtitle} onClose={onClose} footer={footer} maxHeight={maxHeight} z={z}
+    <BottomSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose} footer={footer} maxHeight={maxHeight} z={z}
       dismissOnBackdrop={dismissOnBackdrop}>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-4 pb-5 space-y-3.5">
         {children}

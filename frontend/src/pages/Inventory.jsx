@@ -26,6 +26,7 @@ import { MACHINE_TYPES, ASSET_CATS } from './Assets'
 import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
 import FormSheet from '../components/FormSheet'
+import EmptyState from '../components/EmptyState'
 
 const TODAY_STR = localToday()
 // A bill line lands in one of three registers. Stock is consumed; machinery and
@@ -327,7 +328,7 @@ export default function Inventory() {
             )
           })}
           {items.length === 0 && (
-            <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>Nothing in this category</p>
+            <EmptyState icon={Package} title="Nothing here" />
           )}
       </div>
 
@@ -349,7 +350,7 @@ export default function Inventory() {
       {logView && (
         <div className="fixed inset-0 z-50 flex flex-col" style={{ background: 'var(--c-bg)' }}>
           <div className="shrink-0 flex items-center gap-2 px-4 pb-3 border-b"
-            style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
+            style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingTop: 'calc(0.75rem + var(--sat))' }}>
             {/* A back arrow, not a ✕: this is a drill-down into the register,
                 not a modal you dismiss. */}
             <button onClick={() => setLogView(null)} aria-label="Back"
@@ -376,7 +377,7 @@ export default function Inventory() {
 
       {/* ── BILL PURCHASE MODAL ── */}
       {modal === 'bill' && (
-        <Modal title="New Purchase Bill" onClose={() => setModal(null)}>
+        <Modal title="New Purchase" onClose={() => setModal(null)}>
           <div className="space-y-3">
             {/* Bill header — two dates, and they are not the same thing. The entry
                 date is stamped by the database and shown read-only so it is clear
@@ -387,20 +388,13 @@ export default function Inventory() {
               <FRow label="Entry Date">
                 <input className="finput" value={fmtBillDate(TODAY_STR)} readOnly tabIndex={-1}
                   style={{ opacity: 0.55, cursor: 'default' }} />
-                <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--c-faint)' }}>
-                  Today — recorded for you.
-                </p>
               </FRow>
               <FRow label="Bill Date *">
                 <input type="date" className="finput" value={billMeta.date} max={TODAY_STR}
                   onChange={e => bm('date', e.target.value)} style={{ colorScheme: 'dark' }} />
-                {billMeta.date ? (
-                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--c-faint)' }}>
-                    The date printed on the bill.
-                  </p>
-                ) : (
+                {!billMeta.date && (
                   <p className="text-[11px] mt-1 leading-snug" style={{ color: '#BA7517' }}>
-                    Read it off the bill.{' '}
+                    From the bill ·{' '}
                     <button type="button" onClick={() => bm('date', TODAY_STR)}
                       className="underline font-semibold">Bill is from today</button>
                   </p>
@@ -426,7 +420,7 @@ export default function Inventory() {
                     <input className="finput mt-1.5" placeholder="Shop name"
                       value={billMeta.vendor} onChange={e => bm('vendor', e.target.value)} />
                     <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--c-faint)' }}>
-                      Added to your vendors, so this bill shows as money owed to them.
+                      Saved as a new vendor.
                     </p>
                   </>
                 )}
@@ -446,7 +440,7 @@ export default function Inventory() {
             {/* Line items */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-[var(--c-sub)]">Items Purchased</p>
+                <p className="text-xs font-semibold text-[var(--c-sub)]">Items</p>
                 <p className="text-[12px] text-[var(--c-faint)]">{billLines.length} row{billLines.length > 1 ? 's' : ''}</p>
               </div>
 
@@ -555,13 +549,13 @@ export default function Inventory() {
             )}
 
             {/* Bill attachment */}
-            <FRow label="Attach Bill (photo or PDF)">
+            <FRow label="Bill Photo">
               <FilePicker accept="image/*,application/pdf" file={billFile} onFile={setBillFile} />
             </FRow>
 
             <button onClick={confirmBill} disabled={saving}
               className="w-full btn-primary">
-              {saving ? 'Saving…' : 'Confirm Purchase Bill'}
+              {saving ? 'Saving…' : 'Save Bill'}
             </button>
           </div>
         </Modal>
@@ -569,7 +563,7 @@ export default function Inventory() {
 
       {/* ── ISSUE MODAL ── */}
       {modal === 'issue' && selected && (
-        <Modal title={`Issue — ${selected.name}`} onClose={() => setModal(null)}>
+        <Modal title={`Issue — ${selected.name}`} icon={ArrowRightLeft} iconColor="#4169E1" onClose={() => setModal(null)}>
           <div className="space-y-3">
             <div className={`rounded-xl px-3 py-2 border text-xs ${
               selected.currentStock === 0 ? 'bg-[#E24B4A]/10 border-[#E24B4A]/30 text-[#E24B4A]'
@@ -579,7 +573,7 @@ export default function Inventory() {
               {' '}· WAC: <span className="font-bold text-[var(--c-text)]">₹{selected.costPerUnit}/{selected.unit}</span>
             </div>
 
-            <FRow label="Issue To (tap to select plots)">
+            <FRow label="Plots">
               <div className="flex flex-wrap gap-2">
                 {plots.map(p => {
                   const sel = (form.plotIds || []).includes(p.id)
@@ -598,12 +592,12 @@ export default function Inventory() {
                 })}
               </div>
               {(form.plotIds || []).length === 0 && (
-                <p className="text-[12px] text-[var(--c-faint)] mt-1.5">No plots selected — will be recorded as General Use</p>
+                <p className="text-[12px] text-[var(--c-faint)] mt-1.5">None picked = General Use</p>
               )}
             </FRow>
 
             {selected.category === 'fuel' && (
-              <FRow label="Machine (for diesel tracking)">
+              <FRow label="Machine">
                 <SelectField className="finput" value={form.machineryId || ''} onChange={e => f('machineryId', e.target.value)} style={{ background: 'var(--c-surface)' }}>
                   <option value="" style={{ background: 'var(--c-surface)' }}>No machine / general</option>
                   {(machineryMaster || []).filter(m => m.requiresDiesel).map(m => (
@@ -651,7 +645,7 @@ export default function Inventory() {
             </div>
 
             <FRow label="Purpose">
-              <input className="finput" placeholder="e.g. Top dressing, basal dose" value={form.purpose || ''} onChange={e => f('purpose', e.target.value)} />
+              <input className="finput" placeholder="e.g. Top dressing" value={form.purpose || ''} onChange={e => f('purpose', e.target.value)} />
             </FRow>
 
             {issueQty > 0 && !qtyOverStock && (
@@ -953,7 +947,7 @@ function PurchaseLogs({ purchases, inventoryMaster, initialQuery }) {
         actions={[{ icon: Download, label: 'Download CSV', onClick: download }]} />
       <LogFilters rows={rows} defs={CAT_CHIPS} placeholder="Item, vendor, bill no." {...flt} />
 
-      {months.length === 0 && <p className="text-center text-[var(--c-faint)] text-sm py-8">No purchases</p>}
+      {months.length === 0 && <EmptyState compact icon={ShoppingCart} title="No purchases" />}
       {months.map(m => (
         <div key={m.key} className="space-y-2">
           <GroupHead label={m.label} total={m.total} tone="#8A9A5B" />
@@ -1044,7 +1038,7 @@ function IssueLogs({ issues, inventoryMaster, plots, initialQuery }) {
         actions={[{ icon: Download, label: 'Download CSV', onClick: download }]} />
       <LogFilters rows={rows} defs={STAGE_CHIPS} placeholder="Item, plot, purpose" {...flt} />
 
-      {days.length === 0 && <p className="text-center text-[var(--c-faint)] text-sm py-8">No issues</p>}
+      {days.length === 0 && <EmptyState compact icon={ArrowRightLeft} title="No issues" />}
       {days.map(d => (
         <div key={d.key} className="space-y-1.5">
           <GroupHead label={d.label} total={d.total} tone="#4169E1" />
@@ -1078,11 +1072,11 @@ function IssueLogs({ issues, inventoryMaster, plots, initialQuery }) {
 
 
 // ── Shared ────────────────────────────────────────────────────────────────────
-function Modal({ title, subtitle, onClose, children }) {
+function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose} dismissOnBackdrop>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose} dismissOnBackdrop>
       {children}
     </FormSheet>
   )

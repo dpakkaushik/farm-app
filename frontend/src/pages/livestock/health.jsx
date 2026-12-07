@@ -14,6 +14,7 @@
 import React, { useState } from 'react'
 import { Trash2, Stethoscope, AlertTriangle, CheckCircle2, X } from 'lucide-react'
 import FilterSelect from '../../components/FilterSelect'
+import EmptyState from '../../components/EmptyState'
 import AddButton from '../../components/AddButton'
 import StatGrid from '../../components/StatGrid'
 import { CardThumb, CardChip } from '../../components/RegisterCard'
@@ -181,7 +182,7 @@ export function AddHealthModal({ animals, preselect, onClose, onConfirm, saving 
   const flock  = picked ? isPoultry(picked) : animals.length > 0 && animals.every(isPoultry)
 
   return (
-    <Modal title="Log a vet visit" subtitle={picked ? animalLabel(picked) : undefined} onClose={onClose}>
+    <Modal title="Log Vet Visit" subtitle={picked ? animalLabel(picked) : undefined} onClose={onClose}>
       <FRow label={flock ? 'Flock *' : 'Animal *'}>
         <SelectField className={inp} value={f.livestockId} onChange={e => u('livestockId', e.target.value)}>
           <option value="">— Select —</option>
@@ -195,7 +196,7 @@ export function AddHealthModal({ animals, preselect, onClose, onConfirm, saving 
         <input type="date" className={inp} value={f.date} onChange={e => u('date', e.target.value)} />
       </FRow>
 
-      <FRow label={flock ? 'Flock after this visit' : 'Condition after this visit'}>
+      <FRow label={flock ? 'Flock After' : 'Condition After'}>
         <div className="grid grid-cols-2 gap-2">
           {HEALTH_OPTIONS.map(([v, l]) => (
             <button key={v} onClick={() => u('healthStatus', v)}
@@ -211,18 +212,18 @@ export function AddHealthModal({ animals, preselect, onClose, onConfirm, saving 
         </div>
       </FRow>
 
-      <FRow label="Reason / Symptoms">
-        <input className={inp} placeholder={flock ? 'e.g. 4 birds off feed, vaccination' : 'e.g. Annual vaccination, mild fever'}
+      <FRow label="Symptoms">
+        <input className={inp} placeholder={flock ? 'e.g. Off feed' : 'e.g. Mild fever'}
           value={f.symptoms} onChange={e => u('symptoms', e.target.value)} />
       </FRow>
 
-      <FRow label="Treatment given">
-        <input className={inp} placeholder={flock ? 'e.g. Ranikhet vaccine in water' : 'e.g. FMD + HS vaccine'}
+      <FRow label="Treatment">
+        <input className={inp} placeholder={flock ? 'e.g. Ranikhet vaccine' : 'e.g. FMD vaccine'}
           value={f.treatment} onChange={e => u('treatment', e.target.value)} />
       </FRow>
 
       <div className="grid grid-cols-2 gap-3">
-        <FRow label="Vet name">
+        <FRow label="Vet">
           <input className={inp} placeholder="e.g. Dr. Ramesh"
             value={f.vetName} onChange={e => u('vetName', e.target.value)} />
         </FRow>
@@ -400,10 +401,7 @@ export default function HealthTab({ animals, allAnimals, face, focusId, onLogVis
       )}
 
       {logs.length === 0 ? (
-        <div className="text-center py-8">
-          <Stethoscope size={26} style={{ color: 'var(--c-faint)' }} className="mx-auto mb-2" />
-          <p className="text-sm" style={{ color: 'var(--c-muted)' }}>No vet visits recorded</p>
-        </div>
+        <EmptyState compact icon={Stethoscope} color="#E24B4A" title="No vet visits yet" />
       ) : (
         logs.map(h => (
           <VisitRow key={h.id} log={h}

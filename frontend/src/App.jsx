@@ -26,6 +26,7 @@ import SuperAdmin    from './pages/SuperAdmin'
 import Profile       from './pages/Profile'
 import FarmLogo      from './components/FarmLogo'
 import TopBar        from './components/TopBar'
+import { SkeletonPage } from './components/Skeleton'
 
 const NAV = [
   { to: '/field', label: 'Fields', Icon: Map        },
@@ -73,6 +74,7 @@ export default function App() {
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
   const { mediaItems } = useAppStore()
   const location = useLocation()
+  const firstLoad = useAppStore(s => s.loading && !s.initialized)
   const [mediaUnread, setMediaUnread] = useState(0)
   const [mainEl, setMainEl] = useState(null)   // callback ref — <main> mounts after login
   const ptr = usePullToRefresh(mainEl)
@@ -138,7 +140,7 @@ export default function App() {
   const admin = isAdmin(role)
 
   return (
-    <div className="relative flex flex-col" style={{ height: '100dvh', background: 'var(--c-bg)' }}>
+    <div className="relative flex flex-col" style={{ height: 'calc(100dvh / var(--zoom, 1))', background: 'var(--c-bg)' }}>
 
       {/* Top bar — the profile drawer on the left, the light/dark switch on
           the right (owner, 7 Dec). Everything else lives in the drawer. */}
@@ -151,6 +153,11 @@ export default function App() {
           a page that is scrolled). */}
       <main ref={setMainEl} className="relative flex-1 overflow-hidden min-h-0">
         <PullIndicator distance={ptr.distance} refreshing={ptr.refreshing} />
+        {/* First load: grey shapes in the page's layout, not an empty page that
+            then jumps (17th round). The map draws itself, so not on Field. */}
+        {firstLoad && location.pathname !== '/field' && (
+          <div className="absolute inset-0 z-[5] overflow-hidden" style={{ background: 'var(--c-bg)' }}><SkeletonPage /></div>
+        )}
         <Routes>
           <Route path="/"             element={<Navigate to="/field" replace />} />
           <Route path="/field"        element={<Field />} />

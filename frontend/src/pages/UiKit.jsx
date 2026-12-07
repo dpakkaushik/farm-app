@@ -513,7 +513,7 @@ function PlotDrawDemo() {
 // fail quietly and the sections render empty, which is fine for a layout check.)
 function DrawerDemo() {
   return (
-    <div className="h-full flex flex-col">
+    <div className="relative h-full flex flex-col">
       <TopBar />
       <div className="flex-1 flex items-center justify-center text-sm" style={{ color: 'var(--c-faint)' }}>
         Tap the avatar to open the drawer
@@ -527,7 +527,7 @@ function DrawerDemo() {
 // "fields overlapping with left panel" lived exactly there).
 function ShellDemo() {
   return (
-    <div className="h-full flex flex-col">
+    <div className="relative h-full flex flex-col">
       <TopBar />
       <main className="relative flex-1 overflow-hidden min-h-0"><Field /></main>
     </div>
@@ -544,7 +544,7 @@ const SCREENS = {
   media:     { label: 'Media',     Component: Media },
   ledger:    { label: 'Ledger',    Component: LedgerPage },
   admin:     { label: 'Masters',   Component: Admin },
-  labour:    { label: 'Manpower',  Component: Labour },
+  labour:    { label: 'People',  Component: Labour },
   livestock: { label: 'Livestock', Component: Livestock },
   trees:     { label: 'Trees',     Component: Trees },
   pnl:       { label: 'P&L',       Component: PnlDemo },

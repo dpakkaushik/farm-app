@@ -1,3 +1,4 @@
+import { History } from 'lucide-react'
 import BottomSheet from '../../components/BottomSheet'
 
 // The date filter on the Today feed: quick picks first (the job nine times in
@@ -9,7 +10,7 @@ export default function HistorySheet({
   loading, error, warnDays, applied,
 }) {
   return (
-    <BottomSheet title="History" onClose={onClose}
+    <BottomSheet title="History" icon={History} iconColor="#4169E1" onClose={onClose}
       footer={<>
         {applied && <button onClick={onClear} className="btn-secondary">Clear</button>}
         <button onClick={onApply} disabled={loading} className="btn-primary flex-1">

@@ -2,7 +2,8 @@ import { Camera, Trash2, Fuel, Tractor, FileText, History } from 'lucide-react'
 import Attachment from '../../components/Attachment'
 import { DetailPage, DetailSection, FigureStrip, Meter } from '../../components/DetailPage'
 import { BUCKETS } from '../../lib/attachments'
-import { CAT_EMOJI, STATUS_STYLE, StatusPill } from './vocab'
+import { assetEmoji } from '../../lib/assetIcon'
+import { STATUS_STYLE, StatusPill } from './vocab'
 import { sheetSubline, assetFacts, disposalFacts, isRetired, fmtINR } from './assetFacts'
 import { assetDetail } from '../../lib/resourceValue'
 import { localIsoDate } from '../../lib/harvestWindow'
@@ -19,7 +20,7 @@ const yrs = n => `${n} ${n === 1 ? 'yr' : 'yrs'}`
 // bar, Sell or Scrap is the quiet danger row at the end of the scroll.
 //   usage — lib/resourceLogs machineUsage for a machine; null while loading / for assets
 export default function AssetSheet({ item, kind, vendorName, usage, onClose, onEdit, onPhoto, onStatus, onDispose, onIssueDiesel }) {
-  const emoji   = CAT_EMOJI[kind === 'machinery' ? item.type : item.category] || (kind === 'machinery' ? '🔧' : '📦')
+  const emoji   = assetEmoji(item.name, kind === 'machinery' ? item.type : item.category)
   const facts   = assetFacts(item, kind, vendorName)
   const gone    = disposalFacts(item)
   const retired = isRetired(item)

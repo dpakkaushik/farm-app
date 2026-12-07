@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, ChevronRight, MapPin, CalendarOff } from 'lucide-react'
+import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, ChevronRight, MapPin, CalendarOff, TreeDeciduous, HandCoins, Receipt } from 'lucide-react'
+import EmptyState from '../components/EmptyState'
 import FilterSelect from '../components/FilterSelect'
 import QuickFilters from '../components/QuickFilters'
 import { treeQuick, PAYMENT_QUICK, applyQuick, matchesQuery } from '../lib/quickFilters'
@@ -57,11 +58,11 @@ const money = n => `₹${Math.round(n || 0).toLocaleString('en-IN')}`
 
 const inp = 'finput'   // the app's one form field (index.css)
 
-function Modal({ title, subtitle, onClose, children }) {
+function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose}>
       {children}
     </FormSheet>
   )
@@ -136,12 +137,12 @@ function SpeciesModal({ species, onClose, onCreated }) {
   }
 
   return (
-    <Modal title={species ? 'Edit tree' : 'New tree'} onClose={onClose}>
+    <Modal title={species ? 'Edit Tree' : 'New Tree'} onClose={onClose}>
       <FRow label="Name">
         <input className={inp} placeholder="Mango" value={form.nameEn}
           onChange={e => set('nameEn', e.target.value)} />
       </FRow>
-      <FRow label="Local name (optional)">
+      <FRow label="Local Name">
         <input className={inp} placeholder="आम" value={form.nameLocal}
           onChange={e => set('nameLocal', e.target.value)} />
       </FRow>
@@ -150,7 +151,7 @@ function SpeciesModal({ species, onClose, onCreated }) {
           options={[['fruit', '🌳 Fruiting'], ['timber', '🪵 Timber']]}
           value={form.purpose} onChange={v => set('purpose', v)} />
       </FRow>
-      <FRow label="Notes (optional)">
+      <FRow label="Notes">
         <textarea className={inp} rows={2} value={form.notes}
           onChange={e => set('notes', e.target.value)} />
       </FRow>
@@ -199,7 +200,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
   }
 
   return (
-    <Modal title={editing ? `Edit location — ${speciesName}` : `Add ${speciesName}`} onClose={onClose}>
+    <Modal title={editing ? 'Edit Planting' : 'New Planting'} subtitle={speciesName} icon={MapPin} iconColor="#8A9A5B" onClose={onClose}>
       {!editing && (
         <FRow label="How many">
           <input type="number" min="1" className={inp} placeholder="e.g. 200"
@@ -213,7 +214,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
         </p>
       )}
 
-      <FRow label="Planted on (leave blank if unknown)">
+      <FRow label="Planted On">
         <input type="date" max={TODAY} className={inp} value={form.plantedOn}
           onChange={e => set('plantedOn', e.target.value)} />
       </FRow>
@@ -224,7 +225,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
           value={form.locationType} onChange={v => set('locationType', v)} />
       </FRow>
 
-      <FRow label={form.locationType === 'plot' ? 'Plot' : 'Plot (optional — blank = farm perimeter)'}>
+      <FRow label={form.locationType === 'plot' ? 'Plot' : 'Plot (blank = farm edge)'}>
         <SelectField className={inp} value={form.plotId} onChange={e => set('plotId', e.target.value)}>
           <option value="">— none —</option>
           {plots.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -232,7 +233,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
       </FRow>
 
       {form.locationType === 'boundary' && (
-        <FRow label="Which sides (leave blank if unknown)">
+        <FRow label="Sides">
           <div className="grid grid-cols-4 gap-1.5">
             {SIDES.map(side => {
               const on = form.boundarySides.includes(side)
@@ -252,7 +253,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
         </FRow>
       )}
 
-      <FRow label="Notes (optional)">
+      <FRow label="Notes">
         <input className={inp} placeholder="e.g. Nursery" value={form.notes}
           onChange={e => set('notes', e.target.value)} />
       </FRow>
@@ -291,7 +292,7 @@ function CountModal({ planting, speciesName, onClose }) {
   }
 
   return (
-    <Modal title={`Update count — ${speciesName}`} onClose={onClose}>
+    <Modal title="Update Count" subtitle={speciesName} icon={TreeDeciduous} iconColor="#8A9A5B" onClose={onClose}>
       <FRow label="What happened">
         <div className="grid grid-cols-3 gap-1.5">
           {CHANGE_TYPES.map(([v, emoji, label]) => (
@@ -308,7 +309,7 @@ function CountModal({ planting, speciesName, onClose }) {
         </div>
       </FRow>
 
-      <FRow label={form.changeType === 'correction' ? 'Adjust by (may be negative)' : 'How many'}>
+      <FRow label={form.changeType === 'correction' ? 'Adjust By (±)' : 'How many'}>
         <input type="number" className={inp} placeholder="0"
           value={form.quantity} onChange={e => set('quantity', e.target.value)} />
       </FRow>
@@ -324,7 +325,7 @@ function CountModal({ planting, speciesName, onClose }) {
           onChange={e => set('logDate', e.target.value)} />
       </FRow>
 
-      <FRow label="Reason (optional)">
+      <FRow label="Reason">
         <input className={inp} placeholder="e.g. storm damage" value={form.reason}
           onChange={e => set('reason', e.target.value)} />
       </FRow>
@@ -485,7 +486,7 @@ function SaleModal({ onClose }) {
   }
 
   return (
-    <Modal title="Record a sale" onClose={onClose}>
+    <Modal title="Record Sale" onClose={onClose}>
       <FRow label="What kind">
         <Choice
           options={[['fruit_lease', '🧺 Fruit lease'], ['timber_sale', '🪵 Timber sale']]}
@@ -550,7 +551,7 @@ function SaleModal({ onClose }) {
         </p>
       )}
 
-      <FRow label="Season (year)">
+      <FRow label="Season">
         <input type="number" className={inp} value={form.seasonYear}
           onChange={e => set('seasonYear', e.target.value)} />
       </FRow>
@@ -627,7 +628,7 @@ function SaleModal({ onClose }) {
         </button>
       )}
 
-      <FRow label="Notes (optional)">
+      <FRow label="Notes">
         <textarea className={inp} rows={2} value={form.notes}
           onChange={e => set('notes', e.target.value)} />
       </FRow>
@@ -666,7 +667,7 @@ function PaymentModal({ sale, onClose }) {
   }
 
   return (
-    <Modal title="Update Payment" onClose={onClose}>
+    <Modal title="Update Payment" icon={HandCoins} iconColor="#8A9A5B" onClose={onClose}>
       <p className="text-xs px-1" style={{ color: 'var(--c-muted)' }}>
         Deal is worth <b style={{ color: 'var(--c-text)' }}>{money(sale.amount)}</b>
       </p>
@@ -892,9 +893,7 @@ function RevenueTab({ canEdit }) {
       )}
 
       {shown.length === 0 && (
-        <p className="text-center text-sm py-8" style={{ color: 'var(--c-muted)' }}>
-          {revenue.length === 0 ? 'No sales recorded yet' : 'Nothing of this kind'}
-        </p>
+        <EmptyState compact icon={HandCoins} title={revenue.length === 0 ? 'No sales yet' : 'Nothing of this kind'} />
       )}
 
       {shown.map(r => <SaleCard key={r.id} sale={r} canEdit={canEdit} />)}
@@ -925,7 +924,7 @@ function ExpensesTab({ canEdit }) {
       {canEdit && <AddButton onClick={() => setAdding(true)}>Add Expense</AddButton>}
 
       {rows.length === 0 && (
-        <p className="text-center text-sm py-8" style={{ color: 'var(--c-muted)' }}>No tree spend recorded yet</p>
+        <EmptyState compact icon={Receipt} title="No tree spend yet" />
       )}
       {rows.map(e => (
         <MoneyRow key={e.id} emoji="🌱" title={e.description} sub={e.paidTo ? `Saplings · ${e.paidTo}` : 'Saplings / plants'}
@@ -1048,9 +1047,7 @@ export default function Trees() {
             )}
 
             {shown.length === 0 && (
-              <p className="text-center text-sm py-8" style={{ color: 'var(--c-muted)' }}>
-                {species.length === 0 ? 'No trees yet' : 'No trees of this kind'}
-              </p>
+              <EmptyState icon={TreeDeciduous} title={species.length === 0 ? 'No trees yet' : 'No trees of this kind'} />
             )}
 
             {shown.map(s => (

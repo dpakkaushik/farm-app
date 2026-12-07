@@ -593,7 +593,7 @@ export default function Field() {
       <div ref={mapContainer} className="absolute inset-0" />
 
       {/* New-farm welcome banner + mid-year setup card, stacked */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-col gap-2"
+      <div className="absolute top-[calc(var(--topbar-h)+12px)] left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-col gap-2"
         style={{ width: 'calc(100% - 24px)', maxWidth: '420px' }}>
         {showNewFarmBanner && (
           <div style={{ background: '#8A9A5B', borderRadius: '12px', padding: '12px 14px', boxShadow: '0 4px 20px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
@@ -624,7 +624,7 @@ export default function Field() {
           weather"). The old "🌾 Hi Jishnu · Farm" pill and the "z 15.0" zoom
           badge are gone. Dark glass in both themes — it sits on a satellite
           photo, not on the app's background. Tap the weather for the sheet. */}
-      <div className="absolute top-3 left-3 z-30 pointer-events-auto" style={{ maxWidth: 'calc(100% - 76px)' }}>
+      <div className="absolute top-[calc(var(--topbar-h)+12px)] left-3 z-30 pointer-events-auto" style={{ maxWidth: 'calc(100% - 76px)' }}>
         <div className="map-glass rounded-2xl flex items-center gap-1 pl-3.5 pr-1.5 py-1.5">
           <div className="min-w-0 pr-1">
             <p className="text-[15px] font-bold text-white truncate leading-tight">{activeFarm?.farm_name || activeFarm?.name || 'Farm'}</p>
@@ -673,7 +673,7 @@ export default function Field() {
           column — zoom as a −/+ pair, then Go to a point and Plan overlay —
           instead of four bare icons stacked down the map. z-30 keeps them above
           the plot card's tap-to-close backdrop. */}
-      <div className="absolute top-3 right-3 z-30 flex flex-col items-center gap-2">
+      <div className="absolute top-[calc(var(--topbar-h)+12px)] right-3 z-30 flex flex-col items-center gap-2">
         <button onClick={toggleTools} aria-label={toolsOpen ? 'Hide map tools' : 'Map tools'} aria-expanded={toolsOpen}
           className={`map-btn ${toolsOpen ? 'map-btn-on' : ''} ${overlay ? 'ring-2 ring-[#8A9A5B]' : ''}`}>
           {toolsOpen ? <X size={18}/> : <SlidersHorizontal size={18}/>}
@@ -689,7 +689,7 @@ export default function Field() {
       </div>
 
       {toolsOpen && !showCoordPanel && !showOverlayPanel && (
-        <div className="absolute top-3 right-[64px] z-30 w-[200px] map-glass rounded-2xl p-2 space-y-1">
+        <div className="absolute top-[calc(var(--topbar-h)+12px)] right-[64px] z-30 w-[200px] map-glass rounded-2xl p-2 space-y-1">
           <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: 'rgba(255,255,255,0.08)' }}>
             <span className="flex-1 pl-2 text-[12px] font-semibold text-white/70">Zoom</span>
             <button onClick={zoomOut} aria-label="Zoom out" className="w-9 h-9 rounded-lg flex items-center justify-center text-white active:bg-white/15"><Minus size={17}/></button>
@@ -711,7 +711,7 @@ export default function Field() {
       )}
       {/* Coordinate panel */}
       {showCoordPanel && (
-        <div className="absolute top-3 right-[64px] z-30 map-glass rounded-2xl p-4 w-64 max-w-[calc(100vw-80px)]">
+        <div className="absolute top-[calc(var(--topbar-h)+12px)] right-[64px] z-30 map-glass rounded-2xl p-4 w-64 max-w-[calc(100vw-80px)]">
           <div className="flex justify-between items-center mb-3">
             <button onClick={() => setShowCoordPanel(false)} className="flex items-center gap-1 text-[13px] font-bold text-white"><ChevronLeft size={15}/> Go to a point</button>
             <button onClick={() => setShowCoordPanel(false)} className="text-white/40 hover:text-white"><X size={14}/></button>
@@ -726,7 +726,7 @@ export default function Field() {
 
       {/* Overlay panel */}
       {showOverlayPanel && (
-        <div className="absolute top-3 right-[64px] z-30 map-glass rounded-2xl p-4 w-72 max-w-[calc(100vw-80px)]">
+        <div className="absolute top-[calc(var(--topbar-h)+12px)] right-[64px] z-30 map-glass rounded-2xl p-4 w-72 max-w-[calc(100vw-80px)]">
           <div className="flex justify-between items-center mb-3">
             <button onClick={() => setShowOverlayPanel(false)} className="flex items-center gap-1 text-[13px] font-bold text-white"><ChevronLeft size={15}/> Plan overlay</button>
             <button onClick={() => setShowOverlayPanel(false)} className="text-white/40 hover:text-white"><X size={14}/></button>
@@ -878,7 +878,7 @@ function PlotDetailPanel({ plot, trees, stock, onClose }) {
     <>
       <div className="absolute inset-0 z-40" onClick={onClose} />
 
-      <div className="absolute bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-[28px] animate-slide-up max-h-[80vh]"
+      <div className="absolute bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-[28px] animate-slide-up max-h-[calc(80vh/var(--zoom,1))]"
         style={{ background: 'var(--c-nav)', boxShadow: '0 -12px 40px rgba(0,0,0,0.35)' }}>
         <div className="flex justify-center pt-2.5"><span className="w-10 h-1 rounded-full" style={{ background: 'var(--c-border-md)' }} /></div>
 
@@ -1181,7 +1181,7 @@ const DIVISIONS = [
 function CropsPanel({ open, groups, totals, onClose, onPlot }) {
   const div = divideGroups(groups)
   return (
-    <div className="absolute top-0 bottom-0 left-0 z-40 flex flex-col transition-transform duration-300 ease-out"
+    <div className="absolute top-[var(--topbar-h)] bottom-0 left-0 z-40 flex flex-col transition-transform duration-300 ease-out"
       style={{ width: 'min(330px, 88vw)', background: 'var(--c-nav)', transform: open ? 'none' : 'translateX(-105%)',
                boxShadow: open ? '8px 0 32px rgba(0,0,0,0.35)' : 'none' }}>
       <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-3 border-b" style={{ borderColor: 'var(--c-border)' }}>

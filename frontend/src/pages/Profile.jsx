@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
-import { Camera, Check, Mail, Tractor } from 'lucide-react'
+import { Camera, Check, Mail, Tractor, Type } from 'lucide-react'
+import { useThemeStore, TEXT_SIZES } from '../store/theme'
 import { useAuthStore } from '../store/auth'
 import ImageCropper from '../components/ImageCropper'
 import ImageViewer from '../components/ImageViewer'
@@ -18,6 +19,7 @@ import { ROLE_META } from '../lib/teamRoster'
 // changed, then the farms you belong to and your role on each.
 export default function Profile({ mustComplete = false, embedded = false }) {
   const { user, profile, farms, activeFarmId, updateMyProfile } = useAuthStore()
+  const { textSize, setTextSize } = useThemeStore()
 
   const [fullName, setFullName] = useState(profile?.full_name || '')
   const [phone,    setPhone]    = useState(profile?.phone     || '')
@@ -158,6 +160,28 @@ export default function Profile({ mustComplete = false, embedded = false }) {
            : mustComplete ? 'Continue' : 'Save'}
         </button>
       </div>
+
+      {/* Text size — this phone only (17th round) */}
+      {!mustComplete && (
+        <div className="rounded-2xl border p-4" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider mb-2.5" style={{ color: 'var(--c-faint)' }}>
+            <Type size={13} /> Text size
+          </p>
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl" style={{ background: 'var(--c-ghost)' }}>
+            {TEXT_SIZES.map((s, i) => {
+              const on = textSize === s.key
+              return (
+                <button key={s.key} onClick={() => setTextSize(s.key)} aria-pressed={on}
+                  className="rounded-xl py-2 flex flex-col items-center"
+                  style={on ? { background: '#8A9A5B', color: '#fff' } : { color: 'var(--c-sub)' }}>
+                  <span className="font-display font-extrabold leading-none" style={{ fontSize: 15 + i * 4 }}>A</span>
+                  <span className="text-[11px] font-semibold mt-1">{s.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Your farms */}
       {!mustComplete && farms?.length > 0 && (

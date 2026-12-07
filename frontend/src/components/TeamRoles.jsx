@@ -1,15 +1,52 @@
 import { useState, useEffect } from 'react'
-import { UserPlus, KeyRound, Share2, Copy, X, ShieldCheck, Trash2, Check, Mail, Phone, Minus, LogIn } from 'lucide-react'
+import {
+  UserPlus, KeyRound, Share2, Copy, X, ShieldCheck, Trash2, Check, Mail, Phone, LogIn,
+  UserCog, ClipboardList, Eye, Ban, IndianRupee, PenLine, SlidersHorizontal, Users, Info,
+} from 'lucide-react'
 import { useAuthStore } from '../store/auth'
+import { loadMembershipsAcross } from '../api/teamAccess'
 import StatGrid from './StatGrid'
 import AddButton from './AddButton'
 import QuickFilters from './QuickFilters'
 import RegisterCard, { CardChip } from './RegisterCard'
 import FormSheet from './FormSheet'
 import BottomSheet from './BottomSheet'
+import EmptyState from './EmptyState'
 import {
   ROLE_ORDER, ROLE_META, PERMISSIONS, sortMembers, rosterCounts, membersInRole, otherLogins, inviteDaysLeft, memberName,
+  ACCESS_META, ACCESS_COLUMNS, capabilitiesFor, otherFarmsByUser, noAccessReason,
 } from '../lib/teamRoster'
+
+// One icon per access type, and one per permission / capability.
+const ACCESS_ICON = { admin: UserCog, manager: ClipboardList, view_only: Eye, invited: Mail, none: Ban }
+const PERM_ICON   = { see: Eye, record: ClipboardList, pay: IndianRupee, edit: PenLine, delete: Trash2, setup: SlidersHorizontal, team: Users }
+const CAP_ICON    = { see: Eye, add: PenLine, delete: Trash2, team: Users }
+
+/** The access type as a chip: icon + label in its colour. */
+function AccessChip({ access }) {
+  const m = ACCESS_META[access] || ACCESS_META.none
+  const Icon = ACCESS_ICON[access] || Ban
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap"
+      style={{ background: `${m.color}1f`, color: m.color }}>
+      <Icon size={11} strokeWidth={2.5} />{m.label}
+    </span>
+  )
+}
+
+/** A card's fused strip: what this role can do here — See · Add & Edit · Delete · Team. */
+const capStats = role => capabilitiesFor(role).map(c => {
+  const Icon = CAP_ICON[c.key]
+  const color = c.allowed ? (ACCESS_META[role]?.color || '#8A9A5B') : 'var(--c-faint)'
+  return {
+    label: c.label,
+    color,
+    value: <span className="inline-flex items-center justify-center gap-0.5" aria-label={c.allowed ? 'Yes' : 'No'}>
+      <Icon size={12} style={{ opacity: c.allowed ? 1 : 0.45 }} />
+      {c.allowed ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={2.5} style={{ opacity: 0.6 }} />}
+    </span>,
+  }
+})
 
 // Team & Roles (owner, 7 Dec: "reimagine team & access … proper totals … better
 // cards, rename it to Team & Roles"). One panel in the profile drawer:
@@ -46,12 +83,14 @@ function RolePicker({ value, onPick }) {
   return (
     <div className="space-y-1.5">
       {ROLE_ORDER.map(r => {
-        const m = ROLE_META[r], on = value === r
+        const m = ROLE_META[r], on = value === r, Icon = ACCESS_ICON[r]
         return (
           <button key={r} type="button" onClick={() => onPick(r)}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left"
             style={{ borderColor: on ? `${m.color}99` : 'var(--c-border)', background: on ? `${m.color}14` : 'var(--c-card)' }}>
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.color }} />
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${m.color}22`, color: m.color }}>
+              <Icon size={16} />
+            </span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>{m.label}</span>
               <span className="block text-[12px]" style={{ color: 'var(--c-muted)' }}>{m.desc}</span>
@@ -64,37 +103,52 @@ function RolePicker({ value, onPick }) {
   )
 }
 
-// Who can do what — one row per permission, one column per role (lib/teamRoster
-// PERMISSIONS, which mirrors the database's RLS). The role you are filtering
-// on is highlighted.
+// Who can do what — one row per permission, one column per access type: the
+// three roles (lib/teamRoster PERMISSIONS, which mirrors the database's RLS)
+// and No Access, which can do nothing. The role you are filtering on is lit.
+const TABLE_COLS = 'grid-cols-[minmax(0,1fr)_repeat(4,44px)]'
 function AccessTable({ focus }) {
+  const lit = a => focus === 'all' || focus === a
   return (
     <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
-      <div className="grid grid-cols-[1fr_repeat(3,52px)] items-end px-3 pt-3 pb-2 gap-1">
-        <p className="text-[13px] font-bold flex items-center gap-1.5" style={{ color: 'var(--c-text)' }}>
-          <ShieldCheck size={15} style={{ color: '#8A9A5B' }} /> Access
+      <div className={`grid ${TABLE_COLS} items-end px-3 pt-3 pb-2 gap-0.5`}>
+        <p className="text-[13px] font-bold flex items-center gap-1.5 self-center" style={{ color: 'var(--c-text)' }}>
+          <ShieldCheck size={15} style={{ color: '#8A9A5B' }} /> Who Can Do What
         </p>
-        {ROLE_ORDER.map(r => (
-          <p key={r} className="text-[10.5px] font-bold text-center leading-tight"
-            style={{ color: focus === 'all' || focus === r ? ROLE_META[r].color : 'var(--c-faint)' }}>{ROLE_META[r].label}</p>
-        ))}
-      </div>
-      {PERMISSIONS.map(p => (
-        <div key={p.key} className="grid grid-cols-[1fr_repeat(3,52px)] items-center px-3 py-2 gap-1 border-t" style={{ borderColor: 'var(--c-border)' }}>
-          <p className="text-[12.5px] leading-snug" style={{ color: 'var(--c-sub)' }}>{p.label}</p>
-          {ROLE_ORDER.map(r => {
-            const yes = p.roles.includes(r), dim = focus !== 'all' && focus !== r
-            return (
-              <span key={r} className="flex justify-center" style={{ opacity: dim ? 0.35 : 1 }}>
-                {yes
-                  ? <span className="w-5 h-5 rounded-full flex items-center justify-center" style={{ background: `${ROLE_META[r].color}26` }}>
-                      <Check size={12} strokeWidth={3} style={{ color: ROLE_META[r].color }} /></span>
-                  : <Minus size={14} style={{ color: 'var(--c-faint)' }} />}
+        {ACCESS_COLUMNS.map(a => {
+          const m = ACCESS_META[a], Icon = ACCESS_ICON[a]
+          return (
+            <div key={a} className="flex flex-col items-center gap-0.5" style={{ opacity: lit(a) || a === 'none' ? 1 : 0.4 }}>
+              <span className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${m.color}22`, color: m.color }}>
+                <Icon size={13} />
               </span>
-            )
-          })}
-        </div>
-      ))}
+              <p className="text-[9.5px] font-bold text-center leading-tight" style={{ color: m.color }}>{m.label}</p>
+            </div>
+          )
+        })}
+      </div>
+      {PERMISSIONS.map(p => {
+        const PIcon = PERM_ICON[p.key]
+        return (
+          <div key={p.key} className={`grid ${TABLE_COLS} items-center px-3 py-1.5 gap-0.5 border-t`} style={{ borderColor: 'var(--c-border)' }}>
+            <p className="text-[12px] leading-tight flex items-center gap-1.5 min-w-0" style={{ color: 'var(--c-sub)' }} title={p.label}>
+              <PIcon size={13} className="shrink-0" style={{ color: 'var(--c-muted)' }} />
+              <span className="truncate">{p.short}</span>
+            </p>
+            {ACCESS_COLUMNS.map(a => {
+              const yes = p.roles.includes(a), color = ACCESS_META[a].color
+              return (
+                <span key={a} className="flex justify-center" style={{ opacity: lit(a) || a === 'none' ? 1 : 0.35 }}>
+                  {yes
+                    ? <span className="w-5 h-5 rounded-full flex items-center justify-center" style={{ background: `${color}26` }}>
+                        <Check size={12} strokeWidth={3} style={{ color }} /></span>
+                    : <X size={13} strokeWidth={2.5} style={{ color: 'var(--c-faint)', opacity: 0.7 }} />}
+                </span>
+              )
+            })}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -110,14 +164,18 @@ function share(farmName, role, link) {
 
 export default function TeamRoles() {
   const {
-    user, activeFarm, activeFarmId,
+    user, activeFarm, activeFarmId, farms,
     loadMembers, removeMember, updateMemberRole, addMember,
     loadInvitations, createInvitation, revokeInvitation,
     users, loadUsers, createUser,
   } = useAuthStore()
+  // The store may provide its own loader (the /uikit harness stubs one).
+  const loadAcross = useAuthStore(s => s.loadMembershipsAcross) || loadMembershipsAcross
 
   const [members, setMembers] = useState([])
   const [invites, setInvites] = useState([])
+  const [across, setAcross]   = useState([])     // memberships on all my farms — to name a No Access login's farm
+  const [loaded, setLoaded]   = useState(false)
   const [role, setRole]       = useState('all')
   const [error, setError]     = useState('')
   const [copied, setCopied]   = useState(null)
@@ -125,10 +183,16 @@ export default function TeamRoles() {
 
   useEffect(() => {
     if (!activeFarmId) return
-    loadMembers().then(setMembers)
+    loadMembers().then(ms => { setMembers(ms); setLoaded(true) })
     loadInvitations().then(setInvites)
     loadUsers()
   }, [activeFarmId])
+
+  const farmIds = (farms || []).map(f => f.farm_id).join(',')
+  useEffect(() => {
+    if (!farmIds) return
+    Promise.resolve(loadAcross(farmIds.split(','))).then(r => setAcross(r || [])).catch(() => setAcross([]))
+  }, [farmIds])
 
   const run = async (fn) => { setError(''); try { await fn() } catch (e) { setError(e.message || String(e)) } }
   const copy = (id, link) => { navigator.clipboard?.writeText(link); setCopied(id); setTimeout(() => setCopied(null), 1800) }
@@ -137,7 +201,8 @@ export default function TeamRoles() {
   const sorted = sortMembers(members, user?.id)
   const shown  = membersInRole(sorted, role)
   const others = otherLogins(users || [], members)
-  const roleDefs = ROLE_ORDER.map(r => ({ key: r, label: ROLE_META[r].label, color: ROLE_META[r].color, test: m => m.role === r }))
+  const elsewhere = otherFarmsByUser(across, farms || [], activeFarmId)
+  const roleDefs = ROLE_ORDER.map(r => ({ key: r, label: ROLE_META[r].label, color: ROLE_META[r].color, Icon: ACCESS_ICON[r], test: m => m.role === r }))
 
   return (
     <div className="space-y-3 pb-4">
@@ -165,6 +230,11 @@ export default function TeamRoles() {
       <QuickFilters items={sorted} defs={roleDefs} value={role} onChange={setRole} />
       <AccessTable focus={role} />
 
+      {loaded && shown.length === 0 && (
+        <EmptyState compact icon={Users} title="No one here yet"
+          action={{ label: 'Invite Someone', onClick: () => setSheet({ type: 'invite' }) }} />
+      )}
+
       {shown.map(m => {
         const p = m.user_profiles || {}
         const isMe = m.user_id === user?.id
@@ -175,10 +245,10 @@ export default function TeamRoles() {
             title={`${p.full_name || p.email || 'Unnamed'}${isMe ? ' (you)' : ''}`}
             subline={[p.full_name ? p.email : null, joined(m.joined_at) && `Joined ${joined(m.joined_at)}`].filter(Boolean).join(' · ') || null}
             chips={<>
-              <CardChip color={meta.color}>{meta.label}</CardChip>
+              <AccessChip access={ROLE_META[m.role] ? m.role : 'view_only'} />
               {p.is_active === false && <CardChip color="#E24B4A">Login Off</CardChip>}
-              <span className="text-[11.5px]" style={{ color: 'var(--c-muted)' }}>{meta.desc}</span>
             </>}
+            stats={capStats(m.role)}
             actions={isMe ? undefined : [
               { label: 'Change Role', icon: <ShieldCheck size={12} />, grow: true, onClick: () => setSheet({ type: 'role', member: m }) },
               { label: 'Remove', icon: <Trash2 size={12} />, tone: 'danger', onClick: () => setSheet({ type: 'remove', member: m }) },
@@ -198,8 +268,12 @@ export default function TeamRoles() {
                   {inv.email ? <Mail size={18} style={{ color: 'var(--c-muted)' }} /> : <Phone size={18} style={{ color: 'var(--c-muted)' }} />}
                 </div>}
                 title={inv.email || inv.invitee_phone || 'Open invite'}
-                subline={days != null ? `${days} ${days === 1 ? 'day' : 'days'} left` : null}
-                chips={<CardChip color={meta.color}>{meta.label}</CardChip>}
+                subline={days != null ? `Link valid ${days} more ${days === 1 ? 'day' : 'days'}` : null}
+                chips={<>
+                  <AccessChip access="invited" />
+                  <CardChip color={meta.color}>As {meta.label}</CardChip>
+                </>}
+                stats={capStats(inv.role)}
                 actions={[
                   inv.token && { label: 'Share', icon: <Share2 size={12} />, tone: 'primary', grow: true,
                     onClick: () => share(activeFarm?.farm_name, inv.role, linkFor(inv.token)) },
@@ -215,19 +289,34 @@ export default function TeamRoles() {
 
       {others.length > 0 && (
         <>
-          {/* People who share another of your farms but have no access to this
-              one. Add To Farm gives them a role here. (Deactivate/Reactivate sat
-              here until 7 Dec and could never work: RLS lets a user change only
-              their own profile, so the button changed the screen, not the login.) */}
-          <Section count={others.length}>No access to this farm</Section>
+          {/* Why these people are here, and it is the database's rule, not a
+              guess: a profile is readable only by someone who shares an active
+              farm with it (RLS profiles_select → shares_farm_with). So each of
+              them IS on another of your farms, with no farm_memberships row on
+              THIS one — and every table here is gated by is_farm_member, so they
+              see nothing on it. Add To Farm writes that row. (Deactivate/
+              Reactivate sat here until 7 Dec and could never work: RLS lets a
+              user change only their own profile.) */}
+          <Section count={others.length}>No Access To This Farm</Section>
+          <p className="flex items-start gap-1.5 text-[12px] leading-snug -mt-1" style={{ color: 'var(--c-muted)' }}>
+            <Info size={13} className="shrink-0 mt-px" />
+            On another of your farms, with no role on this one — they see nothing here.
+          </p>
           {others.map(u => {
             const active = u.is_active !== false
+            const farmsElse = elsewhere[u.id] || []
             return (
               <RegisterCard key={u.id} dimmed={!active}
-                thumb={<Avatar name={u.full_name || u.email} color="#888888" />}
+                thumb={<Avatar name={u.full_name || u.email} color={ACCESS_META.none.color} />}
                 title={u.full_name || u.email}
                 subline={u.full_name ? u.email : null}
-                chips={!active && <CardChip color="#E24B4A">Login Off</CardChip>}
+                chips={<>
+                  <AccessChip access="none" />
+                  {!active && <CardChip color="#E24B4A">Login Off</CardChip>}
+                  <span className="basis-full text-[11.5px] leading-snug" style={{ color: 'var(--c-muted)' }}>
+                    {noAccessReason(u, farmsElse)}
+                  </span>
+                </>}
                 actions={u.id === user?.id || !active ? undefined : [
                   { label: 'Add To Farm', icon: <LogIn size={12} />, tone: 'primary', grow: true, onClick: () => setSheet({ type: 'add', login: u }) },
                 ]} />

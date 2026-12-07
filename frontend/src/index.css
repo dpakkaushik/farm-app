@@ -275,12 +275,44 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
 /* The app's top bar: taller, bottom corners a squircle that curves in from the
    sides (owner, 7 Dec). corner-shape is progressive — a WebView without it
    draws the same 28px as a plain round corner. */
+/* 17th round: the bar runs up under the phone's status bar (clock, battery —
+   main.jsx makes the status bar overlay the WebView) and floats OVER the page,
+   so the map shows beneath its curved lower corners. --sat is the status-bar
+   height: env() where the WebView reports it, else main.jsx sets a fallback.
+   --topbar-h is the whole bar; every page root is padded by it (below). */
+:root { --sat: env(safe-area-inset-top, 0px); --topbar-h: calc(var(--sat) + 74px); }
 .top-bar {
-  /* 16th round: a floating card inset from the sides, every corner a squircle. */
-  min-height: 64px;
-  border-radius: 26px;
+  padding-top: calc(var(--sat) + 6px);
+  border-bottom-left-radius: 30px;
+  border-bottom-right-radius: 30px;
   corner-shape: squircle;
-  background: linear-gradient(180deg, #93A364 0%, #7E8E50 100%);
-  border: 1px solid rgba(255,255,255,0.14);
-  box-shadow: 0 8px 22px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.18);
+  background:
+    radial-gradient(120% 140% at 85% -20%, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0) 55%),
+    linear-gradient(180deg, #8FA05E 0%, #7A8A4C 100%);
+  box-shadow: 0 10px 26px -6px rgba(0,0,0,0.35), inset 0 -1px 0 rgba(255,255,255,0.10);
+}
+/* Pages start below the bar but scroll up under it; absolute children (the
+   Field map) ignore padding and run to the very top, under the bar. */
+main > * { padding-top: var(--topbar-h) !important; }
+
+/* Text size (store/theme.js): the whole app zooms; 1 by default. */
+body { zoom: var(--zoom, 1); }
+
+/* Page changes fade in (17th round, suggestion 1) — a page root is main's
+   child and remounts on a route change, so the animation re-runs. Opacity
+   only: a transform here would make every page root the containing block for
+   its position:fixed sheets while it ran. */
+@keyframes page-in { from { opacity: 0 } to { opacity: 1 } }
+main > * { animation: page-in .22s ease-out; }
+
+/* Loading placeholders (components/Skeleton.jsx) — a soft shimmer. */
+@keyframes skeleton-shimmer { from { background-position: 150% 0 } to { background-position: -50% 0 } }
+.skeleton {
+  background: linear-gradient(90deg, var(--c-ghost) 0%, var(--c-border-md) 50%, var(--c-ghost) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.3s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  main > * { animation: none; }
+  .skeleton { animation: none; }
 }

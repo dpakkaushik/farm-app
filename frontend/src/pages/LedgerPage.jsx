@@ -40,6 +40,7 @@ import {
   Download, ArrowLeftRight, Sprout, MapPin, PawPrint, Landmark, Banknote,
 } from 'lucide-react'
 import FormSheet from '../components/FormSheet'
+import EmptyState from '../components/EmptyState'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmt = (n) =>
@@ -186,11 +187,11 @@ function ListRow({ title, meta, amount, amountColor = 'var(--c-text)', pill, onC
 }
 
 // ── Modal wrapper ─────────────────────────────────────────────────────────────
-function Modal({ title, subtitle, onClose, children }) {
+function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose} dismissOnBackdrop>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose} dismissOnBackdrop>
       {children}
     </FormSheet>
   )
@@ -231,7 +232,7 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
   }
 
   return (
-    <Modal title="Add Cash Entry" onClose={onClose}>
+    <Modal title="Add Cash Entry" icon={Wallet} iconColor="#8A9A5B" onClose={onClose}>
       <Field label="Date">
         <input type="date" className={inputCls} style={inputStyle} value={form.entry_date}
           onChange={e => setForm(f => ({ ...f, entry_date: e.target.value }))} />
@@ -242,9 +243,9 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
             const [dir, typ] = e.target.value.split(':')
             setForm(f => ({ ...f, direction: dir, entry_type: typ }))
           }}>
-          <option value="in:owner_capital">Owner adds money (Capital Injection)</option>
+          <option value="in:owner_capital">Owner adds money</option>
           <option value="in:revenue_receipt">Revenue received</option>
-          <option value="out:owner_drawing">Owner takes money out (Drawing)</option>
+          <option value="out:owner_drawing">Owner takes money out</option>
           <option value="out:other_payment">Other payment</option>
         </SelectField>
       </Field>
@@ -262,7 +263,7 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
         <input type="number" placeholder="0" className={inputCls} style={inputStyle}
           value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} />
       </Field>
-      <Field label="Notes (optional)">
+      <Field label="Notes">
         <input type="text" placeholder="e.g. Monthly farm funds" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
@@ -347,8 +348,8 @@ function MoveMoneyModal({ accounts, onClose, onSave }) {
         <input type="date" className={inputCls} style={inputStyle} value={form.date}
           onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
       </Field>
-      <Field label="Notes (optional)">
-        <input type="text" placeholder="e.g. Monthly cash for farm expenses" className={inputCls} style={inputStyle}
+      <Field label="Notes">
+        <input type="text" placeholder="e.g. Monthly cash" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
       {err && (
@@ -451,7 +452,7 @@ function PayVendorModal({ vendors, selectedVendor, onClose, onSave }) {
       {/* What the money can be put against. Outstanding, not the bill's face
           value — a bill already part-paid must not offer its whole amount. */}
       {openItems.length > 0 && (
-        <Field label="What is this payment for?">
+        <Field label="Bills">
           <div className="rounded-xl overflow-hidden" style={{ border: '0.5px solid var(--c-border)' }}>
             {openItems.map((it, i) => (
               <button key={it.key} onClick={() => toggle(it)}
@@ -524,7 +525,7 @@ function PayVendorModal({ vendors, selectedVendor, onClose, onSave }) {
           ))}
         </div>
       </Field>
-      <Field label="Notes (optional)">
+      <Field label="Notes">
         <input type="text" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
@@ -863,9 +864,7 @@ function CashBookTab({ cashBook, accounts = [], openingBalance = 0, showOpening 
 
       {months.length === 0 ? (
         <Card>
-          <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-            {showOpening ? 'No entries in this period.' : 'No entries yet.'}
-          </div>
+          <EmptyState compact icon={Wallet} title={showOpening ? 'No entries in this period' : 'No entries yet'} />
         </Card>
       ) : months.map(m => (
         <Card key={m.month} className="p-0 overflow-hidden">
@@ -991,7 +990,7 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
             </p>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <p className="form-label">Actual Rate (₹/{saleForm.unit})*</p>
+                <p className="form-label">Rate (₹/{saleForm.unit})*</p>
                 <input type="number" className="finput w-full" placeholder="e.g. 48"
                   value={saleData.actualRate} onChange={e => setSaleData(p => ({ ...p, actualRate: e.target.value }))} />
               </div>
@@ -1008,7 +1007,7 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
             )}
             <div>
               <p className="form-label">Buyer Name</p>
-              <input className="finput w-full" placeholder="e.g. Ramu Kaka"
+              <input className="finput w-full" placeholder="Optional"
                 value={saleData.buyerName} onChange={e => setSaleData(p => ({ ...p, buyerName: e.target.value }))} />
             </div>
             <div>
@@ -1543,9 +1542,7 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, canPay, 
         </Card>
       ) : (
         <Card>
-          <div className="text-center text-xs py-4" style={{ color: 'var(--c-faint)' }}>
-            {khataItems.length ? 'Nothing outstanding.' : 'No bills yet.'}
-          </div>
+          <EmptyState compact icon={khataItems.length ? CheckCircle : Banknote} title={khataItems.length ? 'Nothing outstanding' : 'No bills yet'} />
         </Card>
       )}
 
@@ -1907,7 +1904,7 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
           ))}
         </div>
       </Field>
-      <Field label="Notes (optional)">
+      <Field label="Notes">
         <input type="text" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>

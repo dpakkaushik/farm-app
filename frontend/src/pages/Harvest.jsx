@@ -827,7 +827,7 @@ export default function Harvest() {
               const residualDefs = crop?.residuals || []
               return residualDefs.length > 0 ? (
                 <div className="bg-[var(--c-ghost)] border border-[var(--c-border)] rounded-xl px-3 py-2 mb-4">
-                  <p className="text-[12px] text-[var(--c-faint)] font-semibold uppercase tracking-wide mb-1">Auto-creates residuals</p>
+                  <p className="text-[12px] text-[var(--c-faint)] font-semibold uppercase tracking-wide mb-1">By-products</p>
                   {residualDefs.map((r, i) => (
                     <p key={i} className="text-xs text-[var(--c-muted)]">· {r.name} — {(parseFloat(r.qty_per_acre) * selected.acres).toFixed(1)} {r.unit || 'qtl'}</p>
                   ))}
@@ -847,8 +847,8 @@ export default function Harvest() {
 
               {/* Total quantity — read from weighing slip */}
               <div>
-                <label className="form-label">Total quantity (qtl) <span className="text-[#E24B4A]">*</span></label>
-                <input type="number" step="0.1" placeholder="e.g. 47.5 — as shown on weighing slip"
+                <label className="form-label">Quantity (qtl) <span className="text-[#E24B4A]">*</span></label>
+                <input type="number" step="0.1" placeholder="e.g. 47.5"
                   value={form.qtyQtl} onChange={e => f('qtyQtl', e.target.value)} className="finput"/>
               </div>
 
@@ -916,7 +916,7 @@ export default function Harvest() {
               {/* Notes */}
               <div>
                 <label className="form-label">Notes <span className="text-[var(--c-faint)]">(optional)</span></label>
-                <input placeholder="Any notes…" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/>
+                <input placeholder="Optional" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/>
               </div>
 
               {recordError && (
@@ -935,7 +935,7 @@ export default function Harvest() {
 
       {/* New Cycle Modal */}
       {modal === 'newCycle' && (
-        <FormSheet title="Start New Crop Cycle"
+        <FormSheet title="New Cycle"
           onClose={() => { if (!saving) setModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="form-label">Plot</label>
@@ -1054,10 +1054,10 @@ export default function Harvest() {
                     ))}
                   </div>
                   {form.localMarketMode ? (
-                    <input autoFocus placeholder="Enter buyer's name…" value={form.buyer}
+                    <input autoFocus placeholder="Buyer name" value={form.buyer}
                       onChange={e => { f('buyer', e.target.value); f('buyerId', '') }} className="finput"/>
                   ) : (
-                    <input placeholder="Or type buyer name…" value={form.buyer}
+                    <input placeholder="Or type a name" value={form.buyer}
                       onChange={e => { f('buyer', e.target.value); f('buyerId', ''); f('localMarketMode', false) }} className="finput"/>
                   )}
                 </div>
@@ -1132,7 +1132,7 @@ export default function Harvest() {
         const net        = Math.max(0, gross - commAmt - freight - extraDed)
         const hasSaleDeds = commAmt > 0 || freight > 0
         return (
-          <FormSheet title="Mark Payment" subtitle={cropPayModal.cycle.plotLabel}
+          <FormSheet title="Mark Payment" icon={HandCoins} iconColor="#8A9A5B" subtitle={cropPayModal.cycle.plotLabel}
             onClose={() => { if (!saving) setCropPayModal(null) }} dismissOnBackdrop>
 
               {/* Sale summary */}
@@ -1189,7 +1189,7 @@ export default function Harvest() {
                     ))}
                   </div></div>
 
-                <div><label className="form-label">Deductions at payment ₹</label>
+                <div><label className="form-label">Deductions ₹</label>
                   <input type="number" placeholder="0" value={cropPayModal.ded} onChange={e => setCropPayModal(p => ({ ...p, ded: e.target.value }))} className="finput"/></div>
 
                 {parseFloat(cropPayModal.ded) > 0 && (
@@ -1224,7 +1224,7 @@ export default function Harvest() {
                 <div>
                   <label className="form-label">Payment receipt <span className="text-[#E24B4A]">*</span></label>
                   <FilePicker accept="image/*,application/pdf" file={cropPayFile} onFile={setCropPayFile} />
-                  {!cropPayFile && <p className="text-[12px] text-[#BA7517] mt-1">Receipt required to confirm payment</p>}
+                  {!cropPayFile && <p className="text-[12px] text-[#BA7517] mt-1">Required</p>}
                 </div>
                 {canMarkPayment ? (
                   <button onClick={confirmCropPayment} disabled={saving || !cropPayFile}
@@ -1252,7 +1252,7 @@ export default function Harvest() {
             <div className="space-y-3">
               <div><label className="form-label">Sale date</label>
                 <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput"/></div>
-              <div><label className="form-label">Buyer name (optional)</label>
+              <div><label className="form-label">Buyer</label>
                 <input placeholder="e.g. Ramesh" value={form.buyerName} onChange={e => f('buyerName', e.target.value)} className="finput"/></div>
               <div><label className="form-label">Rate ₹/{residualModal.unit} <span className="text-[#E24B4A]">*</span></label>
                 <input type="number" placeholder={String(residualModal.expectedRate || '')} value={form.actualRate} onChange={e => f('actualRate', e.target.value)} className="finput"/></div>
@@ -1308,7 +1308,7 @@ export default function Harvest() {
                   {buyers.map(b => <option key={b.id} value={b.id} style={{ background: 'var(--c-surface)' }}>{b.name}</option>)}
                 </SelectField>
               </div>
-              <div><label className="form-label">Quantity (quintals)</label>
+              <div><label className="form-label">Quantity (qtl)</label>
                 <input type="number" placeholder="e.g. 120" value={form.qtyQtl} onChange={e => f('qtyQtl', e.target.value)} className="finput"/></div>
               <div><label className="form-label">SAP rate ₹/qtl</label>
                 <input type="number" placeholder="e.g. 400" value={form.sap} onChange={e => f('sap', e.target.value)} className="finput"/></div>
@@ -1319,11 +1319,11 @@ export default function Harvest() {
                 </div>
               )}
               <div>
-                <label className="form-label">Parchi attachment (optional)</label>
+                <label className="form-label">Parchi photo</label>
                 <FilePicker accept="image/*,application/pdf" file={parchiFile} onFile={setParchiFile} />
               </div>
-              <div><label className="form-label">Notes (optional)</label>
-                <input placeholder="Any notes…" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/></div>
+              <div><label className="form-label">Notes</label>
+                <input placeholder="Optional" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/></div>
               <button onClick={confirmAddSupply} disabled={saving || !form.qtyQtl || !form.partnerId || !form.buyerId}
                 className="w-full btn-primary">
                 {saving ? 'Saving…' : 'Log Supply'}
@@ -1334,7 +1334,7 @@ export default function Harvest() {
 
       {/* Cane: Payment Modal */}
       {payModal && (
-        <FormSheet title="Supply Payment"
+        <FormSheet title="Supply Payment" icon={HandCoins} iconColor="#8A9A5B"
           onClose={() => { if (!saving) setPayModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 space-y-1">
@@ -1386,7 +1386,7 @@ export default function Harvest() {
                     </div></div>
                   <div><label className="form-label">Deductions ₹</label>
                     <input type="number" placeholder="0" value={payModal.ded} onChange={e => setPayModal(p => ({ ...p, ded: e.target.value }))} className="finput"/></div>
-                  <div><label className="form-label">Deduction note (optional)</label>
+                  <div><label className="form-label">Deduction note</label>
                     <input placeholder="e.g. Society commission 1%" value={payModal.dedNote} onChange={e => setPayModal(p => ({ ...p, dedNote: e.target.value }))} className="finput"/></div>
                   {payModal.sale && (
                     <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2">
@@ -1395,7 +1395,7 @@ export default function Harvest() {
                     </div>
                   )}
                   <div>
-                    <label className="form-label">Payment receipt (optional)</label>
+                    <label className="form-label">Receipt</label>
                     <FilePicker accept="image/*,application/pdf" file={payFile} onFile={setPayFile} />
                   </div>
                   {canMarkPayment ? (
@@ -1416,7 +1416,7 @@ export default function Harvest() {
 
       {/* Cane: Mill Info Modal */}
       {millModal && (
-        <FormSheet title="Mill Info" subtitle={millModal.plotLabel}
+        <FormSheet title="Mill Info" icon={Factory} iconColor="#4169E1" subtitle={millModal.plotLabel}
           onClose={() => { if (!saving) setMillModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div><label className="form-label">Mill name</label>
@@ -1433,7 +1433,7 @@ export default function Harvest() {
 
       {/* Cane: Close Harvest Modal */}
       {closeModal && (
-        <FormSheet title="Close Harvest" subtitle={closeModal.plotLabel}
+        <FormSheet title="Close Harvest" icon={Lock} iconColor="#BA7517" subtitle={closeModal.plotLabel}
           onClose={() => { if (!saving) setCloseModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
               <div className="bg-[#BA7517]/10 border border-[#BA7517]/30 rounded-xl px-3 py-2.5">
@@ -1441,7 +1441,7 @@ export default function Harvest() {
                 <p className="text-xs text-[var(--c-text)]">{cycleSupplies(closeModal.id).map(s => s.parchiNumber).filter(Boolean).join(', ') || '(none with parchi numbers)'}</p>
               </div>
               <div>
-                <label className="form-label">Enter all parchi numbers (comma separated)</label>
+                <label className="form-label">Parchi numbers</label>
                 <textarea className="finput" rows={3} placeholder="P-001, P-002, P-003"
                   value={closeInput} onChange={e => setCloseInput(e.target.value)} style={{ resize: 'vertical' }}/>
               </div>

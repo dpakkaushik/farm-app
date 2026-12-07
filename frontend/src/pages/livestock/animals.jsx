@@ -12,6 +12,7 @@
 import React, { useState } from 'react'
 import { Plus, Minus, ChevronDown, ChevronUp, Stethoscope } from 'lucide-react'
 import AddButton from '../../components/AddButton'
+import EmptyState from '../../components/EmptyState'
 import SummaryBox from '../../components/SummaryBox'
 import QuickFilters from '../../components/QuickFilters'
 import { livestockQuick, applyQuick, matchesQuery } from '../../lib/quickFilters'
@@ -143,7 +144,7 @@ export default function AnimalsTab({ animals, closed, face, onCount, onPhoto, on
       {shown.map(isBirds ? poultryCard : individualCard)}
 
       {animals.length === 0 && (
-        <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>{face.empty}</p>
+        <EmptyState icon={face.Icon} color="#BA7517" title={face.empty} />
       )}
       {animals.length > 0 && shown.length === 0 && (
         <p className="text-center py-8 text-sm" style={{ color: 'var(--c-faint)' }}>Nothing matches</p>

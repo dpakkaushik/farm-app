@@ -27,9 +27,9 @@ const EXPENSE_CATS = [
   ['medicine',       '💊', 'Medicine'],
   ['accessories',    '🦴', 'Accessories'],
   ['livestock_care', '🪢', 'Livestock Care'],
-  ['machinery',      '🚜', 'Machinery / Hired Equipment'],
+  ['machinery',      '🚜', 'Hired Machinery'],
   ['maintenance',    '🔧', 'Maintenance'],
-  ['plants',         '🌱', 'Saplings / Plants'],
+  ['plants',         '🌱', 'Saplings'],
   ['infrastructure', '🏗',  'Infrastructure'],
   ['construction',   '🧱', 'Construction'],
   ['utilities',      '⚡', 'Utilities'],
@@ -69,11 +69,11 @@ const PAY_MODES = ['cash', 'upi', 'bank', 'credit']
 
 const inp = 'finput'
 
-function Modal({ title, subtitle, onClose, children }) {
+function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose}>
       {children}
     </FormSheet>
   )
@@ -92,7 +92,7 @@ function FRow({ label, children }) {
 // fires as soon as a file is chosen, so `value` stays a storage path as before.
 function AttachmentRow({ value, onChange, uploading, onUpload }) {
   return (
-    <FRow label={uploading ? 'Attachment — uploading…' : 'Attachment (receipt / proof)'}>
+    <FRow label={uploading ? 'Uploading…' : 'Receipt Photo'}>
       <FilePicker
         accept="image/*,application/pdf"
         bucket={DOCS}
@@ -154,14 +154,14 @@ export function AddExpenseModal({ animals, onClose, presetType, presetLivestockI
   }
 
   return (
-    <Modal title="Add Expense" onClose={onClose}>
+    <Modal title="Log Expense" onClose={onClose}>
       <FRow label="Date">
         <input type="date" className={inp} value={form.expenseDate}
           onChange={e => set('expenseDate', e.target.value)} />
       </FRow>
 
       {/* Step 1: Expense Type */}
-      <FRow label="Expense Type">
+      <FRow label="Type">
         <div className="grid grid-cols-3 gap-1.5">
           {EXPENSE_TYPES.map(({ key, emoji, label }) => (
             <button key={key} onClick={() => selectType(key)}
@@ -211,7 +211,7 @@ export function AddExpenseModal({ animals, onClose, presetType, presetLivestockI
 
       {/* Step 3: Animal selector — only for livestock type */}
       {form.expenseType === 'livestock' && animals.length > 0 && (
-        <FRow label="Animal (optional)">
+        <FRow label="Animal">
           <SelectField className={inp} value={form.livestockId} onChange={e => set('livestockId', e.target.value)}>
             <option value="">— Any / Whole Herd —</option>
             {animals.filter(a => a.status === 'active').map(a => (
@@ -227,19 +227,19 @@ export function AddExpenseModal({ animals, onClose, presetType, presetLivestockI
       </FRow>
 
       <FRow label="Description">
-        <input type="text" className={inp} placeholder="What was this expense for?"
+        <input type="text" className={inp} placeholder="e.g. Cattle feed"
           value={form.description} onChange={e => set('description', e.target.value)} />
       </FRow>
 
-      <FRow label="Paid To (optional)">
-        <input type="text" className={inp} placeholder="Vendor / person name"
+      <FRow label="Paid To">
+        <input type="text" className={inp} placeholder="Optional"
           value={form.paidTo} onChange={e => set('paidTo', e.target.value)} />
       </FRow>
 
       {/* The question that decides whether cash actually moves. Picking a
           payment mode used to imply this and never do it — the mode was a label
           nothing read, so an expense could say "cash" and "unpaid" at once. */}
-      <FRow label="Has this been paid?">
+      <FRow label="Paid?">
         <div className="flex gap-2">
           {[{ v: true, label: 'Paid now' }, { v: false, label: 'Pay later' }].map(({ v, label }) => (
             <button key={label} onClick={() => set('paidNow', v)}
@@ -253,11 +253,9 @@ export function AddExpenseModal({ animals, onClose, presetType, presetLivestockI
             </button>
           ))}
         </div>
-        <p className="text-[12px] mt-1.5 leading-snug" style={{ color: 'var(--c-faint)' }}>
-          {form.paidNow
-            ? 'Money leaves the Cash Book today.'
-            : 'Recorded as a cost only — settle it later from Ledger → Expenses.'}
-        </p>
+        {!form.paidNow && (
+          <p className="text-[12px] mt-1.5 leading-snug" style={{ color: 'var(--c-faint)' }}>Settle later in Ledger → Expenses</p>
+        )}
       </FRow>
 
       {form.paidNow && (
@@ -280,8 +278,8 @@ export function AddExpenseModal({ animals, onClose, presetType, presetLivestockI
 
       <AttachmentRow value={attachPath} onChange={setAttachPath} uploading={uploading} onUpload={handleUpload} />
 
-      <FRow label="Notes (optional)">
-        <textarea className={inp} rows={2} placeholder="Additional notes…"
+      <FRow label="Notes">
+        <textarea className={inp} rows={2} placeholder="Optional"
           value={form.notes} onChange={e => set('notes', e.target.value)} />
       </FRow>
 

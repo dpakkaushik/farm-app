@@ -1,22 +1,17 @@
 import React, { useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import {
-  Droplets, Shovel, FlaskConical, SprayCan, Tractor, Sprout, Wheat, Wrench, Leaf,
-  CalendarDays, ClipboardList, HardHat, IndianRupee, Recycle, ShoppingCart, PackageOpen,
+  Wheat, ClipboardList, HardHat, IndianRupee, Recycle, ShoppingCart, PackageOpen,
   PawPrint, Stethoscope, Milk, Receipt, Wallet, HandCoins, ArrowDownLeft, Camera, Check,
 } from 'lucide-react'
-import { ACT_COLOR } from './dayBundle'
+import { activityLucide } from '../../components/ActivityIcon'
 import { daySections, recordCount, inr, humanize } from '../../lib/dayRecords'
 
 const ROW_CAP = 5
 
-// One icon and one colour per kind of record. Field work takes its activity
-// type's colour (ACT_COLOR, shared with the calendar's task rows).
-const ACT_ICON = {
-  irrigation: Droplets, weeding: Shovel, fertilizer: FlaskConical, spray: SprayCan, pesticide: SprayCan,
-  ploughing: Tractor, sowing: Sprout, harvesting: Wheat, harvest: Wheat, intercultural: Wrench,
-  crop_ops: Leaf, events: CalendarDays, other: ClipboardList,
-}
+// One icon and one colour per kind of record. Field work reads its activity
+// type's name through lib/activityIcons — the same icon the Activity master and
+// the Log Activity picker show, custom types included.
 const KIND = {
   labour:   [HardHat,       '#BA7517'],
   harvest:  [Wheat,         '#C99A2E'],
@@ -35,10 +30,7 @@ const KIND = {
   media:    [Camera,        '#64748b'],
 }
 export function iconFor(key) {
-  if (String(key).startsWith('act:')) {
-    const type = key.slice(4)
-    return [ACT_ICON[type] || ClipboardList, ACT_COLOR[type] || '#6b7280']
-  }
+  if (String(key).startsWith('act:')) return activityLucide(key.slice(4))
   return KIND[key] || [ClipboardList, '#6b7280']
 }
 

@@ -9,6 +9,8 @@ import './index.css'
 import { registerNativeBack } from './lib/nativeBack'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { registerHaptics } from './lib/haptics'
+import { StatusBar, Style } from '@capacitor/status-bar'
+import { overlayStatusBar } from './lib/statusBar'
 
 // In the installed Android app the back swipe arrives here, not as a browser
 // back — route it into history so backTrap can close overlays. No-op on web.
@@ -36,6 +38,26 @@ registerHaptics({
               ? (ms) => navigator.vibrate(ms) : undefined,
   listen:   (fn) => document.addEventListener('click', fn, true),
 })
+
+// The top bar runs up under the status bar (17th round): overlay it, light
+// icons on the sage bar, and settle --sat (lib/statusBar.js says why).
+const probePx = (value) => {
+  const el = document.createElement('div')
+  el.style.cssText = `position:fixed;visibility:hidden;height:${value}`
+  document.body.appendChild(el)
+  const h = el.getBoundingClientRect().height
+  el.remove()
+  return h
+}
+overlayStatusBar({
+  isNative:        () => Capacitor.isNativePlatform(),
+  setOverlay:      () => StatusBar.setOverlaysWebView({ overlay: true }),
+  setLightIcons:   () => StatusBar.setStyle({ style: Style.Dark }),
+  measureEnv:      () => probePx('env(safe-area-inset-top, 0px)'),
+  measureInjected: () => parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-top')) || 0,
+  setSat:          (px) => document.documentElement.style.setProperty('--sat', `${px}px`),
+  wait:            () => new Promise(r => setTimeout(r, 350)),
+}).catch(err => console.error('status bar overlay failed', err))
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>

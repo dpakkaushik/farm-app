@@ -71,7 +71,7 @@ export default function ImageCropper({ file, onDone, onCancel }) {
     <div className="fixed inset-0 z-[70] bg-black flex flex-col">
       {/* Full-screen overlay: pad past the phone's status bar or ✕/Skip sit under it */}
       <div className="flex items-center justify-between px-3 py-2.5 shrink-0"
-        style={{ paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))' }}>
+        style={{ paddingTop: 'calc(0.625rem + var(--sat))' }}>
         <button onClick={onCancel} className="w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center">
           <X size={16} />
         </button>

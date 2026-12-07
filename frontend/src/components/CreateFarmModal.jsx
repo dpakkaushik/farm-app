@@ -58,17 +58,17 @@ export default function CreateFarmModal({ onClose }) {
   // the backdrop does not close it; ✕, Cancel and the back gesture do. The
   // sheet brings the back-gesture trap, guarded while the farm is being created.
   return (
-    <FormSheet title="Create New Farm" subtitle="You'll be the admin of this farm and can invite managers."
+    <FormSheet title="New Farm" subtitle="You'll be its admin"
       onClose={() => { if (!loading) onClose() }} z={2000} maxHeight="94vh">
         {error && <div style={errBox}>{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
-            <label style={label}>Farm Name *</label>
+            <label style={label}>Name *</label>
             <input
               value={form.name}
               onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="e.g. Sharma Farm, Khetlal Estate"
+              placeholder="e.g. Sharma Farm"
               style={input}
               autoFocus
             />
@@ -90,11 +90,8 @@ export default function CreateFarmModal({ onClose }) {
           </div>
 
           <div>
-            <label style={label}>Where is it?</label>
-            <p style={hint}>
-              Pick the town above, then tap your farm on the map. This is what the
-              Field map opens on — you can move it later.
-            </p>
+            <label style={label}>Pin on Map</label>
+            <p style={hint}>Tap your farm on the map.</p>
             <MapPicker
               mode="point"
               value={centre}
@@ -137,7 +134,7 @@ export default function CreateFarmModal({ onClose }) {
           </div>
 
           <div>
-            <label style={label}>Total Acres</label>
+            <label style={label}>Acres</label>
             <input
               type="number"
               min="0"

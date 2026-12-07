@@ -11,10 +11,10 @@ export const STATUS_STYLE = {
 }
 
 export const CAT_EMOJI = {
-  equipment: '🛢', appliance: '🔌', furniture: '🪑',
-  tractor: '🚜', implement: '🔩', generator: '⚡', engine: '⚙️', trailer: '🚛',
-  sprayer: '💧', water_motor: '💧', grass_cutter: '🌿', wood_cutter: '🪚',
-  vehicle: '🏍', other: '📦',
+  equipment: '🧰', appliance: '🔌', furniture: '🪑',
+  tractor: '🚜', implement: '🔩', generator: '⚡', engine: '⚙️', trailer: '🛒',
+  sprayer: '🧴', water_motor: '🚰', grass_cutter: '🌿', wood_cutter: '🪚',
+  vehicle: '🏍', other: '🧰',
 }
 
 export function StatusPill({ status }) {

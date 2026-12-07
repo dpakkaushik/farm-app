@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { Plus, X, CheckCircle2, AlertTriangle, Download } from 'lucide-react'
+import {
+  X, CheckCircle2, AlertTriangle, Download, ClipboardCheck, Wallet, CalendarDays, UserCheck,
+  Hammer, ListChecks, Phone, ChevronDown, BookOpen, Banknote, ArrowUpRight, ArrowDownLeft,
+  UserX, Users, Building2, HardHat,
+} from 'lucide-react'
 import { useAppStore } from '../store'
-import { useAuthStore } from '../store/auth'
+import { useAuthStore, isAdmin, getActiveFarmRole } from '../store/auth'
+import { localIsoDate } from '../lib/harvestWindow'
+import AddButton from '../components/AddButton'
+import EmptyState from '../components/EmptyState'
+import { SkeletonCards } from '../components/Skeleton'
+import RegisterCard, { CardThumb } from '../components/RegisterCard'
 import { supabase } from '../lib/supabase'
 import FilePicker from '../components/FilePicker'
 import Attachment from '../components/Attachment'
@@ -21,8 +30,59 @@ import {
   khataEvents, buildWorkerKhata, recoveryOutcome,
 } from '../lib/workerRecovery'
 
-const TODAY_STR   = new Date().toISOString().slice(0, 10)
-const TODAY_LABEL = format(new Date(), 'EEEE, d MMMM yyyy')
+// LOCAL date parts — toISOString() is the previous day before 5:30 am in India,
+// which would mark attendance against yesterday.
+const TODAY_STR   = localIsoDate()
+const TODAY_LABEL = format(new Date(), 'EEE, d MMM')
+
+// The page's two tabs, in the head's segmented control.
+const PEOPLE_TABS = [
+  ['attendance', 'Attendance', ClipboardCheck],
+  ['salary',     'Salary',     Wallet],
+]
+
+// Two letters for a card's tile when the person has no photo.
+const initials = (name = '') =>
+  name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0].toUpperCase()).join('') || '?'
+
+// A section's small heading: icon + caps label, optional tool on the right.
+function SectionHead({ icon: Icon, title, right }) {
+  return (
+    <div className="flex items-center justify-between gap-2 mb-2 min-h-[32px]">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <Icon size={14} strokeWidth={2.4} className="shrink-0" style={{ color: '#8A9A5B' }} />
+        <p className="text-[12px] font-bold uppercase tracking-wide truncate" style={{ color: 'var(--c-muted)' }}>{title}</p>
+      </div>
+      {right}
+    </div>
+  )
+}
+
+// The shared month picker (Attendance's month totals and the Salary tab read
+// the same month).
+function MonthInput({ month, setMonth, className = '' }) {
+  return (
+    <input type="month" value={month} onChange={e => setMonth(e.target.value)} aria-label="Month"
+      className={`bg-[var(--c-ghost)] border border-[var(--c-border-md)] rounded-xl px-3 py-1.5 text-xs text-[var(--c-text)] outline-none ${className}`}
+      style={{ colorScheme: 'dark' }} />
+  )
+}
+
+// A card's foot: full-width buttons split by hairlines.
+function CardBar({ items }) {
+  const list = items.filter(Boolean)
+  return (
+    <div className="flex border-t border-[var(--c-border)] divide-x divide-[var(--c-border)]">
+      {list.map(({ label, icon: Icon, onClick, color }) => (
+        <button key={label} onClick={onClick}
+          className="card-act flex-1 min-w-0 py-2.5 px-1 text-[12px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors hover:bg-[var(--c-ghost)]"
+          style={{ color: color || 'var(--c-sub)' }}>
+          {Icon && <Icon size={13} className="shrink-0" />}<span className="truncate">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 // Units come from the lib so this screen and the Ledger's grouped labour line
 // can never name the same contract differently.
@@ -53,7 +113,7 @@ export default function Labour() {
   const [toastType, setToastType] = useState('success')
 
   // Shared month attendance — loaded here so it survives tab switches
-  const [logMonth,    setLogMonth]    = useState(new Date().toISOString().slice(0, 7))
+  const [logMonth,    setLogMonth]    = useState(() => localIsoDate().slice(0, 7))
   const [logMonthAtt, setLogMonthAtt] = useState({})
   // Bumped when a day is marked. The summary strip now shares a screen with the
   // attendance buttons, so a stale count is visible the moment it goes stale.
@@ -108,17 +168,18 @@ export default function Labour() {
 
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
-      {/* Header */}
-      {/* Same segmented control as Resources, Livestock and Trees (7 Dec) */}
-      <PageHeader title="Manpower">
-        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-          {[['attendance','📋 Attendance'], ['salary','💰 Salary']].map(([k, lbl]) => (
-            <button key={k} onClick={() => setSubTab(k)}
-              className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+      {/* Titled as the drawer names it — "People" — so the row you tap and the
+          page you land on agree. Same segmented control as Resources,
+          Livestock and Trees. */}
+      <PageHeader title="People" icon={Users}>
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }} role="tablist">
+          {PEOPLE_TABS.map(([k, lbl, Icon]) => (
+            <button key={k} onClick={() => setSubTab(k)} role="tab" aria-selected={subTab === k}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[13px] font-semibold transition-all"
               style={subTab === k
                 ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
                 : { background: 'transparent', color: 'var(--c-muted)' }}>
-              {lbl}
+              <Icon size={15} className="shrink-0" />{lbl}
             </button>
           ))}
         </div>
@@ -130,7 +191,7 @@ export default function Labour() {
       </div>
 
       {toast && (
-        <div className={`fixed bottom-24 left-4 right-4 px-4 py-3 rounded-2xl text-sm font-medium text-[var(--c-text)] shadow-xl z-50 flex items-center gap-2 ${toastType === 'warn' ? 'bg-[#BA7517]' : 'bg-[#8A9A5B]'}`}>
+        <div className={`fixed bottom-24 left-4 right-4 px-4 py-3 rounded-2xl text-sm font-medium text-white shadow-xl z-[70] flex items-center gap-2 ${toastType === 'warn' ? 'bg-[#BA7517]' : 'bg-[#8A9A5B]'}`}>
           {toastType === 'warn' ? <AlertTriangle size={16}/> : <CheckCircle2 size={16}/>} {toast}
         </div>
       )}
@@ -170,7 +231,7 @@ function WorkerCalendar({ workerId, ratePerDay, monthlySalary, monthlyHoliday, m
     }),
   ]
   return (
-    <div className="mt-2 border-t border-[var(--c-border)] pt-2.5 space-y-2" onClick={e => e.stopPropagation()}>
+    <div className="px-4 py-3 space-y-2" onClick={e => e.stopPropagation()}>
       {/* Days present summary */}
       <div className="flex gap-3 justify-center">
         <div className="flex items-center gap-1.5 bg-[#8A9A5B]/10 rounded-lg px-2.5 py-1">
@@ -373,157 +434,122 @@ function LabourToday({ permanentStaff, regularLabourers, labourLogs, cropCycles,
   const summaryLogs = useMemo(
     () => logsInMonth(labourLogs, summaryMonth), [labourLogs, summaryMonth])
 
+  // The page's act, first under the head: jumps to the Log Work form — the same
+  // scroll the /labour?go=log-work deep link makes.
+  const goToLogWork = () =>
+    document.getElementById('log-work-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  const navigate = useNavigate()
+  const canSetUp = isAdmin(getActiveFarmRole())
+
+  const people      = attTab === 'staff' ? permanentStaff : regularLabourers
+  const accentColor = attTab === 'staff' ? '#4169E1' : '#8A9A5B'
+
   return (
-    <div className="p-4 space-y-4 pb-24">
-      <p className="text-xs text-[var(--c-muted)]">{TODAY_LABEL}</p>
+    <div className="p-4 space-y-5 pb-24">
+      <AddButton icon={Hammer} onClick={goToLogWork}>Log Work</AddButton>
 
-      {/* Summary */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl px-3 py-2.5">
-          <p className="text-[12px] text-[var(--c-muted)]">Regular wages today</p>
-          <p className="text-xl font-bold text-[#8A9A5B]">₹{todayWages.toLocaleString()}</p>
-          <p className="text-[12px] text-[var(--c-muted)]">{presentCount} present · {halfCount} half · {absentCount} absent</p>
-        </div>
-        <div className="bg-[#BA7517]/10 border border-[#BA7517]/20 rounded-xl px-3 py-2.5">
-          <p className="text-[12px] text-[var(--c-muted)]">Contractual today</p>
-          <p className="text-xl font-bold text-[#BA7517]">₹{todayContractual.toLocaleString()}</p>
-          <p className="text-[12px] text-[var(--c-muted)]">{todayLogs.length} log{todayLogs.length !== 1 ? 's' : ''}</p>
-        </div>
-      </div>
+      {/* Today */}
+      <section>
+        <SectionHead icon={CalendarDays} title={`Today · ${TODAY_LABEL}`} />
+        <StatGrid items={[
+          { label: 'Present',  value: presentCount, color: '#4169E1',
+            sub: `${halfCount} half · ${absentCount} absent` },
+          { label: 'Wages',    value: `₹${todayWages.toLocaleString('en-IN')}`, color: '#8A9A5B', sub: 'Regular' },
+          { label: 'Contract', value: `₹${todayContractual.toLocaleString('en-IN')}`, color: '#BA7517',
+            sub: `${todayLogs.length} log${todayLogs.length !== 1 ? 's' : ''}` },
+        ]} />
+      </section>
 
-      <MonthSummaryStrip month={summaryMonth} setMonth={setSummaryMonth} summary={monthSummary} />
-
-      {/* Staff / Labour toggle + attendance */}
-      <div>
-        {/* Toggle buttons */}
-        <div className="flex gap-2 mb-3">
-          <button onClick={() => setAttTab('staff')}
-            className="flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all"
-            style={{
-              background:  attTab === 'staff' ? '#4169E122' : 'var(--c-card)',
-              borderColor: attTab === 'staff' ? '#4169E1'   : 'var(--c-border-md)',
-              color:       attTab === 'staff' ? '#4169E1'   : 'var(--c-muted)',
-            }}>
-            🏢 Staff {permanentStaff.length > 0 ? `(${permanentStaff.length})` : ''}
-          </button>
-          <button onClick={() => setAttTab('labour')}
-            className="flex-1 py-2.5 rounded-xl text-xs font-bold border transition-all"
-            style={{
-              background:  attTab === 'labour' ? '#8A9A5B22' : 'var(--c-card)',
-              borderColor: attTab === 'labour' ? '#8A9A5B'   : 'var(--c-border-md)',
-              color:       attTab === 'labour' ? '#8A9A5B'   : 'var(--c-muted)',
-            }}>
-            👷 Labour {regularLabourers.length > 0 ? `(${regularLabourers.length})` : ''}
-          </button>
-        </div>
-
-        <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mb-2">
-          {attTab === 'staff' ? 'Permanent Staff' : 'Regular Labourers'} — Mark Attendance
-          {loadingAtt && <span className="ml-2 text-[var(--c-faint)]">loading…</span>}
-        </p>
-
-        {/* People list */}
-        {(() => {
-          const people = attTab === 'staff' ? permanentStaff : regularLabourers
-          const accentColor = attTab === 'staff' ? '#4169E1' : '#8A9A5B'
-
-          if (people.length === 0) return (
-            <div className="bg-[var(--c-nav)] rounded-xl border border-[var(--c-border)] px-4 py-6 text-center">
-              <p className="text-sm text-[var(--c-faint)]">
-                No {attTab === 'staff' ? 'permanent staff' : 'regular labourers'} added yet.
-              </p>
-              <p className="text-xs text-[var(--c-faint)] mt-1">Go to Admin → Labour to add them.</p>
-            </div>
-          )
-
-          return people.map(l => {
-            const att    = attendance[l.id]
-            const status = att?.status
-            const busy   = !!savingAtt[l.id]
-            const subLabel = attTab === 'staff'
-              ? `${l.designation || 'Staff'} · ₹${l.monthlySalary || 0}/mo${l.phone ? ` · ${l.phone}` : ''}`
-              : `${l.workType} · ₹${l.ratePerDay}/day${l.phone ? ` · ${l.phone}` : ''}`
-
+      {/* Mark attendance — Staff / Labour */}
+      <section>
+        <SectionHead icon={UserCheck} title="Mark Attendance" />
+        <div className="flex gap-1 p-1 rounded-xl mb-3" style={{ background: 'var(--c-ghost)' }}>
+          {[['staff', 'Staff', Building2, permanentStaff.length], ['labour', 'Labour', HardHat, regularLabourers.length]].map(([k, lbl, Icon, n]) => {
+            const on = attTab === k
             return (
-              <div key={l.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-3 mb-2">
-                <div className="flex items-center gap-3 mb-2.5">
-                  {l.photoUrl
-                    ? <img src={l.photoUrl} alt={l.name} className="w-10 h-10 rounded-full object-cover shrink-0 border border-[var(--c-border-md)]" />
-                    : <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 border border-[var(--c-border-md)]"
-                        style={{ background: accentColor + '15' }}>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={accentColor} strokeWidth="1.5" strokeLinecap="round" opacity="0.6">
-                          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-                        </svg>
-                      </div>
-                  }
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <p className="text-sm font-semibold text-[var(--c-text)]">{l.name}</p>
-                      <p className="text-sm font-bold text-[#8A9A5B]">₹{(workerSalary[l.id]?.total || 0).toLocaleString('en-IN')}</p>
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <p className="text-[12px] text-[var(--c-muted)]">{attTab === 'staff' ? `${l.designation || 'Staff'} · ₹${l.monthlySalary || 0}/mo` : `${l.workType} · ₹${l.ratePerDay}/day`}</p>
-                      {l.phone && (
-                        <a href={`tel:${l.phone}`} onClick={e => e.stopPropagation()}
-                          className="inline-flex items-center gap-0.5 text-[12px] font-semibold px-1.5 py-0.5 rounded-lg border transition-colors hover:bg-[var(--c-ghost)]"
-                          style={{ color: accentColor, borderColor: accentColor + '40' }}>
-                          📞 {l.phone}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                  <button onClick={e => { e.stopPropagation(); setExpandedWorker(expandedWorker === l.id ? null : l.id) }}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border transition-all hover:bg-[var(--c-ghost)]"
-                    style={{ borderColor: 'var(--c-border-md)', color: 'var(--c-muted)' }}>
-                    <span style={{ display: 'inline-block', transition: 'transform 0.2s', transform: expandedWorker === l.id ? 'rotate(180deg)' : 'rotate(0deg)', fontSize: 10 }}>▼</span>
-                  </button>
-                  {status && (
-                    <span className={`text-[12px] font-bold px-2 py-0.5 rounded-full shrink-0
-                      ${status === 'present'  ? 'bg-[#8A9A5B]/20 text-[#8A9A5B]'
-                      : status === 'half_day' ? 'bg-[#BA7517]/20 text-[#BA7517]'
-                      :                         'bg-[#E24B4A]/20 text-[#E24B4A]'}`}>
-                      {status === 'present' ? '✓ Present' : status === 'half_day' ? '½ Half' : '✗ Absent'}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex gap-1.5">
-                  {[
-                    ['present',  '✓ Present',  '#8A9A5B'],
-                    ['half_day', '½ Half Day', '#BA7517'],
-                    ['absent',   '✗ Absent',   '#E24B4A'],
-                  ].map(([s, label, color]) => (
-                    <button key={s}
-                      onClick={() => markAttendance(l.id, s)}
-                      disabled={busy}
-                      className="flex-1 py-1.5 text-[12px] font-semibold rounded-xl border transition-all"
-                      style={{
-                        background:  status === s ? color + '22' : 'var(--c-card)',
-                        borderColor: status === s ? color + '55' : 'var(--c-border-md)',
-                        color:       status === s ? color        : 'var(--c-muted)',
-                      }}>
-                      {busy ? '…' : label}
-                    </button>
-                  ))}
-                </div>
-
-                {expandedWorker === l.id && (
-                  <WorkerCalendar
-                    workerId={l.id}
-                    ratePerDay={l.ratePerDay}
-                    monthlySalary={l.monthlySalary}
-                    monthlyHoliday={l.monthlyHoliday}
-                    monthAtt={monthAtt}
-                    monthLogs={monthLogs}
-                    selMonth={selMonth}
-                    setSelMonth={setSelMonth}
-                  />
-                )}
-              </div>
+              <button key={k} onClick={() => setAttTab(k)}
+                className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
+                style={on
+                  ? { background: 'var(--c-card)', color: k === 'staff' ? '#4169E1' : '#8A9A5B', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                  : { background: 'transparent', color: 'var(--c-muted)' }}>
+                <Icon size={14} className="shrink-0" />{lbl}{n > 0 && <span className="tabular-nums opacity-80">· {n}</span>}
+              </button>
             )
-          })
-        })()}
-      </div>
+          })}
+        </div>
+
+        {loadingAtt && people.length > 0 ? (
+          <SkeletonCards count={Math.min(people.length, 3)} />
+        ) : people.length === 0 ? (
+          <EmptyState compact icon={attTab === 'staff' ? Building2 : HardHat}
+            title={attTab === 'staff' ? 'No staff yet' : 'No labourers yet'}
+            text={canSetUp ? null : 'Added in Masters → Manpower'}
+            action={canSetUp ? { label: 'Add In Masters', onClick: () => navigate('/admin/manpower') } : null} />
+        ) : (
+          <div className="space-y-2.5">
+            {people.map(l => {
+              const status   = attendance[l.id]?.status
+              const busy     = !!savingAtt[l.id]
+              const open     = expandedWorker === l.id
+              const toggle   = (e) => { e.stopPropagation(); setExpandedWorker(open ? null : l.id) }
+              const ATT_OPTS = [
+                ['present',  '✓ Present',  'primary', '#8A9A5B'],
+                ['half_day', '½ Half Day', 'warn',    '#BA7517'],
+                ['absent',   '✗ Absent',   'danger',  '#E24B4A'],
+              ]
+              const cur = ATT_OPTS.find(o => o[0] === status)
+              return (
+                <RegisterCard key={l.id}
+                  thumb={<CardThumb photoUrl={l.photoUrl} alt={l.name} size={44} tint={accentColor}
+                    icon={<span className="text-[15px] font-bold">{initials(l.name)}</span>} />}
+                  title={l.name}
+                  subline={attTab === 'staff'
+                    ? `${l.designation || 'Staff'} · ₹${(l.monthlySalary || 0).toLocaleString('en-IN')}/mo`
+                    : [l.workType || 'Labour', l.ratePerDay ? `₹${l.ratePerDay}/day` : null].filter(Boolean).join(' · ')}
+                  chips={<>
+                    {l.phone && (
+                      <a href={`tel:${l.phone}`} onClick={e => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
+                        style={{ color: accentColor, background: accentColor + '18' }}>
+                        <Phone size={10} />{l.phone}
+                      </a>
+                    )}
+                    <button onClick={toggle} aria-expanded={open}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
+                      style={{ color: 'var(--c-sub)', background: 'var(--c-ghost)' }}>
+                      <CalendarDays size={10} />Month
+                      <ChevronDown size={11} style={{ transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'none' }} />
+                    </button>
+                  </>}
+                  figure={<span className="text-[16px]">₹{(workerSalary[l.id]?.total || 0).toLocaleString('en-IN')}</span>}
+                  figureColor="#8A9A5B"
+                  figureLabel="This month"
+                  status={cur ? { text: cur[1], color: cur[3] } : null}
+                  actions={ATT_OPTS.map(([s, label, tone]) => ({
+                    key: s, label: busy ? '…' : label, disabled: busy,
+                    tone: status === s ? tone : 'neutral',
+                    onClick: () => markAttendance(l.id, s),
+                  }))}
+                  onClick={toggle}>
+                  {open && (
+                    <WorkerCalendar
+                      workerId={l.id}
+                      ratePerDay={l.ratePerDay}
+                      monthlySalary={l.monthlySalary}
+                      monthlyHoliday={l.monthlyHoliday}
+                      monthAtt={monthAtt}
+                      monthLogs={monthLogs}
+                      selMonth={selMonth}
+                      setSelMonth={setSelMonth}
+                    />
+                  )}
+                </RegisterCard>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       <LogWorkForm
         plots={plots}
@@ -534,35 +560,19 @@ function LabourToday({ permanentStaff, regularLabourers, labourLogs, cropCycles,
         showToast={showToast}
       />
 
-      {/* The month's work logs. Replaces the old "Today's Work Logged" strip that
-          stood here: today falls inside the month, so keeping both printed the
-          same rows twice on one screen. Today's entries head the list instead,
-          pilled, so logging still confirms itself on the spot. */}
-      <MonthWorkLogs logs={summaryLogs} month={summaryMonth} />
-
-    </div>
-  )
-}
-
-// ── Monthly summary — what used to be the whole Logs tab ─────────────────────
-// Three figures and a month picker did not earn a tab of their own, so the strip
-// now sits on Attendance, directly above the Staff/Labour toggle: the month's
-// running cost reads first, then the day gets marked. The month it reports on is
-// shared with the Salary tab — changing it here changes it there.
-function MonthSummaryStrip({ month, setMonth, summary }) {
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide">Monthly Summary</p>
-        <input type="month" value={month} onChange={e => setMonth(e.target.value)}
-          className="bg-[var(--c-ghost)] border border-[var(--c-border-md)] rounded-xl px-3 py-1.5 text-xs text-[var(--c-text)] outline-none"
-          style={{ colorScheme: 'dark' }} />
-      </div>
-      <StatGrid items={[
-        { label: 'Staff Salary',   value: `₹${summary.staffSalary.toLocaleString('en-IN')}`,      color: '#8A9A5B' },
-        { label: 'Regular Labour', value: `₹${summary.regularTotal.toLocaleString('en-IN')}`,     color: '#4169E1' },
-        { label: 'Contractual',    value: `₹${summary.contractualTotal.toLocaleString('en-IN')}`, color: '#BA7517' },
-      ]} />
+      {/* The month: its three totals, then its work logs. The month is shared
+          with the Salary tab — changing it here changes it there. Today's
+          entries head the list, pilled, so logging confirms itself. */}
+      <section>
+        <SectionHead icon={ListChecks} title="This Month"
+          right={<MonthInput month={summaryMonth} setMonth={setSummaryMonth} />} />
+        <StatGrid className="mb-3" items={[
+          { label: 'Staff Salary',   value: `₹${monthSummary.staffSalary.toLocaleString('en-IN')}`,      color: '#8A9A5B' },
+          { label: 'Regular',        value: `₹${monthSummary.regularTotal.toLocaleString('en-IN')}`,     color: '#4169E1' },
+          { label: 'Contractual',    value: `₹${monthSummary.contractualTotal.toLocaleString('en-IN')}`, color: '#BA7517' },
+        ]} />
+        <MonthWorkLogs logs={summaryLogs} month={summaryMonth} />
+      </section>
     </div>
   )
 }
@@ -573,12 +583,12 @@ function MonthSummaryStrip({ month, setMonth, summary }) {
 function MonthWorkLogs({ logs, month }) {
   const ordered = [...logs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   return (
-    <div>
-      <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mb-2">
-        Work Logged · {monthLabel(month)}
+    <div className="space-y-1.5">
+      <p className="text-[12px] font-semibold text-[var(--c-faint)]">
+        Work logged · {monthLabel(month)}
       </p>
       {ordered.length === 0 && (
-        <p className="text-center text-[var(--c-faint)] text-sm py-4">No logs for this month.</p>
+        <EmptyState compact icon={Hammer} title="No work logged this month" />
       )}
       {ordered.map(l => {
         // Logs written by the old Assign/Log Task modal (removed 21 Aug — Log Work
@@ -600,19 +610,22 @@ function MonthWorkLogs({ logs, month }) {
           rate,
         ].filter(Boolean).join(' · ')
         return (
-          <div key={l.id} className="bg-[var(--c-nav)] rounded-xl border border-[var(--c-border)] p-3 mb-1.5 flex items-start justify-between">
-            <div className="flex-1 min-w-0 pr-3">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-semibold text-[var(--c-text)]">{l.labourName}</p>
+          <div key={l.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] px-3.5 py-3 flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: '#BA751718', color: '#BA7517' }}>
+              <Hammer size={16} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--c-text)] truncate">{l.purpose || l.labourName}</p>
                 {l.date === TODAY_STR && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#8A9A5B]/15 text-[#8A9A5B]">TODAY</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#8A9A5B]/15 text-[#8A9A5B] shrink-0">Today</span>
                 )}
               </div>
-              <p className="text-[12px] text-[var(--c-muted)]">{sub}</p>
-              <p className="text-[12px] text-[var(--c-faint)] mt-0.5">{l.date}</p>
-              {l.purpose && <p className="text-[12px] text-[var(--c-sub)] mt-0.5 italic">{l.purpose}</p>}
+              <p className="text-[12px] text-[var(--c-muted)]">{l.purpose ? `${l.labourName} · ` : ''}{sub}</p>
+              <p className="text-[11px] text-[var(--c-faint)] mt-0.5">{l.date}</p>
             </div>
-            <p className="text-sm font-bold text-[#8A9A5B] shrink-0">₹{(l.totalCost || 0).toLocaleString('en-IN')}</p>
+            <p className="text-sm font-bold text-[var(--c-text)] tabular-nums shrink-0">₹{(l.totalCost || 0).toLocaleString('en-IN')}</p>
           </div>
         )
       })}
@@ -638,9 +651,36 @@ const OWES_OUT  = '#8A9A5B'
 const OWED_BACK = '#E24B4A'
 const amountTone = (v) => (Number(v) ? 'var(--c-text)' : 'var(--c-muted)')
 
+// One line of a worker card's month: a payment, an advance or a recovery.
+// A plain amount, so it stays neutral (colour on this screen = direction).
+function MoneyRow({ icon: Icon, label, mode, by, note, proof, amount }) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start gap-2 min-w-0">
+        <Icon size={13} className="mt-0.5 shrink-0" style={{ color: 'var(--c-faint)' }} />
+        <div className="min-w-0">
+          <p className="text-[12px] text-[var(--c-muted)]">
+            {label}
+            {mode && mode !== 'cash' && (
+              <span className="ml-1 text-[11px] text-[var(--c-faint)]">· {mode === 'upi' ? 'UPI' : 'Bank'}</span>
+            )}
+          </p>
+          {(by || note) && (
+            <p className="text-[11px] text-[var(--c-faint)] italic truncate">
+              {by ? `By ${by}` : ''}{by && note ? ' · ' : ''}{note || ''}
+            </p>
+          )}
+          {proof && <Attachment variant="chip" value={proof} name="View proof" />}
+        </div>
+      </div>
+      <p className="text-[13px] font-bold tabular-nums text-[var(--c-text)] shrink-0">₹{amount.toLocaleString('en-IN')}</p>
+    </div>
+  )
+}
+
 function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, salaryPayments, salaryAccrual = [], addSalaryPayment, deleteSalaryPayment, addAdvance, recordWorkerRecovery, showToast, month, setMonth, att }) {
   const [modal,   setModal]   = useState(null)
-  const [form,    setForm]    = useState({ amount: '', date: new Date().toISOString().slice(0,10), notes: '', givenBy: '', paymentMode: 'cash', attachment: null })
+  const [form,    setForm]    = useState({ amount: '', date: localIsoDate(), notes: '', givenBy: '', paymentMode: 'cash', attachment: null })
   const [saving,  setSaving]  = useState(false)
   const [ledger,  setLedger]  = useState(null)   // { worker, entries, loading }
 
@@ -757,7 +797,7 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
     setModal({ worker, type, outstanding: prefill })
     setForm({
       amount: prefill > 0 ? String(Math.round(prefill)) : '',
-      date: new Date().toISOString().slice(0,10),
+      date: localIsoDate(),
       notes: '', givenBy: '', paymentMode: 'cash', attachment: null,
     })
   }
@@ -800,59 +840,39 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
   }
 
   return (
-    <div className="p-4 space-y-3 pb-6">
-      {/* Month filter */}
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-bold text-[var(--c-muted)] uppercase tracking-wide">Salary &amp; Advances</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input type="month" value={month} onChange={e => setMonth(e.target.value)}
-            className="bg-[var(--c-ghost)] border border-[var(--c-border-md)] rounded-xl px-3 py-1.5 text-xs text-[var(--c-text)] outline-none"
-            style={{ colorScheme: 'dark' }} />
-          {/* The month's staff-balance register as a CSV — his paper sheet's shape */}
-          <button onClick={downloadStatement} disabled={downloading}
-            aria-label="Download this month's staff balance" title="Download staff balance (CSV)"
-            className="w-8 h-8 shrink-0 rounded-xl border flex items-center justify-center disabled:opacity-40 text-[var(--c-muted)] hover:text-[#8A9A5B] transition-colors"
-            style={{ background: 'var(--c-ghost)', borderColor: 'var(--c-border-md)' }}>
-            <Download size={15} />
-          </button>
-        </div>
+    <div className="p-4 space-y-5 pb-6">
+      {/* The month, and its staff-balance register as a CSV — his paper sheet's shape */}
+      <div className="flex items-center gap-2">
+        <MonthInput month={month} setMonth={setMonth} className="flex-1 min-h-[40px] text-[13px]" />
+        <button onClick={downloadStatement} disabled={downloading}
+          aria-label="Download this month's staff balance" title="Download staff balance (CSV)"
+          className="head-btn disabled:opacity-40">
+          <Download size={16} /> CSV
+        </button>
       </div>
 
       {/* Both sides of the khata, never netted — one man's debt cannot pay
           another man's wage. Two colours only on this screen, and they mean
           DIRECTION: green the farm owes out, red the farm is owed back. */}
       {(position.farmOwes > 0 || position.workersOwe > 0) && (
-        <div className="grid grid-cols-2 gap-2">
-          <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl p-3 text-center">
-            <p className="text-[11px] text-[var(--c-muted)] mb-1">Farm owes workers</p>
-            <p className="text-sm font-bold text-[#8A9A5B]">
-              ₹{Math.round(position.farmOwes).toLocaleString('en-IN')}
-              <span className="text-[11px] font-semibold ml-0.5">Cr.</span>
-            </p>
-            <p className="text-[11px] text-[var(--c-faint)] mt-0.5">
-              {position.crCount} {position.crCount === 1 ? 'worker' : 'workers'}
-            </p>
-          </div>
-          <div className="bg-[#E24B4A]/10 border border-[#E24B4A]/20 rounded-xl p-3 text-center">
-            <p className="text-[11px] text-[var(--c-muted)] mb-1">Workers owe farm</p>
-            <p className="text-sm font-bold text-[#E24B4A]">
-              ₹{Math.round(position.workersOwe).toLocaleString('en-IN')}
-              <span className="text-[11px] font-semibold ml-0.5">Dr.</span>
-            </p>
-            <p className="text-[11px] text-[var(--c-faint)] mt-0.5">
-              {position.drCount} {position.drCount === 1 ? 'worker' : 'workers'}
-              {position.drNotWorking > 0 && ` · ${position.drNotWorking} left`}
-            </p>
-          </div>
-        </div>
+        <StatGrid items={[
+          { label: 'Farm Owes', color: OWES_OUT,
+            value: <>₹{Math.round(position.farmOwes).toLocaleString('en-IN')}<span className="text-[11px] font-semibold ml-0.5">Cr.</span></>,
+            sub: `${position.crCount} ${position.crCount === 1 ? 'worker' : 'workers'}` },
+          { label: 'Workers Owe', color: OWED_BACK,
+            value: <>₹{Math.round(position.workersOwe).toLocaleString('en-IN')}<span className="text-[11px] font-semibold ml-0.5">Dr.</span></>,
+            sub: `${position.drCount} ${position.drCount === 1 ? 'worker' : 'workers'}${position.drNotWorking > 0 ? ` · ${position.drNotWorking} left` : ''}` },
+        ]} />
       )}
 
-      {allWorkers.length === 0 && (
-        <p className="text-center text-[var(--c-faint)] text-sm py-8">No staff or labourers added yet.</p>
-      )}
+      <section>
+        <SectionHead icon={Users} title={`Workers · ${monthLabel(month)}`} />
 
+        {allWorkers.length === 0 && (
+          <EmptyState compact icon={Users} title="No staff or labourers yet" />
+        )}
+
+        <div className="space-y-2.5">
       {allWorkers.map(w => {
         const days         = att[w.id] || 0
         const earned       = w.workerType === 'staff' && w.monthlySalary
@@ -882,33 +902,24 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
         // The Recover button offers what the books say is outstanding, not this
         // card's month-scoped figure. Falls back to the card while dues load.
         const owes         = owedToFarm(Number.isNaN(balanceOf(w.id)) ? balance : balanceOf(w.id))
+        const payRows      = monthPayments.filter(p => p.labourerId === w.id)
+        const tint         = w.workerType === 'staff' ? '#4169E1' : '#8A9A5B'
 
         return (
-          <div key={w.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] overflow-hidden">
-            {/* Header */}
-            <div className="px-4 pt-3 pb-2 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold text-[var(--c-text)]">{w.name}</p>
-                <p className="text-[12px] text-[var(--c-muted)]">
-                  {w.workerType === 'staff' ? `Staff · ₹${w.monthlySalary?.toLocaleString('en-IN')}/mo` : `Regular · ₹${w.ratePerDay}/day`}
-                  {days > 0 && ` · ${days} days`}
-                </p>
-              </div>
-              <div className="text-right">
-                {/* An amber minus sign is ambiguous — say which way the money runs. */}
-                <p className="text-[11px] text-[var(--c-muted)]">
-                  {balance > 0 ? 'Farm owes' : balance < 0 ? 'Worker owes' : 'Balance'}
-                </p>
-                <p className="text-base font-bold"
-                  style={{ color: balance > 0 ? OWES_OUT : balance < 0 ? OWED_BACK : 'var(--c-muted)' }}>
-                  ₹{Math.abs(balance).toLocaleString('en-IN')}
-                  {balance !== 0 && <span className="text-[11px] font-semibold ml-0.5">{crdr(balance)}</span>}
-                </p>
-              </div>
-            </div>
+          <RegisterCard key={w.id}
+            thumb={<CardThumb photoUrl={w.photoUrl} alt={w.name} size={44} tint={tint}
+              icon={<span className="text-[15px] font-bold">{initials(w.name)}</span>} />}
+            title={w.name}
+            subline={`${w.workerType === 'staff' ? `Staff · ₹${w.monthlySalary?.toLocaleString('en-IN')}/mo` : w.ratePerDay ? `Regular · ₹${w.ratePerDay}/day` : 'Regular'}${days > 0 ? ` · ${days} days` : ''}`}
+            figure={<span className="text-[18px]">
+              ₹{Math.abs(balance).toLocaleString('en-IN')}
+              {balance !== 0 && <span className="text-[11px] font-semibold ml-0.5">{crdr(balance)}</span>}
+            </span>}
+            figureColor={balance > 0 ? OWES_OUT : balance < 0 ? OWED_BACK : 'var(--c-muted)'}
+            figureLabel={balance > 0 ? 'Farm owes' : balance < 0 ? 'Worker owes' : 'Balance'}>
 
-            {/* Salary breakdown grid */}
-            <div className={`grid ${advBack > 0 ? 'grid-cols-5' : 'grid-cols-4'} gap-px bg-[var(--c-border)] border-t border-[var(--c-border)]`}>
+            {/* Salary breakdown — fused cells, edge to edge, so no figure is cut */}
+            <div className={`grid ${advBack > 0 ? 'grid-cols-5' : 'grid-cols-4'} gap-px bg-[var(--c-border)]`}>
               {[
                 // Opening is a BALANCE, so it wears the direction colours.
                 // Everything else is a plain amount and stays neutral — on this
@@ -919,109 +930,46 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
                 ...(advBack > 0 ? [['Recovered', advBack, amountTone(advBack)]] : []),
                 ['Paid',    paidThisMonth, amountTone(paidThisMonth)],
               ].map(([label, val, color]) => (
-                <div key={label} className="bg-[var(--c-nav)] py-2.5 text-center">
-                  <p className="text-[11px] text-[var(--c-faint)] mb-0.5">{label}</p>
-                  <p className="text-xs font-bold" style={{ color }}>₹{val.toLocaleString('en-IN')}</p>
+                <div key={label} className="bg-[var(--c-nav)] py-2.5 text-center min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--c-faint)] mb-0.5 truncate">{label}</p>
+                  <p className="text-xs font-bold tabular-nums" style={{ color }}>₹{val.toLocaleString('en-IN')}</p>
                 </div>
               ))}
             </div>
 
-            {/* Payment history for this month */}
-            {monthPayments.filter(p => p.labourerId === w.id).length > 0 && (
-              <div className="px-3 py-2 border-t border-[var(--c-border)] space-y-1.5">
-                {monthPayments.filter(p => p.labourerId === w.id).map(p => (
-                  <div key={p.id} className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      <span className="text-[12px] mt-0.5">{p.type === 'salary' ? '💵' : '⬆️'}</span>
-                      <div className="min-w-0">
-                        <p className="text-[12px] text-[var(--c-muted)]">
-                          {p.type === 'salary' ? 'Salary paid' : 'Advance'} · {p.date}
-                          {p.paymentMode && p.paymentMode !== 'cash' && (
-                            <span className="ml-1 text-[11px] text-[var(--c-faint)]">
-                              · {p.paymentMode === 'upi' ? '📱 UPI' : '🏦 Bank'}
-                            </span>
-                          )}
-                        </p>
-                        {(p.givenBy || p.notes) && (
-                          <p className="text-[11px] text-[var(--c-faint)] italic truncate">
-                            {p.givenBy ? `By ${p.givenBy}` : ''}{p.givenBy && p.notes ? ' · ' : ''}{p.notes || ''}
-                          </p>
-                        )}
-                        {p.attachmentUrl && (
-                          <Attachment variant="chip" value={p.attachmentUrl} name="View proof" />
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <p className="text-[13px] font-bold text-[#8A9A5B]">₹{p.amount.toLocaleString('en-IN')}</p>
-                    </div>
-                  </div>
+            {/* This month's payments and advances */}
+            {(payRows.length > 0 || advRows.length > 0) && (
+              <div className="px-4 py-2.5 border-t border-[var(--c-border)] space-y-2">
+                {payRows.map(p => (
+                  <MoneyRow key={p.id}
+                    icon={p.type === 'salary' ? Banknote : ArrowUpRight}
+                    label={`${p.type === 'salary' ? 'Salary paid' : 'Advance'} · ${p.date}`}
+                    mode={p.paymentMode} by={p.givenBy} note={p.notes} proof={p.attachmentUrl}
+                    amount={p.amount} />
+                ))}
+                {advRows.map(a => (
+                  <MoneyRow key={a.id}
+                    icon={a.amount < 0 ? ArrowDownLeft : ArrowUpRight}
+                    label={`${a.amount < 0 ? 'Recovered' : 'Advance'} · ${a.date}`}
+                    mode={a.paymentMode} by={a.givenBy} note={a.reason} proof={a.attachmentUrl}
+                    amount={Math.abs(a.amount)} />
                 ))}
               </div>
             )}
 
-            {/* Advance history for this month */}
-            {monthAdvances.filter(a => a.labourerId === w.id).length > 0 && (
-              <div className="px-3 py-2 border-t border-[var(--c-border)] space-y-1.5">
-                {monthAdvances.filter(a => a.labourerId === w.id).map(a => (
-                  <div key={a.id} className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      <span className="text-[12px] mt-0.5">{a.amount < 0 ? '⬇️' : '⬆️'}</span>
-                      <div className="min-w-0">
-                        <p className="text-[12px] text-[var(--c-muted)]">
-                          {a.amount < 0 ? 'Recovered' : 'Advance'} · {a.date}
-                          {a.paymentMode && a.paymentMode !== 'cash' && (
-                            <span className="ml-1 text-[11px] text-[var(--c-faint)]">
-                              · {a.paymentMode === 'upi' ? '📱 UPI' : '🏦 Bank'}
-                            </span>
-                          )}
-                        </p>
-                        {(a.givenBy || a.reason) && (
-                          <p className="text-[11px] text-[var(--c-faint)] italic truncate">
-                            {a.givenBy ? `By ${a.givenBy}` : ''}{a.givenBy && a.reason ? ' · ' : ''}{a.reason || ''}
-                          </p>
-                        )}
-                        {a.attachmentUrl && (
-                          <Attachment variant="chip" value={a.attachmentUrl} name="View proof" />
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <p className="text-[13px] font-bold" style={{ color: a.amount < 0 ? '#6366f1' : '#BA7517' }}>
-                        ₹{Math.abs(a.amount).toLocaleString('en-IN')}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Action buttons */}
-            <div className="flex border-t border-[var(--c-border)] divide-x divide-[var(--c-border)]">
-              <button onClick={() => openLedger(w)}
-                className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#6366f1] transition-colors">
-                📒 History
-              </button>
-              <button onClick={() => openPayModal(w, 'salary')}
-                className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#8A9A5B] transition-colors">
-                💵 Pay Salary
-              </button>
-              <button onClick={() => openPayModal(w, 'advance')}
-                className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#BA7517] transition-colors">
-                ⬆️ Advance
-              </button>
-              {/* Only where there is something to recover, so the button explains
-                  itself instead of needing a label. */}
-              {owes > 0 && (
-                <button onClick={() => openPayModal(w, 'recovery', owes)}
-                  className="flex-1 py-2.5 text-[12px] font-semibold text-[#6366f1] transition-colors">
-                  ⬇️ Recover
-                </button>
-              )}
-            </div>
-          </div>
+            <CardBar items={[
+              { label: 'History',    icon: BookOpen,     onClick: () => openLedger(w) },
+              { label: 'Pay Salary', icon: Banknote,     onClick: () => openPayModal(w, 'salary'), color: OWES_OUT },
+              { label: 'Advance',    icon: ArrowUpRight, onClick: () => openPayModal(w, 'advance') },
+              // Only where there is something to recover, so the button
+              // explains itself instead of needing a label.
+              owes > 0 && { label: 'Recover', icon: ArrowDownLeft, onClick: () => openPayModal(w, 'recovery', owes), color: OWED_BACK },
+            ]} />
+          </RegisterCard>
         )
       })}
+        </div>
+      </section>
 
       {/* Workers who have left the farm but still owe it money.
           Removing a worker only sets status='inactive' and paused workers are
@@ -1033,54 +981,36 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
           This is the only screen that can see them, and the only door to the
           money. */}
       {formerOwing.length > 0 && (
-        <div className="pt-3 space-y-2">
-          <div>
-            <p className="text-xs font-bold text-[var(--c-muted)] uppercase tracking-wide">No longer working</p>
-            <p className="text-[12px] text-[var(--c-faint)] mt-0.5">
-              Paused or removed, so they have no card above — but the books still count what they owe.
-            </p>
-          </div>
+        <section>
+          <SectionHead icon={UserX} title="No Longer Working" />
+          <p className="text-[12px] text-[var(--c-faint)] -mt-1 mb-2">Paused or removed — still on the books.</p>
+          <div className="space-y-2.5">
           {formerOwing.map(w => {
             const owes = owedToFarm(w.balance)
             return (
-              <div key={w.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] overflow-hidden opacity-90">
-                <div className="px-4 pt-3 pb-2 flex items-center justify-between">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[var(--c-text)] truncate">{w.name}</p>
-                    <p className="text-[12px] text-[var(--c-muted)]">
-                      {w.workerType === 'staff' ? 'Staff' : 'Regular'} ·{' '}
-                      {w.status === 'paused' ? 'Paused' : 'Removed'}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-[11px] text-[var(--c-muted)]">{owes > 0 ? 'Worker owes' : 'Farm owes'}</p>
-                    <p className="text-base font-bold" style={{ color: owes > 0 ? '#BA7517' : '#E24B4A' }}>
-                      ₹{Math.abs(w.balance).toLocaleString('en-IN')}
-                      {w.balance !== 0 && <span className="text-[11px] font-semibold ml-0.5">{crdr(w.balance)}</span>}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex border-t border-[var(--c-border)] divide-x divide-[var(--c-border)]">
-                  <button onClick={() => openLedger(w)}
-                    className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#6366f1] transition-colors">
-                    📒 History
-                  </button>
-                  {owes > 0 ? (
-                    <button onClick={() => openPayModal(w, 'recovery', owes)}
-                      className="flex-1 py-2.5 text-[12px] font-semibold text-[#6366f1] transition-colors">
-                      ⬇️ Recover ₹{Math.round(owes).toLocaleString('en-IN')}
-                    </button>
-                  ) : (
-                    <button onClick={() => openPayModal(w, 'salary', owedToWorker(w.balance))}
-                      className="flex-1 py-2.5 text-[12px] font-semibold text-[#8A9A5B] transition-colors">
-                      💵 Settle ₹{Math.round(owedToWorker(w.balance)).toLocaleString('en-IN')}
-                    </button>
-                  )}
-                </div>
-              </div>
+              <RegisterCard key={w.id}
+                thumb={<CardThumb size={44} icon={<UserX size={18} />} />}
+                title={w.name}
+                subline={`${w.workerType === 'staff' ? 'Staff' : 'Regular'} · ${w.status === 'paused' ? 'Paused' : 'Removed'}`}
+                figure={<span className="text-[18px]">
+                  ₹{Math.abs(w.balance).toLocaleString('en-IN')}
+                  {w.balance !== 0 && <span className="text-[11px] font-semibold ml-0.5">{crdr(w.balance)}</span>}
+                </span>}
+                figureColor={owes > 0 ? OWED_BACK : OWES_OUT}
+                figureLabel={owes > 0 ? 'Worker owes' : 'Farm owes'}>
+                <CardBar items={[
+                  { label: 'History', icon: BookOpen, onClick: () => openLedger(w) },
+                  owes > 0
+                    ? { label: `Recover ₹${Math.round(owes).toLocaleString('en-IN')}`, icon: ArrowDownLeft,
+                        onClick: () => openPayModal(w, 'recovery', owes), color: OWED_BACK }
+                    : { label: `Settle ₹${Math.round(owedToWorker(w.balance)).toLocaleString('en-IN')}`, icon: Banknote,
+                        onClick: () => openPayModal(w, 'salary', owedToWorker(w.balance)), color: OWES_OUT },
+                ]} />
+              </RegisterCard>
             )
           })}
-        </div>
+          </div>
+        </section>
       )}
 
       {/* Ledger overlay */}
@@ -1088,7 +1018,7 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
         <div className="fixed inset-0 z-50 flex flex-col bg-[var(--c-bg)]">
           {/* Header — padded past the phone's status bar (full-screen overlay) */}
           <div className="px-4 py-3 border-b border-[var(--c-border)] bg-[var(--c-nav)]"
-            style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
+            style={{ paddingTop: 'calc(0.75rem + var(--sat))' }}>
             <div className="flex items-center justify-between mb-2">
               <div>
                 <h2 className="text-sm font-bold text-[var(--c-text)]">📒 {ledger.worker.name}</h2>
@@ -1127,7 +1057,7 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
           </div>
 
           {ledger.loading ? (
-            <div className="flex-1 flex items-center justify-center text-[var(--c-muted)] text-sm">Loading…</div>
+            <div className="flex-1 p-4"><SkeletonCards count={4} thumb={false} /></div>
           ) : (
             <div className="flex-1 overflow-y-auto">
               {/* Table header */}
@@ -1225,7 +1155,7 @@ function LabourSalary({ permanentStaff, regularLabourers, labourLogs, advances, 
                 onFile={f => setForm(p => ({ ...p, attachment: f }))} />
             </FRow>
             <button onClick={submitPayment} disabled={saving || !form.amount}
-              className="w-full py-3 text-[var(--c-text)] text-sm font-bold rounded-xl disabled:opacity-40"
+              className="w-full py-3 text-white text-sm font-bold rounded-xl disabled:opacity-40"
               style={{ background: MODAL_KIND[modal.type].accent }}>
               {saving ? 'Saving…' : MODAL_KIND[modal.type].cta}
             </button>
@@ -1321,14 +1251,14 @@ function LogWorkForm({ plots, cropCycles, cropMaster, regularLabourers, logLabou
   }
 
   return (
-    <div id="log-work-form">
-      <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mb-2">Log Work</p>
-      <div className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-3 space-y-3">
+    <section id="log-work-form" className="scroll-mt-3">
+      <SectionHead icon={Hammer} title="Log Work" />
+      <div className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 space-y-4">
 
         {/* Step 1 — Fields */}
         <div>
           <p className="text-xs font-medium text-[var(--c-sub)] mb-1.5">
-            Fields <span className="font-normal text-[var(--c-faint)]">(select one or more · leave blank for farm-wide)</span>
+            Fields <span className="font-normal text-[var(--c-faint)]">· blank = farm-wide</span>
           </p>
           {plots.length === 0
             ? <p className="text-xs text-[var(--c-faint)]">No plots added yet.</p>
@@ -1369,7 +1299,7 @@ function LogWorkForm({ plots, cropCycles, cropMaster, regularLabourers, logLabou
 
         {/* Step 3 — Worker Type */}
         <div>
-          <p className="text-[12px] text-[var(--c-muted)] mb-1.5">Worker Type</p>
+          <p className="text-xs font-medium text-[var(--c-sub)] mb-1.5">Worker Type</p>
           <div className="flex gap-2">
             {[['regular','👤 Regular'],['contractual','🏗️ Contractual']].map(([v,lbl]) => (
               <button key={v}
@@ -1514,11 +1444,11 @@ function LogWorkForm({ plots, cropCycles, cropMaster, regularLabourers, logLabou
 
         <button onClick={submit} disabled={saving}
           className="w-full btn-primary">
-          {saving ? 'Logging…' : '+ Submit Work Log'}
+          {saving ? 'Logging…' : 'Save Work Log'}
         </button>
         <style>{`.finput{width:100%;background:var(--c-input);border:1px solid var(--c-border-md);border-radius:12px;padding:10px 14px;color:var(--c-text);font-size:14px;outline:none;}.finput:focus{border-color:#8A9A5B;}`}</style>
       </div>
-    </div>
+    </section>
   )
 }
 

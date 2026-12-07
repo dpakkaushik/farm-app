@@ -113,7 +113,7 @@ export default function MediaViewer({ items = [], index = 0, onIndex, onClose, a
     <div className="fixed inset-0 z-[80] bg-black flex flex-col select-none" data-no-ptr>
       {/* Top bar */}
       <div className="absolute top-0 left-0 right-0 z-10 flex items-center gap-2 px-3 pb-6 bg-gradient-to-b from-black/85 to-transparent"
-        style={{ paddingTop: 'calc(0.6rem + env(safe-area-inset-top, 0px))' }}>
+        style={{ paddingTop: 'calc(0.6rem + var(--sat))' }}>
         <button onClick={onClose} aria-label="Close"
           className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-white shrink-0">
           <X size={19} />

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Filter, Users, HardHat, Tractor, CalendarDays, Receipt, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react'
 import { currentMonth, shiftMonth, monthFeedRange } from '../lib/period'
@@ -19,6 +19,11 @@ import AddButton from '../components/AddButton'
 import FormSheet from '../components/FormSheet'
 import BottomSheet from '../components/BottomSheet'
 import WeatherSheet, { WeatherIcon } from '../components/WeatherSheet'
+import MorningBrief from './today/MorningBrief'
+import ActivityTypePicker from './today/ActivityTypePicker'
+import { morningBrief } from '../lib/morningBrief'
+import { healthCounts } from '../lib/livestockHealth'
+import { stockLevel } from '../lib/resourceLogs'
 
 // Local date parts, never toISOString() — in IST that shift lands on yesterday
 // for the first five and a half hours of every day (see lib/period.js, which
@@ -71,9 +76,10 @@ function TodayBoard() {
     purchases, issues, harvestSessions, sales, cropResiduals,
     labourLogs, advances, salaryPayments,
     livestockCountLogs, livestockMaster, farmExpenses, livestockRevenue, livestockHealthLogs,
-    mediaItems, inventoryMaster,
+    mediaItems, inventoryMaster, vendorBalances,
     logActivity, logActivities,
   } = useAppStore()
+  const navigate = useNavigate()
   const { profile, farms, activeFarmId, activeFarm } = useAuthStore()
   // Compute role directly — Zustand getters don't survive set() shallow-merge
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
@@ -212,6 +218,20 @@ function TodayBoard() {
   const pendingToday   = todayTasks.filter(t => !doneTasks.has(t.id))
   const pendingOverdue = overdue.filter(t => !doneTasks.has(t.id))
 
+  const vendors = useAppStore(s => s.vendors)
+  const brief = useMemo(() => {
+    const health = healthCounts(livestockMaster || [], livestockHealthLogs || [])
+    const nameOf = Object.fromEntries((vendors || []).map(v => [v.id, v.name]))
+    return morningBrief({
+      overdue: pendingOverdue.length,
+      dueToday: todayTasks.filter(t => !doneTasks.has(t.id)).length,
+      rainTomorrowPct: forecast?.precipitation_probability_max?.[1] ?? null,
+      unwell: health.unwell, checkupsOverdue: health.overdue,
+      // only items with a minimum set — an item never bought is not news
+      outOfStock: (inventoryMaster || []).filter(it => Number(it.minThreshold) > 0 && stockLevel(it).state !== 'ok').length,
+      vendorDues: (vendorBalances || []).map(b => ({ name: b.vendor_name || nameOf[b.vendor_id], balance: Number(b.balance_due) || 0 })),
+    })
+  }, [pendingOverdue, todayTasks, doneTasks, forecast, livestockMaster, livestockHealthLogs, inventoryMaster, vendorBalances, vendors])
   // The badge counts what was missed and what is coming — INCLUDING today's
   // pending tasks, now that the day card no longer carries a Tasks Due block
   // (the calendar's Overdue tab replaced it, owner's 27-Aug restructure).
@@ -444,6 +464,10 @@ function TodayBoard() {
         </div>
       )}
 
+      {/* What needs you today — a few lines, each a door (17th round). */}
+      <MorningBrief lines={brief}
+        onOpen={to => to === 'calendar' ? setShowNotif(true) : to === 'weather' ? setShowWeather(true) : navigate(to)} />
+
       {/* What the feed is showing, when it is not the default month */}
       {appliedRange && (
         <div className="px-4 pb-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -549,7 +573,7 @@ function TodayBoard() {
               {/* Plot selection */}
               <div>
                 <label className="text-xs font-semibold text-[var(--c-sub)] uppercase tracking-wide block mb-2">
-                  {actType === 'events' ? 'Tag (optional)' : 'Select Plots'}
+                  {actType === 'events' ? 'Tag' : 'Select Plots'}
                   {actType !== 'events' && (
                     <span className="text-[#8A9A5B] ml-1">({selPlots.size} selected)</span>
                   )}
@@ -614,16 +638,7 @@ function TodayBoard() {
                 <label className="text-xs font-semibold text-[var(--c-sub)] uppercase tracking-wide block mb-2">
                   Activity Type
                 </label>
-                <SelectField value={actType} onChange={e => changeActType(e.target.value)}
-                  title="Activity type"
-                  className="w-full rounded-xl px-4 py-3 text-sm font-medium outline-none border"
-                  style={{ background: 'var(--c-bg)', color: 'var(--c-text)', borderColor: 'var(--c-border-md)' }}>
-                  {activityTypes.map(t => (
-                    <option key={t.name} value={t.name} style={{ background: 'var(--c-surface)' }}>
-                      {t.emoji}  {t.label}
-                    </option>
-                  ))}
-                </SelectField>
+                <ActivityTypePicker types={activityTypes} value={actType} onChange={changeActType} />
               </div>
 
               {/* Driver + Tractor — ploughing only */}
@@ -717,7 +732,7 @@ function TodayBoard() {
                   <span className="flex items-center gap-1.5">
                     <HardHat size={12} style={{ color: '#f59e0b' }} />
                     Outside Labour
-                    <span className="font-normal normal-case text-[var(--c-faint)]">(headcount)</span>
+                   
                   </span>
                 </label>
                 <div className="flex items-center gap-0 rounded-xl border overflow-hidden w-40"
@@ -743,7 +758,7 @@ function TodayBoard() {
               {/* Notes */}
               <div>
                 <label className="text-xs font-semibold text-[var(--c-sub)] uppercase tracking-wide block mb-2">
-                  Notes <span className="font-normal normal-case">(optional)</span>
+                  Notes
                 </label>
                 <textarea value={actNotes} onChange={e => setActNotes(e.target.value)}
                   placeholder="What was done, any observations…"

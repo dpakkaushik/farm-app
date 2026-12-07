@@ -30,7 +30,7 @@ export function DetailPage({ title, subtitle, onClose, onEdit, actions = [], dan
     <div className="fixed inset-0 z-[45] flex flex-col animate-fade-in" style={{ background: 'var(--c-bg)' }}
       data-detail-page data-no-ptr>
       <div className="shrink-0 flex items-center gap-2 px-2 pb-2 border-b"
-        style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}>
+        style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingTop: 'calc(0.5rem + var(--sat))' }}>
         <button onClick={onClose} aria-label="Back"
           className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full" style={{ color: 'var(--c-text)' }}>
           <ChevronLeft size={22} />

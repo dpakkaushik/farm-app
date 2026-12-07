@@ -4,7 +4,7 @@ import {
   Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet,
   Sprout, FlaskConical, SprayCan, Fuel, Package, Factory, Store, Building2, Milk,
   Warehouse, User, Handshake, Phone, Landmark, Lock, Layers, Droplets, Map as MapIcon, Flag, History,
-  Briefcase, HardHat, Tags, CalendarCheck, CalendarDays, ScrollText, Pause, Play, Truck,
+  Briefcase, HardHat, Tags, CalendarCheck, CalendarDays, ScrollText, Pause, Play, Truck, ClipboardList,
 } from 'lucide-react'
 import RegisterCard, { CardThumb, CardChip } from '../components/RegisterCard'
 import StatGrid from '../components/StatGrid'
@@ -16,6 +16,8 @@ import { applyQuick, matchesQuery } from '../lib/quickFilters'
 import { plotLayout } from '../lib/plotThumb'
 import { cycleClock, localIsoDate } from '../lib/harvestWindow'
 import AddButton from '../components/AddButton'
+import ActivityIcon from '../components/ActivityIcon'
+import EmptyState from '../components/EmptyState'
 import FilePicker from '../components/FilePicker'
 import OpeningCostBreakup from '../components/OpeningCostBreakup'
 import { supabase } from '../lib/supabase'
@@ -223,7 +225,7 @@ function CropsMaster() {
       <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add Crop</AddButton>
 
       {form !== null && (
-        <FormSheet title={form.id ? 'Edit crop' : 'New crop'} onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title={form.id ? 'Edit Crop' : 'New Crop'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Crop">
             <SelectField
               className="finput"
@@ -484,7 +486,7 @@ function InventoryMaster() {
         query={query} onQuery={setQuery} placeholder="Search items" />
 
       {form !== null && (
-        <FormSheet title={form.id ? 'Edit item' : 'New inventory item'} onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title={form.id ? 'Edit Item' : 'New Item'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="e.g. DAP"
               value={form.name || ''} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -607,7 +609,7 @@ function ActivityTypesMaster() {
           {customTypes.map(a => <ActivityTile key={a.id} a={a} onDelete={() => del(a.id, a.label)} />)}
         </div>
       ) : !form && (
-        <p className="text-xs text-[var(--c-faint)] px-1">None yet.</p>
+        <EmptyState compact icon={ClipboardList} title="None of your own yet" />
       )}
 
       <GroupHead count={systemTypes.length}>Built in</GroupHead>
@@ -616,15 +618,21 @@ function ActivityTypesMaster() {
       </div>
 
       {form !== null && (
-        <FormSheet title="New activity type" onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title="New Activity" icon={ClipboardList} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="e.g. Land Levelling"
               value={form.label} onChange={e => setForm(p => ({ ...p, label: e.target.value }))}
               onKeyDown={e => e.key === 'Enter' && save()} />
           </FRow>
+          {/* The first choice is the icon the name reads as ('📋' = not chosen —
+              lib/activityIcons.chosenEmoji); an emoji after it overrides that. */}
           <FRow label="Icon">
             <div className="flex flex-wrap gap-1.5">
-              {ACT_EMOJIS.map(e => (
+              <button type="button" onClick={() => setForm(p => ({ ...p, emoji: '📋' }))} aria-label="Icon from name"
+                className={`p-0.5 rounded-xl border transition-all ${form.emoji === '📋' ? 'border-[#8A9A5B] scale-110' : 'border-[var(--c-border-md)]'}`}>
+                <ActivityIcon name={form.label} size={30} />
+              </button>
+              {ACT_EMOJIS.filter(e => e !== '📋').map(e => (
                 <button key={e} onClick={() => setForm(p => ({ ...p, emoji: e }))}
                   className={`text-lg p-1 rounded-lg border transition-all ${form.emoji === e ? 'bg-[#8A9A5B]/30 border-[#8A9A5B] scale-110' : 'border-[var(--c-border-md)]'}`}>
                   {e}
@@ -650,8 +658,7 @@ function ActivityTile({ a, onDelete }) {
   return (
     <div className="relative rounded-2xl border px-2 pt-3 pb-2.5 flex flex-col items-center gap-1 min-w-0"
       style={{ background: 'var(--c-nav)', borderColor: onDelete ? '#8A9A5B40' : 'var(--c-border)' }}>
-      <span className="w-10 h-10 rounded-xl flex items-center justify-center text-[22px]"
-        style={{ background: onDelete ? '#8A9A5B1F' : 'var(--c-ghost)' }}>{a.emoji || '📋'}</span>
+      <ActivityIcon type={a} size={40} />
       <span className="text-[12px] font-semibold text-center leading-tight w-full line-clamp-2" style={{ color: 'var(--c-text)' }}>{a.label}</span>
       {onDelete ? (
         <button onClick={onDelete} aria-label={`Remove ${a.label}`}
@@ -708,7 +715,7 @@ function WorkTypesSection({ showToast }) {
         </button>
       </div>
       {workTypes.length === 0 && (
-        <p className="text-xs text-[var(--c-faint)] text-center py-4">No work types yet.</p>
+        <EmptyState compact icon={Tags} title="No work types yet" />
       )}
       {workTypes.length > 0 && <GroupHead count={workTypes.length}>Work types</GroupHead>}
       <div className="flex flex-wrap gap-2">
@@ -943,7 +950,7 @@ function LabourMaster() {
           )}
         </div>
         {form !== null && (
-          <FormSheet title={form.id ? 'Edit staff member' : 'New staff member'}
+          <FormSheet title={form.id ? 'Edit Staff' : 'New Staff'} icon={Briefcase} iconColor="#4169E1"
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
             <div className="grid grid-cols-2 gap-2">
               <FRow label="Full name">
@@ -970,11 +977,11 @@ function LabourMaster() {
                 <input type="number" className="finput" placeholder="0"
                   value={form.openingBalance || ''} onChange={e => setForm(p => ({ ...p, openingBalance: e.target.value }))} />
               </FRow>
-              <FRow label="Join date">
+              <FRow label="Joined">
                 <input type="date" className="finput" value={form.joinDate || ''} onChange={e => setForm(p => ({ ...p, joinDate: e.target.value }))} style={{ colorScheme: 'dark' }} />
               </FRow>
             </div>
-            <p className="text-[12px] text-[var(--c-faint)] px-0.5">Opening balance: positive = farm owes them, negative = they owe farm</p>
+            <p className="text-[12px] text-[var(--c-faint)] px-0.5">Opening: + farm owes them · − they owe the farm</p>
             <FRow label="Photo">
               <FilePicker accept="image/*" file={photoFile} preview={form.photoUrl}
                 onFile={f => { setPhotoFile(f); if (!f) setForm(p => ({ ...p, photoUrl: null })) }} />
@@ -982,7 +989,7 @@ function LabourMaster() {
             <div className="flex gap-2">
               <button onClick={saveStaff} disabled={saving}
                 className="flex-1 btn-primary">
-                {saving ? 'Saving…' : form.id ? 'Update' : 'Save'}
+                {saving ? 'Saving…' : 'Save'}
               </button>
               <button onClick={() => { setForm(null); setPhotoFile(null) }} className="btn-secondary">Cancel</button>
             </div>
@@ -1001,20 +1008,20 @@ function LabourMaster() {
             ratePerDay={null} monthlySalary={s.monthlySalary}
           />
         ))}
-        {permanentStaff.length === 0 && !form && <p className="text-xs text-[var(--c-faint)] text-center py-4">No permanent staff added yet</p>}
+        {permanentStaff.length === 0 && !form && <EmptyState compact icon={Briefcase} title="No staff yet" />}
       </>)}
 
       {/* ── Regular Labour ── */}
       {tab === 'regular' && (<>
         <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add Labourer</AddButton>
         {form !== null && (
-          <FormSheet title={form.id ? 'Edit labourer' : 'New regular labourer'}
+          <FormSheet title={form.id ? 'Edit Labourer' : 'New Labourer'} icon={HardHat} iconColor="#BA7517"
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
             <FRow label="Full name">
               <input className="finput" placeholder="e.g. Ramesh Kumar"
                 value={form.name || ''} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
             </FRow>
-            <FRow label="Kind of work">
+            <FRow label="Work">
               <SelectField className="finput" value={form.workType || ''} onChange={e => setForm(p => ({ ...p, workType: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
                 {WORK_TYPES.map(w => <option key={w} value={w} style={{ background: 'var(--c-surface)' }}>{w}</option>)}
               </SelectField>
@@ -1033,7 +1040,7 @@ function LabourMaster() {
               <input type="number" className="finput" placeholder="0"
                 value={form.openingBalance || ''} onChange={e => setForm(p => ({ ...p, openingBalance: e.target.value }))} />
             </FRow>
-            <p className="text-[12px] text-[var(--c-faint)] px-0.5">Positive = farm owes them from last month. Negative = they owe farm.</p>
+            <p className="text-[12px] text-[var(--c-faint)] px-0.5">Opening: + farm owes them · − they owe the farm</p>
             <FRow label="Photo">
               <FilePicker accept="image/*" file={photoFile} preview={form.photoUrl}
                 onFile={f => { setPhotoFile(f); if (!f) setForm(p => ({ ...p, photoUrl: null })) }} />
@@ -1041,7 +1048,7 @@ function LabourMaster() {
             <div className="flex gap-2">
               <button onClick={saveRegular} disabled={saving}
                 className="flex-1 btn-primary">
-                {saving ? 'Saving…' : form.id ? 'Update Labourer' : 'Save'}
+                {saving ? 'Saving…' : 'Save'}
               </button>
               <button onClick={() => { setForm(null); setPhotoFile(null) }} className="btn-secondary">Cancel</button>
             </div>
@@ -1060,7 +1067,7 @@ function LabourMaster() {
             ratePerDay={l.ratePerDay} monthlySalary={null}
           />
         ))}
-        {regularLabourers.length === 0 && !form && <p className="text-xs text-[var(--c-faint)] text-center py-4">No regular labour added yet</p>}
+        {regularLabourers.length === 0 && !form && <EmptyState compact icon={HardHat} title="No labourers yet" />}
       </>)}
 
       {/* ── Work Types ── */}
@@ -1069,13 +1076,13 @@ function LabourMaster() {
       {/* ── Advances ── */}
       {tab === 'advances' && (<>
         {allTracked.length === 0 ? (
-          <p className="text-xs text-[var(--c-faint)] text-center py-6">Add staff or regular labour first to record advances.</p>
+          <EmptyState compact icon={Wallet} title="Add staff or labour first" />
         ) : (<>
           <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record Advance</AddButton>
 
 
           {advForm !== null && (
-            <FormSheet title="New salary advance" onClose={() => { if (!saving) setAdvForm(null) }}>
+            <FormSheet title="New Advance" onClose={() => { if (!saving) setAdvForm(null) }}>
               <FRow label="Person">
                 <SelectField className="finput" value={advForm.labourerId} onChange={e => setAdvForm(p => ({ ...p, labourerId: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
                   <option value="" style={{ background: 'var(--c-surface)' }}>Select…</option>
@@ -1100,7 +1107,7 @@ function LabourMaster() {
                   <input type="date" className="finput" value={advForm.date} onChange={e => setAdvForm(p => ({ ...p, date: e.target.value }))} style={{ colorScheme: 'dark' }} />
                 </FRow>
               </div>
-              <FRow label="Reason (optional)">
+              <FRow label="Reason">
                 <input className="finput" placeholder="e.g. Medical emergency"
                   value={advForm.reason} onChange={e => setAdvForm(p => ({ ...p, reason: e.target.value }))} />
               </FRow>
@@ -1115,7 +1122,7 @@ function LabourMaster() {
           )}
 
           {advances.length === 0 ? (
-            <p className="text-xs text-[var(--c-faint)] text-center py-4">No pending advances</p>
+            <EmptyState compact icon={Wallet} title="No pending advances" />
           ) : (
             <div className="space-y-2">
               <GroupHead count={advances.length}>To recover</GroupHead>
@@ -1278,11 +1285,7 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
 
   if (allPeople.length === 0) return (
     <div className="p-4 pt-0">
-      <div className="rounded-2xl border border-[var(--c-border)] p-6 text-center">
-        <p className="text-2xl mb-2">📅</p>
-        <p className="text-sm font-semibold text-[var(--c-sub)]">No staff or workers added</p>
-        <p className="text-xs text-[var(--c-faint)] mt-1">Add staff in the Staff tab or workers in the Regular tab first</p>
-      </div>
+      <EmptyState icon={CalendarDays} title="No staff or workers yet" text="Add them under Staff or Regular" />
       <Style />
     </div>
   )
@@ -1421,7 +1424,7 @@ React.useEffect(() => { loadMonthAttendance(year, month) }, [year, month])
           </button>
         </div>
         {hForm && (
-          <FormSheet title="New public holiday" onClose={() => { if (!hSaving) setHForm(null) }}>
+          <FormSheet title="New Holiday" icon={CalendarDays} iconColor="#4169E1" onClose={() => { if (!hSaving) setHForm(null) }}>
             <div className="grid grid-cols-2 gap-2">
               <FRow label="Date">
                 <input type="date" className="finput" value={hForm.date} onChange={e => setHForm(p => ({ ...p, date: e.target.value }))} style={{ colorScheme: 'dark' }} />
@@ -1593,7 +1596,7 @@ function PlotsMaster() {
       })()}
 
       {form !== null && step === STEPS.DETAILS && (
-        <FormSheet title={form.id ? 'Edit plot' : 'New plot'} subtitle="Step 1 of 2 · details"
+        <FormSheet title={form.id ? 'Edit Plot' : 'New Plot'} subtitle="Step 1 of 2 · details"
           onClose={() => { if (!saving) closeForm() }}>
 
           <div className="grid grid-cols-2 gap-2">
@@ -1790,7 +1793,7 @@ export function UsersMaster() {
       <AddButton onClick={() => setForm({ email:'', password:'', full_name:'', role:'manager', phone:'' })} icon={UserPlus}>Add New User</AddButton>
 
       {form !== null && (
-        <FormSheet title="New user" onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title="New User" onClose={() => { if (!saving) setForm(null) }}>
           <div className="grid grid-cols-2 gap-2">
             <FRow label="Full name">
               <input className="finput" placeholder="Ramesh Kumar"
@@ -1878,7 +1881,7 @@ export function UsersMaster() {
         )
       })}
 
-      {users.length === 0 && <p className="text-xs text-[var(--c-faint)] text-center py-6">No users yet.</p>}
+      {users.length === 0 && <EmptyState compact icon={User} title="No users yet" />}
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
       <Style />
@@ -2168,7 +2171,7 @@ function BuyersMaster() {
         query={query} onQuery={setQuery} placeholder="Search buyers" />
 
       {form !== null && (
-        <FormSheet title={form.id ? 'Edit buyer' : 'New buyer'} onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title={form.id ? 'Edit Buyer' : 'New Buyer'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="Buyer / mill name"
               value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -2327,7 +2330,7 @@ function VendorsMaster() {
         query={query} onQuery={setQuery} placeholder="Search vendors" />
 
       {form !== null && (
-        <FormSheet title={form.id ? 'Edit vendor' : 'New vendor'} onClose={() => { if (!saving) setForm(null) }}>
+        <FormSheet title={form.id ? 'Edit Vendor' : 'New Vendor'} onClose={() => { if (!saving) setForm(null) }}>
           <FRow label="Name">
             <input className="finput" placeholder="Shop / supplier name"
               value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
@@ -2495,7 +2498,7 @@ function PartnersMaster() {
       })}
 
       {editRow && (
-        <FormSheet title="Edit partner" onClose={() => { if (!saving) setEditRow(null) }}>
+        <FormSheet title="Edit Partner" icon={Handshake} onClose={() => { if (!saving) setEditRow(null) }}>
           <FRow label="Name">
             <input className="finput" value={editRow.name}
               onChange={e => setEditRow(r => ({ ...r, name: e.target.value }))}
@@ -2512,7 +2515,7 @@ function PartnersMaster() {
         </FormSheet>
       )}
 
-      {partners.length === 0 && <p className="text-xs text-[var(--c-faint)] text-center py-6">No partners loaded.</p>}
+      {partners.length === 0 && <EmptyState compact icon={Handshake} title="No partners yet" />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
       <Style />
     </div>
@@ -2604,7 +2607,7 @@ function CyclesMaster() {
           </button>
         )}
       </div>
-      {activeCycles.length === 0 && <p className="text-xs text-[var(--c-faint)] px-1">No crop standing.</p>}
+      {activeCycles.length === 0 && <EmptyState compact icon={Sprout} title="No crop standing" />}
       {activeCycles.map(c => {
         const crop  = cropMaster.find(cr => cr.id === c.cropId)
         // The cycle's OWN expected date, not the crop's current duration — an
@@ -2643,7 +2646,7 @@ function CyclesMaster() {
       })}
 
       {showHistory && (
-        <FormSheet title="Cycle history" subtitle={`${inactiveCycles.length} past cycle${inactiveCycles.length === 1 ? '' : 's'}`}
+        <FormSheet title="Cycle History" icon={History} subtitle={`${inactiveCycles.length} past cycle${inactiveCycles.length === 1 ? '' : 's'}`}
           onClose={() => setShowHistory(false)} dismissOnBackdrop>
           <div className="space-y-2">
       {[...inactiveCycles].sort((a, b) => (b.sowDate || '').localeCompare(a.sowDate || '')).map(c => {
@@ -2664,7 +2667,7 @@ function CyclesMaster() {
         const ec    = cropCycles.find(c => c.id === editCost.cycleId)
         const eCrop = ec && cropMaster.find(cr => cr.id === ec.cropId)
         return (
-          <FormSheet title="Spent before the app"
+          <FormSheet title="Spent before the app" icon={ScrollText} iconColor="#BA7517"
             subtitle={ec ? `${ec.plotLabel} — ${eCrop?.name || 'Unknown'}` : undefined}
             onClose={() => setEditCost(null)}>
             {editCost.itemised ? (

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import useBackClose from '../hooks/useBackClose'
+import SheetIcon from './SheetIcon'
 
 // The one bottom-sheet shell: dim backdrop, handle, a clean header (title, an
 // optional subtitle, a round ✕), a scrolling body and an optional pinned footer.
@@ -17,7 +18,9 @@ import useBackClose from '../hooks/useBackClose'
 // inside it, up to maxHeight.
 // `dismissOnBackdrop={false}` keeps a stray tap outside from closing it — most
 // FORMS want that, so a half-filled entry cannot be lost by a mis-tap.
-export default function BottomSheet({ title, subtitle, onClose, children, footer, height, maxHeight = '90vh', z = 50, dismissOnBackdrop = true }) {
+// `icon` (17th round): a lucide component or node for the heading tile; leave
+// it out and lib/sheetIcons picks one from the title; `false` for none.
+export default function BottomSheet({ title, subtitle, icon, iconColor, onClose, children, footer, height, maxHeight = '90vh', z = 50, dismissOnBackdrop = true }) {
   useBackClose(onClose)   // the phone's back gesture dismisses the sheet, not the screen
 
   return (
@@ -26,15 +29,16 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
       onClick={dismissOnBackdrop ? onClose : undefined}>
       <div onClick={e => e.stopPropagation()}
         className="w-full max-w-lg rounded-t-[28px] flex flex-col animate-slide-up overflow-hidden"
-        style={{ background: 'var(--c-nav)', height, maxHeight,
+        style={{ background: 'var(--c-nav)', height: height && `calc(${height} / var(--zoom, 1))`, maxHeight: `calc(${maxHeight} / var(--zoom, 1))`,
                  boxShadow: '0 -12px 40px rgba(0,0,0,0.35)',
                  paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
 
         <div className="shrink-0 pt-2.5">
           <div className="mx-auto w-10 h-1 rounded-full" style={{ background: 'var(--c-border-md)' }} />
-          <div className="flex items-start gap-3 px-5 pt-3 pb-3">
+          <div className="flex items-center gap-3 px-5 pt-3 pb-3">
+            {title && <SheetIcon title={typeof title === 'string' ? title : ''} icon={icon} color={iconColor} />}
             <div className="flex-1 min-w-0">
-              {title && <h3 className="text-[17px] font-bold leading-snug" style={{ color: 'var(--c-text)' }}>{title}</h3>}
+              {title && <h3 className="font-display text-[18px] font-extrabold leading-snug tracking-tight" style={{ color: 'var(--c-text)' }}>{title}</h3>}
               {subtitle && <p className="text-[13px] mt-0.5 leading-snug" style={{ color: 'var(--c-muted)' }}>{subtitle}</p>}
             </div>
             <button onClick={onClose} aria-label="Close"

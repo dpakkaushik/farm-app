@@ -39,7 +39,7 @@ function PlotRow({ value, onChange, group }) {
 // possible here, before the record is saved — a saved receipt is immutable.
 function AttachmentRow({ value, onChange, uploading, onUpload }) {
   return (
-    <FRow label={uploading ? 'Attachment — uploading…' : 'Attachment (receipt / proof)'}>
+    <FRow label={uploading ? 'Uploading…' : 'Receipt Photo'}>
       <FilePicker
         accept="image/*,application/pdf"
         bucket={DOCS}
@@ -104,8 +104,8 @@ export function AddLivestockModal({ group, onClose, onConfirm, saving }) {
       </FRow>
       {f.acquisitionType === 'purchased' && (
         <div className="grid grid-cols-2 gap-3">
-          <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
-          <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="e.g. 45000" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+          <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+          <FRow label="Price (₹)"><input type="number" className={inp} placeholder="e.g. 45000" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
         </div>
       )}
       <PlotRow value={f.plotId} onChange={v => u('plotId', v)} group={group} />
@@ -129,7 +129,7 @@ export function EditLivestockModal({ item, onClose, onSave, saving }) {
   })
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
   return (
-    <Modal title={`Edit — ${item.name || item.tagId}`} onClose={onClose}>
+    <Modal title="Edit Animal" subtitle={item.name || item.tagId} onClose={onClose}>
       <FRow label="Name"><input className={inp} value={f.name} onChange={e => u('name', e.target.value)} /></FRow>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Species"><input className={inp} placeholder="buffalo, cow, ox…" value={f.species} onChange={e => u('species', e.target.value)} /></FRow>
@@ -151,8 +151,8 @@ export function EditLivestockModal({ item, onClose, onSave, saving }) {
       </FRow>
       {f.acquisitionType === 'purchased' && (
         <div className="grid grid-cols-2 gap-3">
-          <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
-          <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="e.g. 55000" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
+          <FRow label="Bought On"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
+          <FRow label="Price (₹)"><input type="number" className={inp} placeholder="e.g. 55000" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
         </div>
       )}
       <PlotRow value={f.plotId} onChange={v => u('plotId', v)} group={groupOf(item)} />
@@ -172,7 +172,7 @@ export function CountModal({ animal, changeType, onClose, onConfirm, saving }) {
   const reasons = changeType === 'add' ? ['purchased','born'] : ['consumed','dead','sold']
   const REASON_LABEL = { purchased:'Purchased', born:'Born', consumed:'Consumed (meat)', dead:'Dead', sold:'Sold' }
   return (
-    <Modal title={`${changeType === 'add' ? '+ Add' : '- Reduce'}: ${animal.name || animal.tagId}`} onClose={onClose}>
+    <Modal title={changeType === 'add' ? 'Add Count' : 'Reduce Count'} subtitle={animal.name || animal.tagId} onClose={onClose}>
       <FRow label="Date"><input type="date" className={inp} value={form.date} onChange={e => f('date', e.target.value)} /></FRow>
       <FRow label="Reason">
         <div className="flex flex-wrap gap-2">
@@ -222,7 +222,7 @@ export function CloseModal({ animal, onClose, onConfirm, saving }) {
   const isSale = f.reason === 'sold'
 
   return (
-    <Modal title={`${animalLabel(animal)} — off the farm`} onClose={onClose}>
+    <Modal title="Off Farm" subtitle={animalLabel(animal)} onClose={onClose}>
       <FRow label="What happened *">
         <div className="grid grid-cols-2 gap-2">
           {CLOSE_REASONS.map(r => (
@@ -244,7 +244,7 @@ export function CloseModal({ animal, onClose, onConfirm, saving }) {
       </FRow>
 
       {isSale && (
-        <FRow label="Sale amount (₹) — optional">
+        <FRow label="Sale Amount (₹)">
           <input type="number" className={inp} placeholder="e.g. 60000"
             value={f.amount} onChange={e => u('amount', e.target.value)} />
           <p className="text-[12px] mt-1" style={{ color: 'var(--c-muted)' }}>
@@ -256,7 +256,7 @@ export function CloseModal({ animal, onClose, onConfirm, saving }) {
       )}
 
       <FRow label="Note">
-        <input className={inp} placeholder="Optional — e.g. given to Ramesh's family"
+        <input className={inp} placeholder="Optional"
           value={f.notes} onChange={e => u('notes', e.target.value)} />
       </FRow>
 
@@ -365,7 +365,7 @@ export function RevenueModal({ animals, group, onClose, presetLivestockId }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <FRow label="Rate per Unit (₹)">
+        <FRow label="Rate (₹)">
           <input type="number" className={inp} placeholder="0" value={form.ratePerUnit}
             onChange={e => {
               const rate = e.target.value
@@ -374,13 +374,13 @@ export function RevenueModal({ animals, group, onClose, presetLivestockId }) {
                 set('amount', (parseFloat(rate) * parseFloat(form.quantity)).toFixed(0))
             }} />
         </FRow>
-        <FRow label="Total Amount (₹)">
+        <FRow label="Amount (₹)">
           <input type="number" className={inp} placeholder="0" value={form.amount}
             onChange={e => set('amount', e.target.value)} />
         </FRow>
       </div>
 
-      <FRow label="Buyer Name (optional)">
+      <FRow label="Buyer">
         <input type="text" className={inp} placeholder="Buyer / recipient"
           value={form.buyerName} onChange={e => set('buyerName', e.target.value)} />
       </FRow>
@@ -403,8 +403,8 @@ export function RevenueModal({ animals, group, onClose, presetLivestockId }) {
 
       <AttachmentRow value={attachPath} onChange={setAttachPath} uploading={uploading} onUpload={handleUpload} />
 
-      <FRow label="Notes (optional)">
-        <textarea className={inp} rows={2} placeholder="Additional notes…"
+      <FRow label="Notes">
+        <textarea className={inp} rows={2} placeholder="Optional"
           value={form.notes} onChange={e => set('notes', e.target.value)} />
       </FRow>
 

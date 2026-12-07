@@ -137,13 +137,13 @@ const SPEND   = { key: 'expenses', label: 'Expenses', Icon: Receipt }
 export const GROUPS = [
   { key: 'animals', label: 'Animals', Icon: Beef, title: 'Herd',
     money: 'finance', tabs: [LIST('Herd'), HEALTH, REVENUE, SPEND],
-    add: 'Add Animal', empty: 'No animals in the herd', unit: 'head',   perTitle: 'Per animal' },
+    add: 'Add Animal', empty: 'No animals yet', unit: 'head',   perTitle: 'Per animal' },
   { key: 'birds',   label: 'Birds',   Icon: Bird, title: 'Birds',
     money: 'finance', tabs: [LIST('Flocks'), HEALTH, REVENUE, SPEND],
-    add: 'Add Flock',  empty: 'No flocks recorded',     unit: 'flocks', perTitle: 'Per flock'  },
+    add: 'Add Flock',  empty: 'No flocks yet',     unit: 'flocks', perTitle: 'Per flock'  },
   { key: 'pets',    label: 'Pets',    Icon: Dog,  title: 'Pets',
     money: 'costs',   tabs: [LIST('Pets'), HEALTH, SPEND],
-    add: 'Add Pet',    empty: 'No pets recorded',       unit: 'pets',   perTitle: 'Per pet'    },
+    add: 'Add Pet',    empty: 'No pets yet',       unit: 'pets',   perTitle: 'Per pet'    },
 ]
 export const GROUP_KEYS = GROUPS.map(g => g.key)
 export const groupOf = l => isPet(l) ? 'pets' : isPoultry(l) ? 'birds' : 'animals'
@@ -184,11 +184,11 @@ export const daysFromToday = iso => {
 // The app's one form field (index.css .finput) — graphite in dark, 44px tall.
 export const inp = 'finput'
 
-export function Modal({ title, subtitle, onClose, children }) {
+export function Modal({ title, subtitle, icon, iconColor, onClose, children }) {
   // The shared form sheet (7 Dec) — rises from below with one clean heading.
   // It brings its own back-gesture trap, so no useBackClose here.
   return (
-    <FormSheet title={title} subtitle={subtitle} onClose={onClose}>
+    <FormSheet title={title} subtitle={subtitle} icon={icon} iconColor={iconColor} onClose={onClose}>
       {children}
     </FormSheet>
   )

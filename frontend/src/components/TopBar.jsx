@@ -1,29 +1,36 @@
 import ProfileMenu from './ProfileMenu'
 import ThemeToggle from './ThemeToggle'
 import FarmLogo from './FarmLogo'
+import { useAuthStore } from '../store/auth'
 
-// The app's top bar — a floating squircle card, inset from both sides, the Farm
-// Manager mark and name in its centre, the profile drawer left, light/dark right
-// (owner, 7 Dec, 16th round: "better cut from sides and a bit more bigger …
-// logo … name in centre"). Its own component so /uikit?screen=shell can draw
-// the real bar over a real page.
+// The app's top bar (owner, 7 Dec). 17th round: "top bar merged with upper safe
+// space for battery icons etc and map displaying under the sides of top bar".
+// So it is full width, runs up under the status bar (--sat), and FLOATS over the
+// page — absolute, the page scrolling (or the map lying) beneath it, visible
+// past its curved lower corners. Avatar left · mark, name and farm centred ·
+// day/night switch right.
 //
-// NO z-index on it, deliberately: a z-index made the bar a stacking context,
-// which trapped the drawer (it lives inside ProfileMenu, in here) BELOW the
-// Field map's z-20 chrome — "fields overlapping with left panel". Without one,
-// the drawer's own z-61 competes at the root.
+// z-[42]: above the map's chrome (z-30) and the bottom nav (z-40), below every
+// page sheet and detail page (z-45+), which cover it. The drawer no longer
+// lives in this stacking context — ProfileMenu portals it to <body>.
 export default function TopBar() {
+  const farmName = useAuthStore(s => s.activeFarm?.farm_name)
   return (
-    <div className="shrink-0 px-2.5 pb-1.5"
-      style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}>
-      <div className="top-bar grid items-center px-2.5" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
+    <header className="top-bar absolute inset-x-0 top-0 z-[42]">
+      <div className="h-[68px] grid items-center px-3.5" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
         <div className="justify-self-start"><ProfileMenu /></div>
-        <div className="flex items-center gap-2 min-w-0 pointer-events-none select-none">
-          <FarmLogo size={32} variant="light" />
-          <span className="font-display text-[17px] font-extrabold tracking-tight text-white whitespace-nowrap">Farm Manager</span>
+        <div className="flex items-center gap-2.5 min-w-0 pointer-events-none select-none">
+          <FarmLogo size={36} variant="light" className="drop-shadow" />
+          <div className="leading-none">
+            <p className="font-display text-[18px] font-extrabold tracking-tight text-white whitespace-nowrap">Farm Manager</p>
+            {farmName && (
+              <p className="text-[11px] font-semibold mt-1 whitespace-nowrap truncate max-w-[150px]"
+                style={{ color: 'rgba(255,255,255,0.78)' }}>{farmName}</p>
+            )}
+          </div>
         </div>
         <div className="justify-self-end"><ThemeToggle /></div>
       </div>
-    </div>
+    </header>
   )
 }

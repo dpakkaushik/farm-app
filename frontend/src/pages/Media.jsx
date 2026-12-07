@@ -1,9 +1,17 @@
 import React, { useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Camera, Video, X, Play, ChevronLeft, ChevronRight, ImageOff, Trash2 } from 'lucide-react'
+import { Camera, Video, X, Play, ImageOff, Trash2, Images, ImagePlus } from 'lucide-react'
 import MediaViewer from '../components/MediaViewer'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
 import PageHeader from '../components/PageHeader'
+import AddButton from '../components/AddButton'
+import BottomSheet from '../components/BottomSheet'
+import EmptyState from '../components/EmptyState'
+import MediaFilters from '../components/MediaFilters'
+import {
+  MEDIA_ACTIVITIES, filterMedia, mediaYears, mediaMonths, checkMediaFile, stripActive,
+} from '../lib/mediaFilters'
+import { localIsoDate } from '../lib/harvestWindow'
 import imageCompression from 'browser-image-compression'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
@@ -21,8 +29,7 @@ const THUMB_OPTIONS = {
   useWebWorker: true, fileType: 'image/jpeg', initialQuality: 0.70,
 }
 
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024  // 100 MB
-const MAX_VIDEO_SECS  = 90
+const MAX_VIDEO_SECS  = 90   // size cap lives in lib/mediaFilters (checkMediaFile)
 
 // ── Activity color map ──────────────────────────────────────────────────────
 const ACT_COLOR = {
@@ -40,24 +47,17 @@ const ACT_COLOR = {
   other:      { bg:'#1f2937', text:'#9ca3af', dot:'#6b7280' },
 }
 const actColor = (a) => ACT_COLOR[a] || ACT_COLOR.other
-const ACTIVITIES = ['irrigation','weeding','fertilizer','pesticide','harvesting','ploughing','sowing','events','other']
+const ACTIVITIES = MEDIA_ACTIVITIES
 const MONTH_LABEL = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── The filter set ──────────────────────────────────────────────────────────
-// Plot, activity, year and month used to be four dropdowns stacked above the
-// photos. They are one funnel button now (owner, 26 Aug) — so the test for
-// "does this photo survive the filter" has to be pure, because the sheet counts
-// what a DRAFT would show before he applies it.
-const matchesFilters = (m, f) =>
-  (f.plot     === 'all' || m.plotId   === f.plot) &&
-  (f.activity === 'all' || m.activity === f.activity) &&
-  (f.year     === 'all' || m.date?.startsWith(f.year)) &&
-  (f.month    === 'all' || m.date?.slice(5, 7) === f.month)
-
-const byDate = (sort) => (a, b) => sort === 'newest'
-  ? new Date(b.date) - new Date(a.date)
-  : new Date(a.date) - new Date(b.date)
+// Search, type (All · Photos · Videos) and activity are one-tap chips on the
+// page (owner, 7 Dec: "better quick filters for media"); plot, year, month and
+// sort stay behind the funnel (owner, 26 Aug). All of the matching and counting
+// is pure, in lib/mediaFilters.
+const FUNNEL_DEFAULT = { plot: 'all', year: 'all', month: 'all', sort: 'newest' }
+const STRIP_DEFAULT  = { query: '', type: 'all', activity: 'all' }
 
 // ── Capture a thumbnail frame from a video file using the Canvas API ────────
 // No library needed — this is built into every browser.
@@ -143,10 +143,10 @@ export default function Media() {
   }
   const [searchParams] = useSearchParams()
 
-  const [filters,   setFilters]   = useState({
-    plot: searchParams.get('plot') || 'all', activity: 'all', year: 'all', month: 'all', sort: 'newest',
-  })
+  const [filters,   setFilters]   = useState({ ...FUNNEL_DEFAULT, plot: searchParams.get('plot') || 'all' })
+  const [strip,     setStrip]     = useState(STRIP_DEFAULT)
   const [viewerIdx, setViewerIdx] = useState(null)
+  const [addOpen,   setAddOpen]   = useState(false)
 
   // Capture state
   const [capturing,      setCapturing]      = useState(false)
@@ -157,8 +157,11 @@ export default function Media() {
   const [uploadProgress, setUploadProgress] = useState(0)     // 0–100
   const [form, setForm] = useState({ plotId:'', plotLabel:'', activity:'irrigation', caption:'' })
 
-  const photoInputRef = useRef(null)
-  const videoInputRef = useRef(null)
+  // Three doors, one per kind of pick: a camera shot, a recording, or a file
+  // already on the phone (photo OR video). All three land in handleFileSelect.
+  const photoInputRef   = useRef(null)
+  const videoInputRef   = useRef(null)
+  const galleryInputRef = useRef(null)
 
   const allPlots = plots.map(p => ({ id: p.id, label: p.name }))
 
@@ -167,22 +170,12 @@ export default function Media() {
   // months INSIDE the chosen year, which is why this is a function of the
   // working draft rather than a fixed list.
   const filterGroups = (f) => {
-    const years = [...new Set(
-      mediaItems.map(m => m.date?.slice(0, 4)).filter(Boolean)
-    )].sort().reverse()
-
-    const months = [...new Set(
-      mediaItems
-        .filter(m => f.year === 'all' || m.date?.startsWith(f.year))
-        .map(m => m.date?.slice(5, 7))
-        .filter(Boolean)
-    )].sort()
+    const years  = mediaYears(mediaItems)
+    const months = mediaMonths(mediaItems, f.year)
 
     return [
       { key: 'plot', label: 'Plot',
         options: [['all', 'All plots'], ...allPlots.map(p => [p.id, p.label])] },
-      { key: 'activity', label: 'Activity',
-        options: [['all', 'All activity'], ...ACTIVITIES.map(a => [a, cap(a)])] },
       ...(years.length ? [{ key: 'year', label: 'Year',
         options: [['all', 'All years'], ...years.map(y => [y, y])] }] : []),
       ...(months.length ? [{ key: 'month', label: 'Month',
@@ -194,11 +187,15 @@ export default function Media() {
 
   // What Apply will do, said before it is pressed.
   const applyLabel = (draft) => {
-    const n = mediaItems.filter(m => matchesFilters(m, draft)).length
+    const n = filterMedia(mediaItems, { ...strip, ...draft }).length
     return n === 0 ? 'No media matches' : `Show ${n} ${n === 1 ? 'item' : 'items'}`
   }
 
-  const filtered = mediaItems.filter(m => matchesFilters(m, filters)).sort(byDate(filters.sort))
+  const allFilters = { ...strip, ...filters }
+  const filtered   = filterMedia(mediaItems, allFilters)
+  const clearAll   = () => { setStrip(STRIP_DEFAULT); setFilters(FUNNEL_DEFAULT) }
+  const narrowed   = stripActive(strip) ||
+    Object.keys(FUNNEL_DEFAULT).some(k => k !== 'sort' && filters[k] !== FUNNEL_DEFAULT[k])
 
   // ── Capture handlers ──────────────────────────────────────────────────────
 
@@ -208,34 +205,37 @@ export default function Media() {
     setUploadPhase('idle'); setUploadProgress(0)
   }
 
-  const openCapture = (type) => {
-    setCaptureType(type)
-    setForm({ plotId:'', plotLabel:'', activity:'irrigation', caption:'' })
-    setCapturing(true)
-    const ref = type === 'photo' ? photoInputRef : videoInputRef
-    setTimeout(() => ref.current?.click(), 100)
+  // Open the phone's camera / recorder / gallery. The click is made inside the
+  // tap itself (not on a timer) so the browser still counts it as the user's
+  // gesture. The tag screen only opens once a file actually comes back — a
+  // cancelled picker leaves nothing behind (it used to leave a back-trap
+  // parked with no screen to close).
+  const pickFile = (kind) => {
+    const ref = kind === 'photo' ? photoInputRef : kind === 'video' ? videoInputRef : galleryInputRef
+    ref.current?.click()
+    setAddOpen(false)
   }
 
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (!file) { setCapturing(false); return }
+    if (!file) return
 
-    const isImage = file.type.startsWith('image/')
-    const isVideo = file.type.startsWith('video/')
-    if (!isImage && !isVideo) { alert('Unsupported file type'); setCapturing(false); return }
-    if (isVideo && file.size > MAX_VIDEO_BYTES) {
-      alert('Video too large. Max 100 MB.'); setCapturing(false); return
-    }
+    const { kind, error } = checkMediaFile(file)
+    if (error || !kind) { alert(error || 'Unsupported file type'); return }
 
+    if (preview) URL.revokeObjectURL(preview)
+    setCaptureType(kind)   // the FILE decides, so a gallery pick of a video saves as a video
+    setForm({ plotId:'', plotLabel:'', activity:'irrigation', caption:'' })
     setCapturedFile(file)
     setPreview(URL.createObjectURL(file))
+    setCapturing(true)
   }
 
   const submitMedia = async () => {
     const isEvent   = form.activity === 'events'
     if (!preview || (!isEvent && !form.plotId) || !form.activity || !capturedFile) return
-    const today     = new Date().toISOString().slice(0, 10)
+    const today     = localIsoDate()
     const ts        = Date.now()
     const plotId    = isEvent ? null    : form.plotId
     const plotLabel = isEvent ? 'Event' : (form.plotLabel || form.plotId)
@@ -346,23 +346,32 @@ export default function Media() {
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
 
       {/* ── Header ── */}
-      {/* One funnel for plot · activity · year · month · sort — the sheet
-          holds the sub-filters, so nothing but the photos sits below. */}
-      <PageHeader border={false} title="Media"
-        actions={<FilterSheet value={filters} onChange={setFilters}
-          groups={filterGroups} applyLabel={applyLabel} />} />
+      <PageHeader border={false} title="Media" />
 
-      {/* Only drawn while something is applied — an unfiltered screen has no strip */}
-      <AppliedChips value={filters} groups={filterGroups} onChange={setFilters}
-        className="shrink-0 px-4 pb-3" />
+      {/* The page's act, first under the head (one door — the old Photo + Video
+          FABs are gone); then search + type/activity chips, the funnel beside
+          the search for plot · year · month · sort. */}
+      <div className="shrink-0 px-4 pb-3 space-y-3">
+        <AddButton icon={ImagePlus} onClick={() => setAddOpen(true)}>Add Media</AddButton>
+        {mediaItems.length > 0 && (
+          <MediaFilters items={mediaItems} value={allFilters}
+            onChange={v => setStrip({ query: v.query, type: v.type, activity: v.activity })}
+            colorOf={a => actColor(a).dot}
+            funnel={<FilterSheet value={filters} onChange={setFilters}
+              groups={filterGroups} applyLabel={applyLabel} />} />
+        )}
+        {/* Only drawn while the funnel narrows something */}
+        <AppliedChips value={filters} groups={filterGroups} onChange={setFilters} />
+      </div>
 
       {/* ── Media grid ── */}
       <div className="flex-1 overflow-y-auto px-3 pb-28">
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-[var(--c-faint)]">
-            <ImageOff size={40} strokeWidth={1}/>
-            <p className="text-sm mt-3">No media for this filter</p>
-          </div>
+        {mediaItems.length === 0 ? (
+          <EmptyState icon={Images} title="No Media Yet" text="Photos and videos of the farm."
+            action={{ label: 'Add Media', onClick: () => setAddOpen(true) }} />
+        ) : filtered.length === 0 ? (
+          <EmptyState compact icon={ImageOff} title="Nothing Matches"
+            action={narrowed ? { label: 'Clear Filters', onClick: clearAll } : undefined} />
         ) : (
           <div style={{ columns: '2', columnGap: '8px' }}>
             {filtered.map((item, idx) => (
@@ -421,24 +430,38 @@ export default function Media() {
         )}
       </div>
 
-      {/* ── FABs: Photo + Video ── */}
-      <div className="fixed bottom-20 right-5 flex flex-col gap-3 z-30">
-        <button onClick={() => openCapture('video')}
-          className="w-12 h-12 rounded-full flex items-center justify-center shadow-xl transition-transform active:scale-95"
-          style={{ background: 'linear-gradient(135deg,#1a56db,#1141a3)', boxShadow: '0 4px 20px rgba(26,86,219,0.5)' }}>
-          <Video size={18} className="text-white"/>
-        </button>
-        <button onClick={() => openCapture('photo')}
-          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-transform active:scale-95"
-          style={{ background: 'linear-gradient(135deg,#8A9A5B,#15805e)', boxShadow: '0 4px 24px rgba(138,154,91,0.5)' }}>
-          <Camera size={22} className="text-white"/>
-        </button>
-      </div>
+      {/* ── Add Media: three doors in one sheet ── */}
+      {addOpen && (
+        <BottomSheet title="Add Media" icon={ImagePlus} onClose={() => setAddOpen(false)}>
+          <div className="grid grid-cols-3 gap-2.5 px-4 pt-4 pb-3">
+            {[
+              { kind: 'photo',   label: 'Take Photo',   Icon: Camera, color: '#8A9A5B' },
+              { kind: 'video',   label: 'Record Video', Icon: Video,  color: '#E24B4A' },
+              { kind: 'gallery', label: 'From Gallery', Icon: Images, color: '#4169E1' },
+            ].map(({ kind, label, Icon, color }) => (
+              <button key={kind} type="button" onClick={() => pickFile(kind)}
+                className="flex flex-col items-center justify-center gap-2 py-4 rounded-2xl border"
+                style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+                <span className="w-12 h-12 rounded-2xl flex items-center justify-center"
+                  style={{ background: `${color}1f`, color }}>
+                  <Icon size={24} strokeWidth={2} />
+                </span>
+                <span className="text-[13px] font-bold" style={{ color: 'var(--c-text)' }}>{label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="px-5 pb-2 text-[12px] text-center" style={{ color: 'var(--c-muted)' }}>
+            Videos up to {MAX_VIDEO_SECS}s · 100 MB
+          </p>
+        </BottomSheet>
+      )}
 
       {/* ── Hidden file inputs ── */}
       <input ref={photoInputRef} type="file" accept="image/*" capture="environment"
         className="hidden" onChange={handleFileSelect}/>
-      <input ref={videoInputRef} type="file" accept="video/*"
+      <input ref={videoInputRef} type="file" accept="video/*" capture="environment"
+        className="hidden" onChange={handleFileSelect}/>
+      <input ref={galleryInputRef} type="file" accept="image/*,video/*"
         className="hidden" onChange={handleFileSelect}/>
 
       {/* ── Capture / Tag form ── */}
@@ -454,7 +477,7 @@ export default function Media() {
             )}
             <button onClick={resetCapture} disabled={isBusy}
               className="absolute right-4 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center disabled:opacity-40"
-              style={{ top: 'calc(1rem + env(safe-area-inset-top, 0px))' }}>
+              style={{ top: 'calc(1rem + var(--sat))' }}>
               <X size={18} className="text-white"/>
             </button>
           </div>

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
@@ -156,6 +157,10 @@ export default function ProfileMenu() {
   const [creatingFarm, setCreatingFarm] = useState(false)
   const [editingFarm, setEditingFarm]   = useState(null)   // a farm row, in FarmSheet
   const ref = useRef(null)
+  // The drawer renders in a PORTAL on <body> (17th round): the top bar now floats
+  // over the page with a z-index of its own, and a drawer left inside it would be
+  // trapped in that stacking context — the 16th round's overlap bug again.
+  const layerRef = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -185,7 +190,10 @@ export default function ProfileMenu() {
   }, [location.pathname])
 
   useEffect(() => {
-    const onMouseDown = (e) => { if (ref.current && !ref.current.contains(e.target)) close() }
+    const onMouseDown = (e) => {
+      if (ref.current?.contains(e.target) || layerRef.current?.contains(e.target)) return
+      if (ref.current) close()
+    }
     const onKeyDown   = (e) => { if (e.key === 'Escape') close() }
     document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
@@ -268,6 +276,7 @@ export default function ProfileMenu() {
           : initial}
       </button>
 
+      {createPortal(<div ref={layerRef}>
       {/* Scrim */}
       <div
         className={`fixed inset-0 z-[60] transition-opacity duration-300 ease-out ${open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
@@ -285,7 +294,7 @@ export default function ProfileMenu() {
         style={{
           width: wide ? '100%' : '76%', maxWidth: wide ? '440px' : '290px',
           background: 'var(--c-nav)',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingTop: 'var(--sat)',
           transform: open ? 'none' : 'translateX(-100%)',
           transition: 'transform .3s ease-out, max-width .25s ease-out, width .25s ease-out',
           boxShadow: open ? '8px 0 32px rgba(0,0,0,0.25)' : 'none',
@@ -432,6 +441,7 @@ export default function ProfileMenu() {
       {creatingFarm && <CreateFarmModal onClose={() => setCreatingFarm(false)} />}
       {editingFarm && <FarmSheet farm={editingFarm} onClose={() => setEditingFarm(null)} onDeleted={close} />}
       {admin && !CHECKLIST_PAGES.has(location.pathname) && <SetupChecklist sheetOnly />}
+      </div>, document.body)}
     </div>
   )
 }

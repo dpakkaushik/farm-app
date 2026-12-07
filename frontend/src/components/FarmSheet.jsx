@@ -77,7 +77,7 @@ export default function FarmSheet({ farm, onClose, onDeleted }) {
   )
 
   if (mode === 'delete') return (
-    <FormSheet z={70} title="Delete farm" subtitle={farmName} onClose={() => { if (!busy) setMode('edit') }}>
+    <FormSheet z={70} title="Delete Farm" subtitle={farmName} onClose={() => { if (!busy) setMode('edit') }}>
       <div className="flex gap-2.5 p-3 rounded-xl" style={{ background: 'rgba(226,75,74,0.08)', border: '1px solid rgba(226,75,74,0.3)' }}>
         <AlertTriangle size={18} className="shrink-0 mt-0.5" style={{ color: '#E24B4A' }} />
         <p className="text-[13px] leading-relaxed" style={{ color: 'var(--c-text)' }}>
@@ -93,7 +93,7 @@ export default function FarmSheet({ farm, onClose, onDeleted }) {
       <div className="flex gap-2">
         <button onClick={remove} disabled={!confirmed || busy} className="flex-1 btn-primary"
           style={{ background: '#E24B4A', opacity: !confirmed || busy ? 0.5 : 1 }}>
-          {busy ? 'Deleting…' : 'Delete farm'}
+          {busy ? 'Deleting…' : 'Delete Farm'}
         </button>
         <button onClick={() => setMode('edit')} className="btn-secondary">Cancel</button>
       </div>
@@ -101,7 +101,7 @@ export default function FarmSheet({ farm, onClose, onDeleted }) {
   )
 
   return (
-    <FormSheet z={70} title="Edit farm" onClose={() => { if (!busy) onClose() }}>
+    <FormSheet z={70} title="Edit Farm" onClose={() => { if (!busy) onClose() }}>
       {errorBox}
       <div>
         <label className="form-label">Name</label>
@@ -109,7 +109,7 @@ export default function FarmSheet({ farm, onClose, onDeleted }) {
       </div>
       <div>
         <label className="form-label">Location</label>
-        <input className="finput" value={form.location} placeholder="e.g. Pilibhit, Uttar Pradesh"
+        <input className="finput" value={form.location} placeholder="e.g. Pilibhit"
           onChange={e => set('location', e.target.value)} />
       </div>
       <div className={hasCapex ? 'grid grid-cols-2 gap-2' : ''}>
