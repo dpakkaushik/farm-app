@@ -22,8 +22,7 @@ import Field from './Field'
 import { machineFuelSource } from './Assets'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
-import ProfileMenu from '../components/ProfileMenu'
-import ThemeToggle from '../components/ThemeToggle'
+import TopBar from '../components/TopBar'
 import PullIndicator from '../components/PullIndicator'
 import usePullToRefresh from '../hooks/usePullToRefresh'
 
@@ -515,10 +514,7 @@ function PlotDrawDemo() {
 function DrawerDemo() {
   return (
     <div className="h-full flex flex-col">
-      <div className="shrink-0 flex items-center justify-between px-3 py-1.5" style={{ background: '#8A9A5B' }}>
-        <ProfileMenu />
-        <ThemeToggle />
-      </div>
+      <TopBar />
       <div className="flex-1 flex items-center justify-center text-sm" style={{ color: 'var(--c-faint)' }}>
         Tap the avatar to open the drawer
       </div>
@@ -526,7 +522,20 @@ function DrawerDemo() {
   )
 }
 
+// The app shell as App draws it — the real TopBar over the real Field map — so
+// the drawer can be checked against the map's own chrome (the 16th round's
+// "fields overlapping with left panel" lived exactly there).
+function ShellDemo() {
+  return (
+    <div className="h-full flex flex-col">
+      <TopBar />
+      <main className="relative flex-1 overflow-hidden min-h-0"><Field /></main>
+    </div>
+  )
+}
+
 const SCREENS = {
+  shell:     { label: 'Shell',     Component: ShellDemo },
   drawer:    { label: 'Drawer',    Component: DrawerDemo },
   field:     { label: 'Field',     Component: Field },
   today:     { label: 'Today',     Component: Today },

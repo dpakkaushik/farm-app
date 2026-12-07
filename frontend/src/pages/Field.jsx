@@ -13,6 +13,7 @@ import { cycleClock } from '../lib/harvestWindow'
 import { cropGroups, farmTotals, divideGroups, treesOnPlot, treePosition, TREE_SIDES, farmAreaLabel } from '../lib/fieldSummary'
 import { treeEmoji } from '../lib/treeIcon'
 import { scaleBar } from '../lib/plotThumb'
+import { pickView, readLocalView, writeLocalView } from '../lib/mapState'
 import WeatherSheet from '../components/WeatherSheet'
 import { isActive, speciesEmoji, animalLabel } from './livestock/ui'
 import {
@@ -127,6 +128,7 @@ export default function Field() {
   const mapContainer = useRef(null)
   const map          = useRef(null)
   const saveTimer    = useRef(null)
+  const pendingSave  = useRef(null)
   const markersRef   = useRef([])
 
   const { zoom, center, bearing, pitch, setMapState, overlay, setOverlay } = useMapStore()
@@ -338,10 +340,13 @@ export default function Field() {
     // Open on the active farm's saved centre when it has one, so a new farm never
     // even briefly shows the demo farm's location. The store default (a neutral
     // India view) is used only until the owner sets a centre.
-    const savedMS    = useAuthStore.getState().activeFarm?.map_state
-    const initCenter = savedMS?.center || center
-    const initZoom   = savedMS?.zoom   || zoom
-    map.current = new maplibregl.Map({ container: mapContainer.current, style: STYLE, center: initCenter, zoom: initZoom, bearing, pitch, attributionControl: false })
+    // Open AT the view he left — this device's last view first, else the farm's
+    // saved one — and never fly in from somewhere else (lib/mapState pickView).
+    const { activeFarmId: openFarmId, activeFarm: openFarm } = useAuthStore.getState()
+    const view = pickView(readLocalView(openFarmId), openFarm?.map_state)
+    map.current = new maplibregl.Map({ container: mapContainer.current, style: STYLE,
+      center: view?.center || center, zoom: view?.zoom ?? zoom,
+      bearing: view ? view.bearing : bearing, pitch: view ? view.pitch : pitch, attributionControl: false })
     map.current.addControl(new maplibregl.AttributionControl({ compact:true }), 'bottom-right')
     // No MapLibre ScaleControl: its white "300 km" box was the odd one out among
     // the map's glass chrome. The map key draws the scale itself (lib/plotThumb).
@@ -349,9 +354,6 @@ export default function Field() {
       setCurrentZoom(map.current.getZoom()); setCentreLat(map.current.getCenter().lat)
       addPlotLayers()
       if (overlay) addOverlayLayer(overlay)
-      // Fly to farm's saved location on first load
-      const farmCenter = useAuthStore.getState().activeFarm?.map_state?.center
-      if (farmCenter) map.current.flyTo({ center: farmCenter, zoom: useAuthStore.getState().activeFarm.map_state.zoom || 15, essential: true })
     })
     map.current.on('moveend', () => {
       const z = map.current.getZoom(), c = map.current.getCenter()
@@ -363,11 +365,18 @@ export default function Field() {
       // timer: a farm switch or delete inside the next second would otherwise
       // write this farm's coordinates onto a different farm's row.
       const capturedFarmId = useAuthStore.getState().activeFarmId
+      writeLocalView(capturedFarmId, state)
       clearTimeout(saveTimer.current)
-      saveTimer.current = setTimeout(
-        () => useAuthStore.getState().saveActiveFarmMapState(state, capturedFarmId), 1000)
+      pendingSave.current = () => useAuthStore.getState().saveActiveFarmMapState(state, capturedFarmId)
+      saveTimer.current = setTimeout(() => { const f = pendingSave.current; pendingSave.current = null; f?.() }, 1000)
     })
-    return () => { clearTimeout(saveTimer.current); markersRef.current.forEach(m => m.remove()); map.current?.remove(); map.current = null }
+    return () => {
+      // Leaving Field inside the debounce used to DROP the save — the map then
+      // reopened where it was a move earlier. Flush it instead.
+      clearTimeout(saveTimer.current)
+      const f = pendingSave.current; pendingSave.current = null; f?.()
+      markersRef.current.forEach(m => m.remove()); map.current?.remove(); map.current = null
+    }
   }, [])
 
   // Fly to farm location when active farm changes.
@@ -375,10 +384,11 @@ export default function Field() {
     if (!map.current) return
     // Belt and braces with the store's own guard: a save captured on the farm we
     // are leaving must not land on the one we are arriving at.
-    clearTimeout(saveTimer.current)
-    const centre = activeFarm?.map_state?.center
-    if (!centre) return
-    map.current.flyTo({ center: centre, zoom: activeFarm.map_state.zoom || 15, essential: true })
+    clearTimeout(saveTimer.current); pendingSave.current = null
+    const v = pickView(readLocalView(activeFarmId), activeFarm?.map_state)
+    if (!v) return
+    // jumpTo, not flyTo: the farm's own view, at once (a no-op on first mount).
+    map.current.jumpTo(v)
   }, [activeFarmId])
 
   // Refresh map polygons + labels whenever live data changes

@@ -70,27 +70,39 @@ const MASTER_SECTIONS = [
   ] },
 ]
 
+// Each group under its own small heading (owner, 7 Dec, 16th round: "masters
+// listed with sub headings for groups"), tiles four to a row beneath it.
 function MasterTiles({ current, onPage, onPanel, onOpening }) {
-  const tiles = MASTER_SECTIONS.flatMap(sec => sec.items.map(it => ({ ...it, color: sec.color })))
   return (
-    <div className="grid grid-cols-4 gap-1.5 px-3">
-      {tiles.map(it => {
-        const on = it.group && current === it.group
-        const act = it.group ? () => onPage(it.group) : it.panel ? () => onPanel(it.panel) : onOpening
-        return (
-          <button key={it.label} onClick={act}
-            className="rounded-xl px-0.5 pt-2 pb-1.5 flex flex-col items-center gap-1 active:scale-95 transition-transform"
-            style={{ background: on ? `${it.color}1F` : 'transparent' }}>
-            <span className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ background: `${it.color}24`, color: it.color }}>
-              <it.Icon size={18} strokeWidth={2} />
-            </span>
-            <span className="text-[10.5px] font-semibold text-center leading-tight" style={{ color: on ? it.color : 'var(--c-sub)' }}>
-              {it.label}
-            </span>
-          </button>
-        )
-      })}
+    <div className="px-3 space-y-2">
+      {MASTER_SECTIONS.map(sec => (
+        <div key={sec.title}>
+          <p className="flex items-center gap-1.5 px-1 mb-0.5 text-[10.5px] font-bold uppercase tracking-wider"
+            style={{ color: sec.color }}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: sec.color }} />
+            {sec.title}
+          </p>
+          <div className="grid grid-cols-4 gap-1">
+            {sec.items.map(it => {
+              const on = it.group && current === it.group
+              const act = it.group ? () => onPage(it.group) : it.panel ? () => onPanel(it.panel) : onOpening
+              return (
+                <button key={it.label} onClick={act}
+                  className="rounded-xl px-0.5 pt-1.5 pb-1 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+                  style={{ background: on ? `${sec.color}1F` : 'transparent' }}>
+                  <span className="w-9 h-9 rounded-xl flex items-center justify-center"
+                    style={{ background: `${sec.color}24`, color: sec.color }}>
+                    <it.Icon size={18} strokeWidth={2} />
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-center leading-tight" style={{ color: on ? sec.color : 'var(--c-sub)' }}>
+                    {it.label}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

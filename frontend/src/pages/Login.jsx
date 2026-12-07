@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuthStore } from '../store/auth'
 import { supabase } from '../lib/supabase'
+import FarmLogo from '../components/FarmLogo'
 
 export default function Login() {
   const { login } = useAuthStore()
@@ -97,8 +98,8 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center px-4 py-8" style={{ background: 'var(--c-bg)' }}>
       <div className="w-full max-w-sm">
         <div className="text-center mb-7">
-          <div className="text-5xl mb-3">🌾</div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--c-text)' }}>Farm Manager</h1>
+          <FarmLogo size={76} className="mx-auto mb-3" />
+          <h1 className="font-display text-2xl font-extrabold" style={{ color: 'var(--c-text)' }}>Farm Manager</h1>
           <p className="text-sm mt-1" style={{ color: 'var(--c-faint)' }}>
             {signingIn ? 'Sign in to continue' : 'Set up your farm in a few minutes'}
           </p>

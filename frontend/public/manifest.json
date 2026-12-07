@@ -1,6 +1,6 @@
 {
   "name": "Farm Manager",
-  "short_name": "Farm",
+  "short_name": "Farm Manager",
   "description": "Farm management app",
   "start_url": "/",
   "display": "standalone",

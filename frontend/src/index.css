@@ -276,9 +276,11 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
    sides (owner, 7 Dec). corner-shape is progressive — a WebView without it
    draws the same 28px as a plain round corner. */
 .top-bar {
-  border-bottom-left-radius: 28px;
-  border-bottom-right-radius: 28px;
+  /* 16th round: a floating card inset from the sides, every corner a squircle. */
+  min-height: 64px;
+  border-radius: 26px;
   corner-shape: squircle;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.18);
-  min-height: 60px;
+  background: linear-gradient(180deg, #93A364 0%, #7E8E50 100%);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.18);
 }

@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { Camera, Check, Mail, Tractor } from 'lucide-react'
 import { useAuthStore } from '../store/auth'
 import ImageCropper from '../components/ImageCropper'
+import ImageViewer from '../components/ImageViewer'
 import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachments'
 import { ROLE_META } from '../lib/teamRoster'
 
@@ -24,6 +25,7 @@ export default function Profile({ mustComplete = false, embedded = false }) {
   const [saving,   setSaving]   = useState(false)
   const [uploading, setUploading] = useState(false)
   const [cropFile, setCropFile] = useState(null)
+  const [viewing,  setViewing]  = useState(false)
   const [error,    setError]    = useState('')
   const [saved,    setSaved]    = useState(false)
   const fileRef = useRef(null)
@@ -51,6 +53,13 @@ export default function Profile({ mustComplete = false, embedded = false }) {
       setError('Photo upload failed: ' + e.message)
     }
     setUploading(false)
+  }
+
+  const removePhoto = async () => {
+    const oldUrl = avatar
+    await updateMyProfile({ avatar_url: null })
+    setAvatar(null)
+    if (oldUrl) await deleteAttachment(oldUrl).catch(() => {})
   }
 
   const save = async () => {
@@ -82,18 +91,28 @@ export default function Profile({ mustComplete = false, embedded = false }) {
       {/* Hero */}
       <div className="rounded-2xl border p-5 flex flex-col items-center text-center"
         style={{ borderColor: '#8A9A5B33', background: 'linear-gradient(180deg, #8A9A5B26 0%, #8A9A5B08 100%)' }}>
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-          aria-label="Change photo"
-          className="relative w-24 h-24 rounded-full flex items-center justify-center font-extrabold text-3xl"
-          style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 0 0 4px var(--c-nav)' }}>
-          <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+        {/* Tap the photo to SEE it, full screen with Change / Remove (owner, 7
+            Dec: "view profile pic should display properly on clicking"); the
+            camera badge is the quick door to a new one. No photo → tap picks. */}
+        <div className="relative w-24 h-24">
+          <button type="button" onClick={() => avatar ? setViewing(true) : fileRef.current?.click()} disabled={uploading}
+            aria-label={avatar ? 'View photo' : 'Add photo'}
+            className="w-24 h-24 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-3xl"
+            style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 0 0 4px var(--c-nav)' }}>
             {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : initial}
-          </span>
-          <span className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full flex items-center justify-center"
+          </button>
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Change photo"
+            className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full flex items-center justify-center"
             style={{ background: '#8A9A5B', color: '#fff', boxShadow: '0 0 0 3px var(--c-nav)' }}>
             {uploading ? <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin" /> : <Camera size={14} />}
-          </span>
-        </button>
+          </button>
+        </div>
+        {viewing && avatar && (
+          <ImageViewer value={avatar} name={fullName.trim() || 'Your photo'} sub={profile?.email}
+            onClose={() => setViewing(false)}
+            onReplace={f => pickPhoto(f)}
+            onRemove={removePhoto} />
+        )}
         <input ref={fileRef} type="file" accept="image/*" className="hidden"
           onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setCropFile(f) }} />
         {cropFile && (

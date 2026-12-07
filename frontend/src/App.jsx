@@ -23,9 +23,9 @@ import GoLive        from './pages/GoLive'
 import AcceptInvite  from './pages/AcceptInvite'
 import ResetPassword from './pages/ResetPassword'
 import SuperAdmin    from './pages/SuperAdmin'
-import ProfileMenu   from './components/ProfileMenu'
 import Profile       from './pages/Profile'
-import ThemeToggle   from './components/ThemeToggle'
+import FarmLogo      from './components/FarmLogo'
+import TopBar        from './components/TopBar'
 
 const NAV = [
   { to: '/field', label: 'Fields', Icon: Map        },
@@ -38,8 +38,8 @@ function LoadingScreen() {
   return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--c-bg)' }}>
       <div className="text-center">
-        <div className="text-4xl mb-3">🌾</div>
-        <p className="text-sm" style={{ color: 'var(--c-faint)' }}>Loading…</p>
+        <FarmLogo size={72} className="mx-auto mb-3 animate-pulse" />
+        <p className="font-display text-lg font-extrabold" style={{ color: 'var(--c-text)' }}>Farm Manager</p>
       </div>
     </div>
   )
@@ -142,15 +142,9 @@ export default function App() {
 
       {/* Top bar — the profile drawer on the left, the light/dark switch on
           the right (owner, 7 Dec). Everything else lives in the drawer. */}
-      {/* Taller, with squircle corners curving in from the sides at its foot
-          (owner, 7 Dec). `corner-shape: squircle` smooths the curve where the
-          WebView supports it; elsewhere it is a plain 28px round. */}
-      <div className="top-bar shrink-0 relative z-10 flex items-center justify-between px-4 pb-2.5"
-        style={{ background: '#8A9A5B',
-                 paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))' }}>
-        <ProfileMenu />
-        <ThemeToggle />
-      </div>
+      {/* Floating squircle card, logo + name centred — see TopBar for why it
+          carries no z-index. */}
+      <TopBar />
 
       {/* Pull down from the top of any page to refresh (lib/pullToRefresh.js
           decides when a drag counts — never on the map, inside a sheet, or on
