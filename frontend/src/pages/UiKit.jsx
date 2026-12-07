@@ -93,6 +93,8 @@ const PURCHASES = [
     billId: 'b1', invoiceNo: '4348', billFileUrl: null, unitPrice: 266 },
   { id: 'pu2', itemId: 'i2', qty: 20, vendor: 'Ankur Traders', totalCost: 27000, date: d(-9), entryDate: d(-9),
     billId: 'b1', invoiceNo: '4348', billFileUrl: null, unitPrice: 1350 },
+  { id: 'pu3', itemId: 'i4', qty: 250, vendor: 'Kisan Seeds', totalCost: 10500, date: d(-40), entryDate: d(-40),
+    billId: null, invoiceNo: '77', unitPrice: 42 },
 ]
 const ISSUES = [
   { id: 'is1', itemId: 'i1', qty: 8, unitCost: 266, totalCost: 2128, date: d(-2), plotId: 'p1',
@@ -103,7 +105,7 @@ const ISSUES = [
 
 const MACHINERY = [
   { id: 'm1', name: 'Mahindra 575', type: 'tractor', make: 'Mahindra', model: '575 DI', regNo: 'UP32 AB 1234',
-    quantity: 1, requiresDiesel: true, status: 'in_use', purchaseDate: d(-900), purchasePrice: 780000, isActive: true },
+    quantity: 1, requiresDiesel: true, status: 'in_use', purchaseDate: d(-900), purchasePrice: 780000, usefulLife: 10, isActive: true },
   { id: 'm2', name: 'Rotavator', type: 'implement', make: 'Shaktiman', quantity: 1, requiresDiesel: false,
     status: 'under_repair', purchaseDate: d(-500), purchasePrice: 145000, isActive: true },
 ]

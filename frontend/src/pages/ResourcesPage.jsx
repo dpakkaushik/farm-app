@@ -10,8 +10,8 @@ import { localIsoDate } from '../lib/harvestWindow'
 
 // The three registers of things the farm owns, across ONE page head (owner,
 // 26 Aug: "resources can be page head with inventory, assets and machinery on
-// one page"). The two histories are buttons on Current Stock; Assets' two
-// kinds are peers here.
+// one page"). The two histories are tiles on Inventory, under its figures
+// (lib/resourceLogs); Assets' two kinds are peers here.
 //
 // Owner, 7 Dec: "give overall figures separately". Each tab carries what its
 // register is worth under its name, and the head's corner carries the total —

@@ -3,7 +3,9 @@ import Attachment from '../../components/Attachment'
 import BottomSheet from '../../components/BottomSheet'
 import { BUCKETS } from '../../lib/attachments'
 import { CAT_EMOJI, StatusPill } from './vocab'
-import { sheetSubline, assetFacts, disposalFacts, isRetired } from './assetFacts'
+import { sheetSubline, assetFacts, disposalFacts, isRetired, fmtINR } from './assetFacts'
+import { itemValue } from '../../lib/resourceValue'
+import { localIsoDate } from '../../lib/harvestWindow'
 
 // The record behind a register card. Opens as a bottom sheet over the list and
 // carries everything the card deliberately does not: price, dates, the bill, the
@@ -15,6 +17,7 @@ export default function AssetSheet({ item, kind, vendorName, onClose, onEdit, on
   const facts   = assetFacts(item, kind, vendorName)
   const gone    = disposalFacts(item)
   const retired = isRetired(item)
+  const value   = itemValue(item, localIsoDate())   // { cost, book } — both 0 once retired
 
   // The shared BottomSheet draws the handle, the heading (name + subline) and
   // the ✕, and brings the back-gesture trap. A tap on the backdrop still closes
@@ -47,6 +50,23 @@ export default function AssetSheet({ item, kind, vendorName, onClose, onEdit, on
               style={{ background: '#BA751712', color: '#BA7517', borderColor: '#BA751740' }}>
               ⛽ Issue Diesel <span aria-hidden>→</span>
             </button>
+          )}
+
+          {/* What it cost and what it is worth today — lib/resourceValue, the
+              same arithmetic as the register's Book value figure. */}
+          {value.cost > 0 && (
+            <div className="grid grid-cols-3 gap-px rounded-2xl overflow-hidden" style={{ background: 'var(--c-border)' }}>
+              {[
+                ['Cost', fmtINR(value.cost), 'var(--c-text)'],
+                ['Book value', fmtINR(value.book), '#8A9A5B'],
+                ['Worn', fmtINR(value.cost - value.book), '#BA7517'],
+              ].map(([label, v, color]) => (
+                <div key={label} className="px-2 py-2.5 text-center min-w-0" style={{ background: 'var(--c-ghost)' }}>
+                  <p className="text-[11px]" style={{ color: 'var(--c-muted)' }}>{label}</p>
+                  <p className="text-[13px] font-bold tabular-nums truncate" style={{ color }}>{v}</p>
+                </div>
+              ))}
+            </div>
           )}
 
           {/* Facts — the record-keeping the card keeps out of sight */}

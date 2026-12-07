@@ -1,7 +1,7 @@
 // Shared primitives for the Livestock screen. Extracted so the health tab could
 // have its own file without either half growing past the 800-line ceiling.
 import React from 'react'
-import { Beef, Bird, Dog } from 'lucide-react'
+import { Beef, Bird, Dog, List, Stethoscope, TrendingUp, Receipt } from 'lucide-react'
 import { BUCKETS } from '../../lib/attachments'
 import useBackClose from '../../hooks/useBackClose'
 import FormSheet from '../../components/FormSheet'
@@ -120,61 +120,34 @@ export const isCattle = l => anySpecies(l, CATTLE_SPECIES)
 
 export const isActive = l => (l.status || 'active') === 'active'
 
-// The three faces of the Livestock screen, and the one function that decides
-// which an animal belongs to. Written as an if-else chain rather than three
-// independent filters so the groups are exhaustive by construction — nothing can
-// fall between them and disappear from the screen.
+// The three groups of the ONE Livestock page (owner, 7 Dec: "pets birds and
+// animals combined into one page … imagine like resources"), in the order its
+// switch shows them, and the one function that decides which an animal belongs
+// to — an if-else chain, so nothing can fall between groups and vanish.
 //
-// One route, three faces. Everything a face changes is declared here: what the
-// page is called, which tabs it has and what they are named, and whether money is
-// a two-sided account or a spend list. A flock is a number, an animal is a name
-// that earns, a pet is a name that only costs — the same tab bar over all three
-// is what the owner rejected.
-//
-// `tabs` is a list and not a fixed triple because the faces do not agree on how
-// many they need. Money used to be one tab called Finance with Revenue and
-// Expenses behind a toggle inside it, which put the two things a manager records
-// most often one level deeper than everything else; they are top-level now. A pet
-// has no revenue side at all, so its money tab is the spend list and is named for
-// what it is.
-//
-// Only the herd has a Health tab. It is the farm-wide health surface — its "All
-// animals" scope reaches the flock and the dog too, which is how one vet trip
-// covering the buffalo and the dog stays a single entry. Birds and Pets carry
-// health on the card instead, and `animals.jsx` switches that on by noticing the
-// tab is absent: the two are alternatives, never both.
+// Every group has the SAME sub-tabs in the SAME order — list, Health, Revenue,
+// Expenses — and health lives only on its tab. A pet earns nothing, so Pets
+// alone has no Revenue tab. The list tab's key is 'animals' on every group (it
+// is only its label that changes), so ?tab= links survive a group switch.
+const LIST    = label => ({ key: 'animals',  label, Icon: List })
+const HEALTH  = { key: 'health',   label: 'Health',   Icon: Stethoscope }
+const REVENUE = { key: 'revenue',  label: 'Revenue',  Icon: TrendingUp }
+const SPEND   = { key: 'expenses', label: 'Expenses', Icon: Receipt }
+
 export const GROUPS = [
-  // Owner, 7 Dec: "solve all livestock pages and handle their options similarly
-  // on all pages … health, revenue etc arranged properly, currently it's
-  // confusing". So every page has the SAME tabs in the SAME order — the list,
-  // Health, Revenue, Expenses — and health lives in ONE place, its tab, on all
-  // three (it used to be a tab on Herd and a fold-out inside every card on
-  // Birds and Pets). A pet earns nothing, so its page alone has no Revenue tab;
-  // the order of the rest does not move.
-  { key: 'pets',    label: 'Pets',    Icon: Dog,  title: 'Pets',
-    money: 'costs',
-    tabs: [{ key: 'animals',  label: 'Pets'     },
-           { key: 'health',   label: 'Health'   },
-           { key: 'expenses', label: 'Expenses' }],
-    add: 'Add Pet',    empty: 'No pets recorded',                 unit: 'pets',   perTitle: 'Per pet'    },
-  { key: 'birds',   label: 'Birds',   Icon: Bird, title: 'Birds',
-    money: 'finance',
-    tabs: [{ key: 'animals',  label: 'Flocks'   },
-           { key: 'health',   label: 'Health'   },
-           { key: 'revenue',  label: 'Revenue'  },
-           { key: 'expenses', label: 'Expenses' }],
-    add: 'Add Flock',  empty: 'No flocks recorded',               unit: 'flocks', perTitle: 'Per flock'  },
   { key: 'animals', label: 'Animals', Icon: Beef, title: 'Herd',
-    money: 'finance',
-    tabs: [{ key: 'animals',  label: 'Herd'     },
-           { key: 'health',   label: 'Health'   },
-           { key: 'revenue',  label: 'Revenue'  },
-           { key: 'expenses', label: 'Expenses' }],
-    add: 'Add Animal', empty: 'No animals in the herd right now', unit: 'head',   perTitle: 'Per animal' },
+    money: 'finance', tabs: [LIST('Herd'), HEALTH, REVENUE, SPEND],
+    add: 'Add Animal', empty: 'No animals in the herd', unit: 'head',   perTitle: 'Per animal' },
+  { key: 'birds',   label: 'Birds',   Icon: Bird, title: 'Birds',
+    money: 'finance', tabs: [LIST('Flocks'), HEALTH, REVENUE, SPEND],
+    add: 'Add Flock',  empty: 'No flocks recorded',     unit: 'flocks', perTitle: 'Per flock'  },
+  { key: 'pets',    label: 'Pets',    Icon: Dog,  title: 'Pets',
+    money: 'costs',   tabs: [LIST('Pets'), HEALTH, SPEND],
+    add: 'Add Pet',    empty: 'No pets recorded',       unit: 'pets',   perTitle: 'Per pet'    },
 ]
 export const GROUP_KEYS = GROUPS.map(g => g.key)
 export const groupOf = l => isPet(l) ? 'pets' : isPoultry(l) ? 'birds' : 'animals'
-export const faceOf  = key => GROUPS.find(g => g.key === key) || GROUPS[GROUPS.length - 1]
+export const faceOf  = key => GROUPS.find(g => g.key === key) || GROUPS[0]
 
 export const animalLabel = a => a ? (a.name || a.tagId) : null
 

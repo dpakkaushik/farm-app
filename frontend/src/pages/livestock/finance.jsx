@@ -18,6 +18,9 @@ import AddButton from '../../components/AddButton'
 import SummaryBox from '../../components/SummaryBox'
 import StatGrid from '../../components/StatGrid'
 import { CardChip } from '../../components/RegisterCard'
+import QuickFilters from '../../components/QuickFilters'
+import { applyQuick, matchesQuery } from '../../lib/quickFilters'
+import { kindQuick } from '../../lib/livestockGroups'
 import { AddExpenseModal } from '../Expenses'
 import { RevenueModal } from './modals'
 import {
@@ -113,6 +116,24 @@ export default function FinanceTab({ animals, face, mode }) {
   const earners = spendOnly ? [] : animals.filter(a => !isPet(a))
   const name    = id => animalLabel(animals.find(a => a.id === id))
 
+  // Quick filters over the entries (the totals above stay whole): one chip per
+  // kind with its emoji, and a search over what was written and whose it is.
+  const [quick, setQuick] = useState('all')
+  const [query, setQuery] = useState('')
+  const isExp    = mode === 'expenses'
+  const entries  = isExp ? livestockExpenses : revenue
+  // The master lists — a chip with nothing under it hides itself.
+  const kindDefs = isExp ? kindQuick(EXPENSE_CATS, 'category') : kindQuick(REVENUE_TYPES, 'revenueType')
+  const searched = entries.filter(r => matchesQuery({ ...r, who: name(r.livestockId) || '' }, query,
+    ['description', 'notes', 'buyerName', 'who']))
+  const shown    = applyQuick(searched, kindDefs, quick)
+  const filters  = entries.length > 0 && (
+    <QuickFilters items={searched} defs={kindDefs} value={quick} onChange={setQuick}
+      query={query} onQuery={setQuery} placeholder={isExp ? 'Search expenses' : 'Search revenue'} />
+  )
+  const noMatch  = entries.length > 0 && shown.length === 0 &&
+    <p className="text-center text-sm py-6" style={{ color: 'var(--c-faint)' }}>Nothing matches</p>
+
   async function confirmDeleteRevenue(id) {
     if (!confirm('Delete this revenue entry?')) return
     try { await deleteLivestockRevenue(id) } catch (e) { alert(e.message) }
@@ -145,9 +166,11 @@ export default function FinanceTab({ animals, face, mode }) {
             }))} />
           )}
 
+          {filters}
+          {noMatch}
           {livestockExpenses.length === 0
             ? <p className="text-center text-sm py-6" style={{ color: 'var(--c-muted)' }}>No expenses recorded</p>
-            : livestockExpenses.map(e => {
+            : shown.map(e => {
                 const [, emoji, label] = catInfo(e.category)
                 const animal = name(e.livestockId)
                 return (
@@ -178,10 +201,12 @@ export default function FinanceTab({ animals, face, mode }) {
             }
           })} />
 
+          {filters}
+          {noMatch}
           {revenue.length === 0 ? (
             <p className="text-center text-sm py-6" style={{ color: 'var(--c-muted)' }}>No revenue recorded</p>
           ) : (
-            revenue.map(r => {
+            shown.map(r => {
               const [, emoji, label] = revInfo(r.revenueType)
               const animal = name(r.livestockId)
               return (

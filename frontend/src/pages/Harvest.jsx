@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Plus, AlertTriangle, Pencil, Building2 } from 'lucide-react'
+import {
+  CheckCircle2, AlertTriangle, Pencil, Factory, Scale, Truck, Lock, HandCoins, Receipt,
+  Sprout, CircleCheck, Timer, Wheat, Leaf,
+} from 'lucide-react'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
 import { useAuthStore, isManager, getActiveFarmRole } from '../store/auth'
@@ -12,7 +15,19 @@ import FormSheet from '../components/FormSheet'
 import PageHeader from '../components/PageHeader'
 import AddButton from '../components/AddButton'
 import SelectField from '../components/SelectField'
+import StatGrid from '../components/StatGrid'
+import QuickFilters from '../components/QuickFilters'
+import { CardThumb, CardChip } from '../components/RegisterCard'
 import { cycleClock, earlyHarvestNote, localIsoDate } from '../lib/harvestWindow'
+import { applyQuick } from '../lib/quickFilters'
+import {
+  STAGE, HARVEST_QUICK, harvestRows, harvestTotals, estYield, caneTotals,
+  supplyStatus, windowOpensOn, shortInr, shortDate,
+} from '../lib/harvestCards'
+
+// Chip icons for the stage row — one look per stage, the same colours as STAGE.
+const STAGE_ICONS = { ready: Wheat, soon: Timer, growing: Sprout, selling: HandCoins, sold: CircleCheck }
+const QUICK_DEFS  = HARVEST_QUICK.map(d => ({ ...d, Icon: STAGE_ICONS[d.key] }))
 
 function computeSeason(sowDateStr) {
   const d     = new Date(sowDateStr)
@@ -34,40 +49,109 @@ const uploadFile = async (file, folder, entityId) => {
 const attachmentUrl = (path) =>
   path ? supabase.storage.from('farm-photos').getPublicUrl(path).data.publicUrl : null
 
-// The same clock on every active cycle, cane or not. The owner asked why the
-// cane cards had no time bar: they hadn't, because cane goes to the mill in
-// loads rather than being harvested on a date, so that card was built around
-// parchis. But "how far along is the crop" is a question about the crop, not
-// the sale — so both card shapes now share these three pieces.
-function CycleClock({ daysSown, daysToWindow, isReady }) {
+// ── Card pieces ────────────────────────────────────────────────────────────────
+// Every Harvest card is one shape — RegisterCard's look (thumb · title · subline
+// · chips | figure), with a body that changes by stage: a clock for a standing
+// crop, parchis for cane at the mill, the sale for a harvested one. Cane and
+// non-cane share the clock: "how far along" is about the crop, not the sale.
+
+const HEX6 = /^#[0-9a-f]{6}$/i
+const cropTint = (crop) => (HEX6.test(crop?.color || '') ? crop.color : undefined)
+const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`
+
+const TONES = {
+  primary: { background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' },
+  solid:   { background: '#8A9A5B',   borderColor: '#8A9A5B',   color: '#ffffff' },
+  warn:    { background: '#BA751718', borderColor: '#BA751740', color: '#BA7517' },
+  danger:  { background: '#E24B4A12', borderColor: '#E24B4A35', color: '#E24B4A' },
+}
+
+function Act({ icon: Icon, label, onClick, tone = 'primary' }) {
   return (
-    <div className="text-right shrink-0">
-      {isReady ? <p className="text-lg font-bold text-[#8A9A5B]">Harvest!</p> : (
-        <><p className="text-2xl font-bold text-[var(--c-text)]">{daysToWindow}</p><p className="text-[12px] text-[var(--c-muted)]">days to harvest</p></>
-      )}
-      <p className="text-[12px] text-[var(--c-faint)] mt-1">Day {daysSown}</p>
-    </div>
+    <button onClick={onClick}
+      className="flex-1 h-10 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1.5"
+      style={TONES[tone]}>
+      {Icon && <Icon size={14} strokeWidth={2.3} />}{label}
+    </button>
   )
 }
 
-function CycleProgress({ pct, isReady, isNear }) {
+function HarvestCard({ crop, title, onEdit, subline, chips, figure, figureColor, figureLabel, accent, children }) {
   return (
-    <div className="mb-3">
-      <div className="flex justify-between text-[12px] text-[var(--c-faint)] mb-1"><span>Progress</span><span>{pct}%</span></div>
-      <div className="h-1.5 bg-[var(--c-ghost)] rounded-full overflow-hidden">
-        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: isReady ? '#8A9A5B' : isNear ? '#BA7517' : 'rgba(220,180,40,0.8)' }}/>
+    <div className="rounded-2xl border overflow-hidden"
+      style={{ background: 'var(--c-nav)', borderColor: accent ? `${accent}59` : 'var(--c-border)' }}>
+      <div className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <CardThumb emoji={crop?.emoji || '🌾'} tint={cropTint(crop)} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <p className="text-sm font-semibold truncate text-[var(--c-text)]">{title}</p>
+                {onEdit && (
+                  <button onClick={onEdit} aria-label="Mill details" className="p-1 -m-1 shrink-0 text-[var(--c-muted)]">
+                    <Pencil size={12} />
+                  </button>
+                )}
+              </div>
+              {subline && <p className="text-[12px] mt-0.5 truncate text-[var(--c-muted)]">{subline}</p>}
+              {chips && <div className="flex items-center gap-1 flex-wrap mt-1">{chips}</div>}
+            </div>
+          </div>
+          {figure != null && (
+            <div className="text-right shrink-0">
+              <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: figureColor || 'var(--c-text)' }}>{figure}</p>
+              {figureLabel && <p className="text-[11px] mt-1 text-[var(--c-faint)]">{figureLabel}</p>}
+            </div>
+          )}
+        </div>
+        {children}
       </div>
     </div>
   )
 }
 
-function EstYield({ crop, acres }) {
-  if (!(crop?.yieldPerAcre > 0)) return null
+// Sown → harvest window, coloured by stage.
+function ClockBar({ cycle, clock, stage }) {
+  const color = STAGE[stage].color
   return (
-    <p className="text-[12px] text-[var(--c-faint)] mb-3">
-      Est. yield: ~{Math.round(crop.yieldPerAcre * acres)} qtl
-      {crop.pricePerQtl > 0 && ` · ₹${Math.round(crop.yieldPerAcre * acres * crop.pricePerQtl / 1000)}k est. revenue`}
-    </p>
+    <div>
+      <div className="h-1.5 rounded-full overflow-hidden bg-[var(--c-ghost)]">
+        <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(clock.pct, 3)}%`, background: color }} />
+      </div>
+      <div className="flex justify-between text-[11px] mt-1 text-[var(--c-faint)] tabular-nums">
+        <span>Sown {shortDate(cycle.sowDate)}</span>
+        <span>Day {clock.daysSown} · {clock.pct}%</span>
+      </div>
+    </div>
+  )
+}
+
+// A breakdown INSIDE a card — fused cells, the house style (RegisterCard's stats).
+function Strip({ cells }) {
+  const list = cells.filter(Boolean)
+  if (!list.length) return null
+  return (
+    <div className="grid gap-px rounded-xl overflow-hidden border"
+      style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))`, background: 'var(--c-border)', borderColor: 'var(--c-border)' }}>
+      {list.map(s => (
+        <div key={s.label} className="px-1.5 py-1.5 text-center min-w-0" style={{ background: 'var(--c-nav)' }}>
+          <p className="text-[10px] font-semibold uppercase tracking-wide truncate text-[var(--c-faint)]">{s.label}</p>
+          <p className="text-[13px] font-bold tabular-nums truncate" style={{ color: s.color || 'var(--c-text)' }}>{s.value}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function SectionHead({ icon: Icon, label, count, color }) {
+  return (
+    <div className="flex items-center gap-2 pt-2">
+      <span className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${color}1F`, color }}>
+        <Icon size={13} strokeWidth={2.4} />
+      </span>
+      <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--c-sub)]">{label}</p>
+      <span className="text-[11px] font-semibold px-1.5 rounded-full bg-[var(--c-ghost)] text-[var(--c-muted)] tabular-nums">{count}</span>
+    </div>
   )
 }
 
@@ -84,7 +168,8 @@ export default function Harvest() {
   const canMarkPayment = isManager(getActiveFarmRole())
 
   // ── Shared state ─────────────────────────────────────────────────────────────
-  const [filters,         setFilters]         = useState({ plot: 'all', crop: 'all', status: 'all' })
+  const [filters,         setFilters]         = useState({ plot: 'all', crop: 'all' })
+  const [quick,           setQuick]           = useState('all')
   const [modal,           setModal]           = useState(null)
   const [selected,        setSelected]        = useState(null)
   const [form,            setForm]            = useState({})
@@ -145,10 +230,9 @@ export default function Harvest() {
     return sale?.paymentStatus === 'paid'
   }).slice(0, 20)
 
-  // ── The one funnel: plot · crop · stage ───────────────────────────────────────
-  // Fifteen cycles is already more than a screen, and the three stages run one
-  // after another down the page. Same combined filter as Media's, so the two
-  // screens narrow the same way (components/FilterSheet).
+  // ── Filters: the funnel narrows by plot · crop; the stage is a chip row ───────
+  // Same combined sheet as Media's (components/FilterSheet). The stage used to
+  // be a third group in the sheet; it is one tap now (QuickFilters), with counts.
   const filterGroups = () => {
     const cycles   = [...active, ...openSales, ...pastHarvests]
     const plotOpts = [...new Map(cycles.map(c => [c.plotId, c.plotLabel || '—'])).entries()]
@@ -158,9 +242,6 @@ export default function Harvest() {
     return [
       { key: 'plot',   label: 'Plot',   options: [['all', 'All plots'], ...plotOpts] },
       { key: 'crop',   label: 'Crop',   options: [['all', 'All crops'], ...cropOpts] },
-      { key: 'status', label: 'Stage',  options: [
-        ['all', 'Every stage'], ['active', 'Standing'], ['open', 'Open sales'], ['past', 'Past harvests'],
-      ] },
     ]
   }
 
@@ -168,27 +249,22 @@ export default function Harvest() {
     (f.plot === 'all' || c.plotId === f.plot) &&
     (f.crop === 'all' || c.cropId === f.crop)
 
-  const stageList = (f) => ({
-    active: (f.status === 'all' || f.status === 'active') ? active.filter(c => matchCycle(c, f)) : [],
-    open:   (f.status === 'all' || f.status === 'open')   ? openSales.filter(c => matchCycle(c, f)) : [],
-    past:   (f.status === 'all' || f.status === 'past')   ? pastHarvests.filter(c => matchCycle(c, f)) : [],
+  const cropOf  = (c) => cropMaster.find(m => m.id === c.cropId)
+  const rowsFor = (f) => harvestRows({
+    active:  active.filter(c => matchCycle(c, f)),
+    selling: openSales.filter(c => matchCycle(c, f)),
+    sold:    pastHarvests.filter(c => matchCycle(c, f)),
+    cropOf,
   })
 
-  const shown       = stageList(filters)
-  const shownCount  = shown.active.length + shown.open.length + shown.past.length
   const applyLabel  = (draft) => {
-    const s = stageList(draft)
-    const n = s.active.length + s.open.length + s.past.length
+    const n = rowsFor(draft).length
     return n === 0 ? 'No cycles match' : `Show ${n} ${n === 1 ? 'cycle' : 'cycles'}`
   }
 
   // Cane helpers
   const cycleSupplies     = (cycleId)   => [...harvestSessions].filter(s => s.cycleId === cycleId).sort((a, b) => a.date.localeCompare(b.date))
   const sessionSale       = (sessionId) => sales.find(s => s.sessionId === sessionId)
-  const supplyOverdueDays = (sale)      => {
-    if (!sale || sale.paymentStatus === 'paid') return 0
-    return Math.max(0, Math.floor((new Date() - new Date(sale.date)) / 86400000) - 14)
-  }
   const partnerName = (id) => partners.find(p => p.id === id)?.name || null
   const buyerName   = (id) => buyers.find(b => b.id === id)?.name   || null
 
@@ -296,7 +372,7 @@ export default function Harvest() {
   const openSaleModal = (cycle, session) => {
     setSaleModal({ cycle, session })
     setForm({
-      date:             new Date().toISOString().slice(0, 10),
+      date:             localIsoDate(),
       buyer:            '',
       buyerId:          '',
       localMarketMode:  false,
@@ -333,7 +409,7 @@ export default function Harvest() {
     setCropPayFile(null)
     // Local grain deals settle in cash unless said otherwise; the mode decides
     // which account the money lands in.
-    setCropPayModal({ cycle, session, sale, date: new Date().toISOString().slice(0, 10), ded: '', dedNote: '', mode: 'cash' })
+    setCropPayModal({ cycle, session, sale, date: localIsoDate(), ded: '', dedNote: '', mode: 'cash' })
   }
 
   const confirmCropPayment = async () => {
@@ -359,7 +435,7 @@ export default function Harvest() {
   const openResidualModal = (residual) => {
     setResidualModal(residual)
     setForm({
-      date:          new Date().toISOString().slice(0, 10),
+      date:          localIsoDate(),
       buyerName:     '',
       actualRate:    residual.expectedRate ? String(residual.expectedRate) : '',
       paymentStatus: 'pending',
@@ -387,7 +463,7 @@ export default function Harvest() {
     const crop = cropMaster.find(c => c.id === cycle.cropId)
     setSupplyModal(cycle)
     setParchiFile(null)
-    setForm({ date: new Date().toISOString().slice(0, 10), parchiNumber: '', qtyQtl: '', sap: String(crop?.pricePerQtl || ''), notes: '', partnerId: '', buyerId: '' })
+    setForm({ date: localIsoDate(), parchiNumber: '', qtyQtl: '', sap: String(crop?.pricePerQtl || ''), notes: '', partnerId: '', buyerId: '' })
   }
 
   const confirmAddSupply = async () => {
@@ -412,7 +488,7 @@ export default function Harvest() {
   const openPayModal = (supply, sale) => {
     setPayFile(null)
     // A mill settles a parchi into the bank; cash would be the exception.
-    setPayModal({ supply, sale, ded: '', dedNote: '', date: new Date().toISOString().slice(0, 10), mode: 'bank' })
+    setPayModal({ supply, sale, ded: '', dedNote: '', date: localIsoDate(), mode: 'bank' })
   }
 
   const confirmPayment = async () => {
@@ -455,34 +531,232 @@ export default function Harvest() {
   const selectedPlotForNew = plots.find(p => p.id === form.plotId)
   const newPlotHasActive   = form.plotId ? cropCycles.some(c => c.plotId === form.plotId && c.status === 'active') : false
 
+  // ── Rows, totals, the shown slice ─────────────────────────────────────────────
+  const rows      = rowsFor(filters)
+  // A chip whose stage has emptied hides itself — fall back to All, or the
+  // page would show nothing with no chip left to tap.
+  const quickKey  = QUICK_DEFS.some(d => d.key === quick && rows.some(d.test)) ? quick : 'all'
+  const shownRows = applyQuick(rows, QUICK_DEFS, quickKey)
+  const totals    = harvestTotals(rows, {
+    saleOfCycle:   c => getSale(getSession(c.id)?.id),
+    caneArrearsOf: c => (isCane(c) ? caneTotals(cycleSupplies(c.id), sessionSale).arrears : 0),
+  })
+  const standingRows = shownRows.filter(r => r.clock)
+  const sellingRows  = shownRows.filter(r => r.stage === 'selling')
+  const soldRows     = shownRows.filter(r => r.stage === 'sold')
+  const anyCycles    = active.length + openSales.length + pastHarvests.length > 0
+
   // ── Render helpers ────────────────────────────────────────────────────────────
-  const ResidualRow = ({ r }) => (
-    <div key={r.id} className="flex items-center justify-between py-2 px-3 bg-[var(--c-ghost)] rounded-xl">
-      <div>
-        <p className="text-xs font-medium text-[var(--c-text)]">{r.productName}</p>
-        <p className="text-[12px] text-[var(--c-faint)]">
-          {r.quantity.toFixed(1)} {r.unit}
-          {r.expectedRate > 0 && ` · Est. ₹${r.expectedRate}/${r.unit}`}
+  const where      = (c) => `${c.plotLabel || '—'} · ${c.acres} ac`
+  const ratoonChip = (c) => (c.parentCycleId ? <CardChip color="#4169E1">Ratoon</CardChip> : null)
+  const STORE      = { own_godown: 'Godown', mandi: 'Mandi', buyer_store: 'Buyer' }
+
+  const renderResiduals = (list) => {
+    if (!list.length) return null
+    const unsold = list.filter(r => r.status === 'open').length
+    return (
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--c-faint)]">
+          Residuals{unsold > 0 && <span className="text-[#BA7517]"> · {unsold} unsold</span>}
         </p>
+        {list.map(r => (
+          <div key={r.id} className="flex items-center gap-2.5 py-2 px-3 rounded-xl bg-[var(--c-ghost)]">
+            <Leaf size={14} className="shrink-0 text-[#8A9A5B]" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold truncate text-[var(--c-text)]">{r.productName}</p>
+              <p className="text-[11px] tabular-nums text-[var(--c-faint)]">
+                {r.quantity.toFixed(1)} {r.unit}{r.expectedRate > 0 && ` · est. ₹${r.expectedRate}/${r.unit}`}
+              </p>
+            </div>
+            {r.status === 'open' ? (
+              <button onClick={() => openResidualModal(r)}
+                className="h-8 px-3 rounded-lg text-[12px] font-semibold border" style={TONES.primary}>Sell</button>
+            ) : (
+              <div className="text-right">
+                <p className="text-[12px] font-bold tabular-nums text-[#8A9A5B]">{inr(r.actualRevenue)}</p>
+                <p className="text-[11px]" style={{ color: r.paymentStatus === 'paid' ? '#8A9A5B' : '#BA7517' }}>
+                  {r.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
+                </p>
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-      {r.status === 'open' ? (
-        <button onClick={() => openResidualModal(r)}
-          className="text-[12px] px-2.5 py-1 rounded-lg bg-[#8A9A5B]/15 text-[#8A9A5B] font-semibold border border-[#8A9A5B]/30">
-          Sell
-        </button>
-      ) : (
-        <div className="text-right">
-          <p className="text-[12px] font-semibold text-[#8A9A5B]">₹{r.actualRevenue?.toLocaleString('en-IN')}</p>
-          <p className="text-[11px] text-[var(--c-faint)]">{r.paymentStatus === 'paid' ? '✓ Paid' : 'Pending'}</p>
+    )
+  }
+
+  // A standing crop — cane or not, the same head and clock.
+  const renderStanding = ({ cycle, crop, clock, stage }) => {
+    const est   = estYield(crop, cycle.acres)
+    const opens = windowOpensOn(cycle.sowDate, clock)
+    const tone  = stage === 'growing' ? undefined : STAGE[stage].color
+    const estCells = [
+      opens && { label: clock.isReady ? 'Opened' : 'Opens', value: shortDate(opens) },
+      est   && { label: 'Est. yield', value: `${est.qtl} qtl` },
+      est?.value && { label: 'Est. value', value: shortInr(est.value), color: '#8A9A5B' },
+    ]
+    const head = {
+      crop,
+      title:       crop?.name || 'Crop',
+      subline:     where(cycle),
+      figure:      clock.isReady ? 'Now' : clock.daysToWindow,
+      figureColor: tone,
+      figureLabel: clock.isReady ? 'harvest' : 'days to go',
+      accent:      tone,
+    }
+
+    if (isCane(cycle)) {
+      const supplies = cycleSupplies(cycle.id)
+      const t        = caneTotals(supplies, sessionSale)
+      const variety  = { early: 'Early', common: 'Common', late: 'Late' }[crop?.varietyCategory]
+      return (
+        <HarvestCard key={cycle.id} {...head} onEdit={() => openMillModal(cycle)}
+          chips={<>
+            {ratoonChip(cycle)}
+            {crop?.pricePerQtl > 0 && <CardChip color="#8A9A5B">SAP ₹{crop.pricePerQtl}</CardChip>}
+            {variety && <CardChip color="#888888">{variety}</CardChip>}
+          </>}>
+          <ClockBar cycle={cycle} clock={clock} stage={stage} />
+          <button onClick={() => openMillModal(cycle)}
+            className="w-full flex items-center gap-2 text-left text-[12px] text-[var(--c-muted)]">
+            <Factory size={13} className="shrink-0 text-[var(--c-faint)]" />
+            {cycle.millName
+              ? <span className="truncate">{cycle.millName}{cycle.growerCode ? ` · ${cycle.growerCode}` : ''}</span>
+              : <span className="font-semibold text-[#8A9A5B]">Add mill &amp; grower code</span>}
+          </button>
+          {supplies.length > 0 ? (
+            <>
+              <Strip cells={[
+                { label: 'Supplied', value: `${t.qtl.toFixed(1)} qtl` },
+                { label: 'Gross',    value: shortInr(t.gross) },
+                { label: 'Received', value: shortInr(t.received), color: '#8A9A5B' },
+                t.arrears > 0 && { label: 'Due', value: shortInr(t.arrears), color: '#E24B4A' },
+              ]} />
+              <div className="rounded-xl border border-[var(--c-border)] overflow-hidden divide-y divide-[var(--c-border)]">
+                {supplies.map(supply => {
+                  const sale  = sessionSale(supply.id)
+                  const st    = supplyStatus(sale)
+                  const pName = partnerName(supply.partnerId)
+                  return (
+                    <button key={supply.id} onClick={() => openPayModal(supply, sale)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-left active:bg-[var(--c-ghost)]">
+                      <Receipt size={14} className="shrink-0 text-[var(--c-faint)]" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold truncate text-[var(--c-text)]">
+                          {supply.parchiNumber ? `Parchi ${supply.parchiNumber}` : 'No parchi no.'}
+                        </p>
+                        <p className="text-[11px] truncate text-[var(--c-faint)]">
+                          {shortDate(supply.date)}{pName ? ` · ${pName}` : ''}
+                        </p>
+                      </div>
+                      <p className="text-xs font-semibold tabular-nums text-[var(--c-text)]">{supply.qtyQtl.toFixed(1)} qtl</p>
+                      <span className="text-[11px] font-bold py-0.5 rounded-full w-[62px] text-center shrink-0"
+                        style={{ background: `${st.color}18`, color: st.color }}>{st.text}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          ) : <Strip cells={estCells} />}
+          <div className="flex gap-2">
+            <Act icon={Truck} label="Log supply" tone="solid" onClick={() => openSupplyModal(cycle)} />
+            {supplies.length > 0 && <Act icon={Lock} label="Close harvest" tone="warn" onClick={() => openCloseModal(cycle)} />}
+          </div>
+        </HarvestCard>
+      )
+    }
+
+    // Never locked: a crop can ripen before its window. Outlined until the
+    // window opens, and the form says how early it is.
+    return (
+      <HarvestCard key={cycle.id} {...head}
+        chips={ratoonChip(cycle)}>
+        <ClockBar cycle={cycle} clock={clock} stage={stage} />
+        <Strip cells={estCells} />
+        <div className="flex gap-2">
+          <Act icon={Scale} label="Record harvest" tone={clock.isReady ? 'solid' : 'primary'} onClick={() => openRecord(cycle)} />
         </div>
-      )}
-    </div>
-  )
+      </HarvestCard>
+    )
+  }
+
+  // Harvested, sale not yet paid.
+  const renderSelling = ({ cycle, crop }) => {
+    const session = getSession(cycle.id)
+    const sale    = getSale(session?.id)
+    const tone    = sale ? '#E24B4A' : '#BA7517'
+    const acres   = Number(cycle.acres) || 0
+    return (
+      <HarvestCard key={cycle.id} crop={crop} title={crop?.name || 'Crop'} accent={tone}
+        subline={`${where(cycle)}${session?.date ? ` · cut ${shortDate(session.date)}` : ''}`}
+        chips={<><CardChip color={tone}>{sale ? 'Unpaid' : 'Not sold'}</CardChip>{ratoonChip(cycle)}</>}
+        figure={session ? session.qtyQtl.toFixed(1) : null} figureLabel="qtl">
+        {session ? (
+          <Strip cells={[
+            session.quality && { label: 'Grade', value: session.quality },
+            acres > 0 && { label: 'Per acre', value: `${(session.qtyQtl / acres).toFixed(1)} q` },
+            session.moisturePct != null && { label: 'Moisture', value: `${session.moisturePct}%`, color: session.moisturePct > 14 ? '#BA7517' : undefined },
+            session.storageLocation && { label: 'Stored', value: STORE[session.storageLocation] || session.storageLocation },
+          ]} />
+        ) : <p className="text-xs italic text-[var(--c-faint)]">No harvest record found.</p>}
+        {session?.parchiAttachmentPath && (
+          <Attachment variant="chip" value={session.parchiAttachmentPath} name="Weighing slip" />
+        )}
+        {sale && (
+          <div className="flex items-center gap-3 rounded-xl px-3 py-2.5 bg-[var(--c-ghost)]">
+            <HandCoins size={15} className="shrink-0 text-[var(--c-faint)]" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold truncate text-[var(--c-text)]">{sale.buyerName || 'Buyer'}</p>
+              <p className="text-[11px] text-[var(--c-faint)]">₹{sale.ratePerQtl}/qtl · {shortDate(sale.date)}</p>
+            </div>
+            <p className="text-sm font-bold tabular-nums text-[var(--c-text)]">{inr(sale.grossAmount)}</p>
+          </div>
+        )}
+        {session && (
+          <div className="flex gap-2">
+            {sale
+              ? <Act icon={Receipt} label="Mark paid" tone="solid" onClick={() => openCropPayModal(cycle, session, sale)} />
+              : <Act icon={HandCoins} label="Record sale" tone="solid" onClick={() => openSaleModal(cycle, session)} />}
+          </div>
+        )}
+        {renderResiduals(getCycleResids(cycle.id))}
+      </HarvestCard>
+    )
+  }
+
+  // Sale paid — the record, kept short.
+  const renderSold = ({ cycle, crop }) => {
+    const session = getSession(cycle.id)
+    const sale    = getSale(session?.id)
+    return (
+      <HarvestCard key={cycle.id} crop={crop} title={crop?.name || 'Crop'}
+        subline={`${where(cycle)} · ${shortDate(session?.date || cycle.actualHarvestDate)}`}
+        chips={<><CardChip color="#8A9A5B">Paid</CardChip>{ratoonChip(cycle)}</>}
+        figure={shortInr(sale?.netAmount)} figureColor="#8A9A5B" figureLabel="received">
+        <Strip cells={[
+          session && { label: 'Qty', value: `${session.qtyQtl.toFixed(1)} qtl` },
+          session?.quality && { label: 'Grade', value: session.quality },
+          sale?.ratePerQtl && { label: 'Rate', value: `₹${sale.ratePerQtl}` },
+          sale?.deductions > 0 && { label: 'Deducted', value: shortInr(sale.deductions), color: '#E24B4A' },
+        ]} />
+        {(sale?.buyerName || sale?.paymentAttachmentPath) && (
+          <div className="flex items-center justify-between gap-2">
+            {sale?.buyerName && (
+              <p className="text-[12px] truncate text-[var(--c-muted)]">
+                {sale.buyerName}{sale.paymentDate ? ` · paid ${shortDate(sale.paymentDate)}` : ''}
+              </p>
+            )}
+            {sale?.paymentAttachmentPath && <Attachment variant="chip" value={sale.paymentAttachmentPath} name="Receipt" />}
+          </div>
+        )}
+        {renderResiduals(getCycleResids(cycle.id))}
+      </HarvestCard>
+    )
+  }
 
   return (
     <div className="h-full flex flex-col bg-[var(--c-bg)]">
 
-      {/* ── Header ──────────────────────────────────────────────────────────── */}
       <PageHeader title="Harvest"
         actions={<FilterSheet value={filters} onChange={setFilters}
           groups={filterGroups} applyLabel={applyLabel} />} />
@@ -491,306 +765,40 @@ export default function Harvest() {
         className="shrink-0 px-4 pt-2" />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 space-y-3">
-        {/* The page's act, first under the head (7 Dec) — was a small tinted
-            chip squeezed beside the filter in the head's corner. */}
-        <AddButton onClick={openNewCycle}>New Crop Cycle</AddButton>
-        {active.length === 0 && openSales.length === 0 && pastHarvests.length === 0 && (
-          <p className="text-center text-[var(--c-faint)] text-sm py-8">No crop cycles yet.</p>
-        )}
-        {shownCount === 0 && (active.length > 0 || openSales.length > 0 || pastHarvests.length > 0) && (
-          <p className="text-center text-[var(--c-faint)] text-sm py-8">No cycles match this filter.</p>
-        )}
+        <AddButton onClick={openNewCycle}>New crop cycle</AddButton>
 
-        {/* ── Active crop cycles ─────────────────────────────────────────────── */}
-        {shown.active.map(cycle => {
-          const crop          = cropMaster.find(c => c.id === cycle.cropId)
-          const { daysSown, daysToWindow, isReady, isNear, pct } = cycleClock(cycle, crop)
-          const borderCls     = isReady ? 'border-[#8A9A5B]/50' : isNear ? 'border-[#BA7517]/40' : 'border-[var(--c-border)]'
-
-          if (isCane(cycle)) {
-            const supplies = cycleSupplies(cycle.id)
-            const supSales = supplies.map(s => sessionSale(s.id)).filter(Boolean)
-            const totalQtl   = supplies.reduce((n, s) => n + s.qtyQtl, 0)
-            const totalGross = supSales.reduce((n, s) => n + s.grossAmount, 0)
-            const totalPaid  = supSales.filter(s => s.paymentStatus === 'paid').reduce((n, s) => n + s.netAmount, 0)
-            const arrears    = supSales.filter(s => s.paymentStatus !== 'paid').reduce((n, s) => n + s.grossAmount, 0)
-            const varietyLabel = crop?.varietyCategory === 'early' ? 'Early Maturing' : crop?.varietyCategory === 'common' ? 'Common Variety' : crop?.varietyCategory === 'late' ? 'Late Maturing' : null
-
-            return (
-              <div key={cycle.id} className={`bg-[var(--c-nav)] rounded-2xl border p-4 ${borderCls}`}>
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-base">{crop?.emoji || '🌿'}</span>
-                      <p className="text-sm font-bold text-[var(--c-text)]">{crop?.name || 'Sugarcane'}</p>
-                      {isReady && <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#8A9A5B]/20 text-[#8A9A5B] font-semibold pulse">READY</span>}
-                      {isNear  && <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#BA7517]/20 text-[#BA7517] font-semibold">Soon</span>}
-                      {cycle.parentCycleId && <span className="text-[12px] px-2 py-0.5 rounded-full bg-white/10 text-white/50 font-medium">Ratoon</span>}
-                    </div>
-                    <p className="text-xs text-[var(--c-muted)] mt-0.5">{cycle.plotLabel} · {cycle.acres} acres</p>
-                    <p className="text-[12px] text-[var(--c-faint)] mt-0.5">Sown {cycle.sowDate}</p>
-                  </div>
-                  <div className="flex items-start gap-1">
-                    <CycleClock daysSown={daysSown} daysToWindow={daysToWindow} isReady={isReady} />
-                    <button onClick={() => openMillModal(cycle)} className="text-[var(--c-faint)] hover:text-[var(--c-muted)] p-1"><Pencil size={13}/></button>
-                  </div>
-                </div>
-                <CycleProgress pct={pct} isReady={isReady} isNear={isNear} />
-                <EstYield crop={crop} acres={cycle.acres} />
-                <div className="flex items-center gap-2 mb-3 text-xs text-[var(--c-faint)]">
-                  <Building2 size={12} className="shrink-0"/>
-                  {cycle.millName ? <span>{cycle.millName}{cycle.growerCode ? ` · Code: ${cycle.growerCode}` : ''}</span> : <span className="italic">Mill not set — tap pencil to add</span>}
-                  {crop?.pricePerQtl > 0 && <span className="ml-auto text-[#8A9A5B] font-semibold whitespace-nowrap">SAP ₹{crop.pricePerQtl}/qtl{varietyLabel ? ` (${varietyLabel})` : ''}</span>}
-                </div>
-                {supplies.length > 0 ? (
-                  <div className="mb-3 rounded-xl overflow-hidden border border-[var(--c-border)]">
-                    <div className="grid grid-cols-4 px-2 py-1 bg-[var(--c-ghost)] text-[12px] text-[var(--c-faint)] font-semibold uppercase tracking-wide">
-                      <span>Parchi</span><span>Date</span><span>Qtl</span><span>Status</span>
-                    </div>
-                    {supplies.map(supply => {
-                      const sale    = sessionSale(supply.id)
-                      const overdue = supplyOverdueDays(sale)
-                      const isPaid  = sale?.paymentStatus === 'paid'
-                      const pName   = partnerName(supply.partnerId)
-                      return (
-                        <button key={supply.id} onClick={() => openPayModal(supply, sale)}
-                          className="w-full grid grid-cols-4 px-2 py-2.5 border-t border-[var(--c-border)] text-left hover:bg-[var(--c-ghost)] transition-colors">
-                          <span className="text-xs text-[var(--c-text)] font-medium leading-tight">
-                            {supply.parchiNumber || '—'}
-                            {pName && <span className="block text-[11px] text-[var(--c-faint)] font-normal">{pName}</span>}
-                          </span>
-                          <span className="text-xs text-[var(--c-muted)]">{supply.date?.slice(5).replace('-', ' ')}</span>
-                          <span className="text-xs text-[var(--c-text)]">{supply.qtyQtl.toFixed(1)}</span>
-                          <span className={`text-[12px] font-semibold ${isPaid ? 'text-[#8A9A5B]' : overdue > 0 ? 'text-[#E24B4A]' : 'text-[#BA7517]'}`}>
-                            {isPaid ? 'Paid' : overdue > 0 ? `${overdue}d due` : 'Pending'}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : <p className="text-xs text-[var(--c-faint)] italic mb-3">No supplies logged yet.</p>}
-                {supplies.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 mb-3">
-                    <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2">
-                      <p className="text-[12px] text-[var(--c-faint)]">Total Supplied</p>
-                      <p className="text-sm font-bold text-[var(--c-text)]">{totalQtl.toFixed(1)} qtl</p>
-                      <p className="text-[12px] text-[var(--c-faint)]">Gross ₹{totalGross.toLocaleString('en-IN')}</p>
-                    </div>
-                    <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2">
-                      <p className="text-[12px] text-[var(--c-faint)]">Received</p>
-                      <p className="text-sm font-bold text-[#8A9A5B]">₹{totalPaid.toLocaleString('en-IN')}</p>
-                      {arrears > 0 && <p className="text-[12px] text-[#E24B4A]">₹{arrears.toLocaleString('en-IN')} arrears</p>}
-                    </div>
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <button onClick={() => openSupplyModal(cycle)} className="w-full py-2.5 text-xs font-bold rounded-xl border bg-[#8A9A5B]/15 text-[#8A9A5B] border-[#8A9A5B]/40">
-                    <Plus size={11} className="inline mr-1"/>Log Supply (Parchi)
-                  </button>
-                  {supplies.length > 0 && (
-                    <button onClick={() => openCloseModal(cycle)} className="w-full py-2.5 text-xs font-bold rounded-xl border border-[#BA7517]/40 text-[#BA7517]">
-                      Close Harvest — Verify &amp; Lock
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          }
-
-          // ── Non-cane: harvest countdown — same clock, bar and yield line as cane ──
-          return (
-            <div key={cycle.id} className={`bg-[var(--c-nav)] rounded-2xl border p-4 ${borderCls}`}>
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-base">{crop?.emoji || '🌾'}</span>
-                    <p className="text-sm font-bold text-[var(--c-text)]">{crop?.name || cycle.cropId}</p>
-                    {isReady && <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#8A9A5B]/20 text-[#8A9A5B] font-semibold pulse">READY</span>}
-                    {isNear  && <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#BA7517]/20 text-[#BA7517] font-semibold">Soon</span>}
-                    {cycle.parentCycleId && <span className="text-[12px] px-2 py-0.5 rounded-full bg-white/10 text-white/50 font-medium">Ratoon</span>}
-                  </div>
-                  <p className="text-xs text-[var(--c-muted)] mt-0.5">{cycle.plotLabel} · {cycle.acres} acres</p>
-                  <p className="text-[12px] text-[var(--c-faint)] mt-0.5">Sown {cycle.sowDate}</p>
-                </div>
-                <CycleClock daysSown={daysSown} daysToWindow={daysToWindow} isReady={isReady} />
-              </div>
-              <CycleProgress pct={pct} isReady={isReady} isNear={isNear} />
-              <EstYield crop={crop} acres={cycle.acres} />
-              {/* Never locked: a crop can ripen before its window. Outlined until
-                  the window opens, and the form says how early it is. */}
-              <button onClick={() => openRecord(cycle)}
-                className={`w-full py-2.5 text-xs font-bold rounded-xl border transition-colors ${
-                  isReady ? 'bg-[#8A9A5B] text-white border-transparent' : 'bg-[#8A9A5B]/15 text-[#8A9A5B] border-[#8A9A5B]/40'
-                }`}>
-                Record Harvest{crop?.ratoonCropId ? ' · Ratoon auto-starts' : ''}
-              </button>
-            </div>
-          )
-        })}
-
-        {/* ── Open Sales (harvested, payment not received) ───────────────────── */}
-        {shown.open.length > 0 && (
+        {anyCycles ? (
           <>
-            <div className="pt-3 pb-1 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#BA7517]"/>
-              <p className="text-xs font-semibold text-[#BA7517] uppercase tracking-wide">
-                Open Sales — {shown.open.length} pending
-              </p>
-            </div>
-
-            {shown.open.map(cycle => {
-              const crop      = cropMaster.find(c => c.id === cycle.cropId)
-              const session   = getSession(cycle.id)
-              const sale      = getSale(session?.id)
-              const residuals = getCycleResids(cycle.id)
-
-              return (
-                <div key={cycle.id} className="bg-[var(--c-nav)] rounded-2xl border border-[#BA7517]/35 p-4">
-
-                  {/* Header */}
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-base">{crop?.emoji || '🌾'}</span>
-                        <p className="text-sm font-bold text-[var(--c-text)]">{crop?.name || cycle.cropId}</p>
-                        {cycle.parentCycleId && <span className="text-[12px] px-2 py-0.5 rounded-full bg-white/10 text-white/50">Ratoon</span>}
-                      </div>
-                      <p className="text-xs text-[var(--c-muted)] mt-0.5">{cycle.plotLabel} · {cycle.acres} acres</p>
-                    </div>
-                    {!sale ? (
-                      <span className="text-[12px] px-2 py-1 rounded-full bg-[#BA7517]/20 text-[#BA7517] font-semibold">Sale Pending</span>
-                    ) : (
-                      <span className="text-[12px] px-2 py-1 rounded-full bg-[#E24B4A]/15 text-[#E24B4A] font-semibold">Unpaid</span>
-                    )}
-                  </div>
-
-                  {/* Harvest summary */}
-                  {session ? (
-                    <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 mb-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <div>
-                          <p className="text-[12px] text-[var(--c-faint)]">Harvested {session.date}</p>
-                          <p className="text-base font-bold text-[var(--c-text)]">{session.qtyQtl.toFixed(1)} qtl</p>
-                        </div>
-                        {session.quality && (
-                          <span className="text-xs px-2.5 py-1 rounded-full bg-[#8A9A5B]/15 text-[#8A9A5B] font-semibold">Grade {session.quality}</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 flex-wrap">
-                        {session.storageLocation && (
-                          <span className="text-[12px] text-[var(--c-faint)]">
-                            📦 {session.storageLocation === 'own_godown' ? 'Own Godown' : session.storageLocation === 'mandi' ? 'Mandi' : "Buyer's Store"}
-                          </span>
-                        )}
-                        {session.moisturePct != null && (
-                          <span className={`text-[12px] font-medium ${session.moisturePct > 14 ? 'text-[#BA7517]' : 'text-[var(--c-faint)]'}`}>
-                            💧 {session.moisturePct}% moisture{session.moisturePct > 14 ? ' ⚠' : ''}
-                          </span>
-                        )}
-                        {session.parchiAttachmentPath && (
-                          <Attachment variant="chip" value={session.parchiAttachmentPath} name="Weighing Slip" />
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-[var(--c-faint)] italic mb-3">Harvest session not found.</p>
-                  )}
-
-                  {/* Sale action */}
-                  {session && !sale && (
-                    <button onClick={() => openSaleModal(cycle, session)}
-                      className="w-full py-2.5 text-xs font-bold rounded-xl border bg-[#8A9A5B]/15 text-[#8A9A5B] border-[#8A9A5B]/40 mb-3">
-                      <Plus size={11} className="inline mr-1"/>Record Sale
-                    </button>
-                  )}
-
-                  {sale && (
-                    <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2.5 mb-3">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <p className="text-xs font-semibold text-[var(--c-text)]">{sale.buyerName || 'Buyer'}</p>
-                          <p className="text-[12px] text-[var(--c-faint)]">₹{sale.ratePerQtl}/qtl · {sale.date}</p>
-                        </div>
-                        <p className="text-sm font-bold text-[var(--c-text)]">₹{sale.grossAmount?.toLocaleString('en-IN')}</p>
-                      </div>
-                      <button onClick={() => openCropPayModal(cycle, session, sale)}
-                        className="w-full py-2 text-xs font-bold rounded-lg bg-[#E24B4A]/10 border border-[#E24B4A]/35 text-[#E24B4A]">
-                        Mark Payment & Upload Receipt →
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Residuals */}
-                  {residuals.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-[12px] font-semibold text-[var(--c-faint)] uppercase tracking-wide mb-1">Residuals</p>
-                      {residuals.map(r => <ResidualRow key={r.id} r={r}/>)}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+            <StatGrid items={[
+              { label: 'Standing', value: totals.standing, sub: `${totals.acres} ac`, color: '#4169E1' },
+              { label: 'Ready', value: totals.ready, sub: totals.soon ? `${totals.soon} soon` : undefined, color: '#8A9A5B' },
+              { label: 'To collect', value: shortInr(totals.toCollect),
+                sub: totals.unpaid ? `${totals.unpaid} unpaid` : undefined,
+                color: totals.toCollect > 0 ? '#E24B4A' : '#888888' },
+            ]} />
+            <QuickFilters items={rows} defs={QUICK_DEFS} value={quickKey} onChange={setQuick} />
           </>
+        ) : (
+          <div className="flex flex-col items-center text-center py-10 gap-2">
+            <span className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: '#8A9A5B1F', color: '#8A9A5B' }}>
+              <Sprout size={22} />
+            </span>
+            <p className="text-sm text-[var(--c-muted)]">No crop cycles yet</p>
+          </div>
         )}
 
-        {/* ── Past Harvests (crop sale paid) ─────────────────────────────────── */}
-        {shown.past.length > 0 && (
-          <>
-            <div className="pt-2 pb-1">
-              <p className="text-xs font-semibold text-[var(--c-muted)] uppercase tracking-wide">Past Harvests</p>
-            </div>
-            {shown.past.map(h => {
-              const crop      = cropMaster.find(c => c.id === h.cropId)
-              const session   = getSession(h.id)
-              const sale      = getSale(session?.id)
-              const residuals = getCycleResids(h.id)
-              const openRes   = residuals.filter(r => r.status === 'open')
-
-              return (
-                <div key={h.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4">
-                  <div className="flex items-start justify-between mb-1">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm">{crop?.emoji || '🌾'}</span>
-                        <p className="text-sm font-semibold text-[var(--c-text)]">{crop?.name || h.cropId} — {h.plotLabel}</p>
-                      </div>
-                      <p className="text-xs text-[var(--c-muted)]">{session?.date || h.actualHarvestDate} · {h.acres} acres</p>
-                    </div>
-                    <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#8A9A5B]/20 text-[#8A9A5B] font-semibold">✓ Paid</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs mt-2">
-                    <span className="text-[var(--c-muted)]">
-                      {session?.qtyQtl?.toFixed(1)} qtl{session?.quality ? ` · Grade ${session.quality}` : ''}
-                    </span>
-                    <span className="font-bold text-[#8A9A5B]">₹{sale?.netAmount?.toLocaleString('en-IN')}</span>
-                  </div>
-                  {sale?.buyerName && (
-                    <p className="text-[12px] text-[var(--c-faint)] mt-0.5">
-                      {sale.buyerName} · ₹{sale.ratePerQtl}/qtl · Paid {sale.paymentDate}
-                      {sale.deductions > 0 && ` (–₹${sale.deductions.toLocaleString('en-IN')} deductions)`}
-                    </p>
-                  )}
-                  {sale?.paymentAttachmentPath && (
-                    <div className="mt-0.5">
-                      <Attachment variant="chip" value={sale.paymentAttachmentPath} name="View Receipt" />
-                    </div>
-                  )}
-
-                  {/* Residuals (still actionable if open) */}
-                  {residuals.length > 0 && (
-                    <div className="mt-3 pt-2 border-t border-[var(--c-border)] space-y-1.5">
-                      <p className="text-[12px] font-semibold text-[var(--c-faint)] uppercase tracking-wide">
-                        Residuals{openRes.length > 0 && <span className="ml-1 text-[#BA7517]">· {openRes.length} unsold</span>}
-                      </p>
-                      {residuals.map(r => <ResidualRow key={r.id} r={r}/>)}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </>
+        {anyCycles && shownRows.length === 0 && (
+          <p className="text-center text-sm py-8 text-[var(--c-faint)]">No cycles match this filter.</p>
         )}
+
+        {standingRows.length > 0 && <SectionHead icon={Sprout} label="Standing" count={standingRows.length} color="#4169E1" />}
+        {standingRows.map(renderStanding)}
+
+        {sellingRows.length > 0 && <SectionHead icon={HandCoins} label="To sell & collect" count={sellingRows.length} color="#E24B4A" />}
+        {sellingRows.map(renderSelling)}
+
+        {soldRows.length > 0 && <SectionHead icon={CircleCheck} label="Sold" count={soldRows.length} color="#888888" />}
+        {soldRows.map(renderSold)}
       </div>
 
       {/* ════════════ MODALS ════════════ */}
@@ -816,7 +824,7 @@ export default function Harvest() {
               return crop?.ratoonCropId ? (
                 <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl px-3 py-2.5 mb-4 flex items-start gap-2">
                   <span className="text-sm">🌱</span>
-                  <p className="text-xs text-[#8A9A5B] leading-relaxed">After recording, <strong>{cropMaster.find(c => c.id === crop.ratoonCropId)?.name}</strong> will auto-start on this plot.</p>
+                  <p className="text-xs text-[#8A9A5B] leading-relaxed"><strong>{cropMaster.find(c => c.id === crop.ratoonCropId)?.name}</strong> ratoon starts on this plot.</p>
                 </div>
               ) : null
             })()}
@@ -836,16 +844,16 @@ export default function Harvest() {
 
               {/* Harvest date */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Harvest date <span className="text-[#E24B4A]">*</span></label>
+                <label className="form-label">Harvest date <span className="text-[#E24B4A]">*</span></label>
                 <input type="date" value={form.date}
                   max={localIsoDate()}
                   onChange={e => { f('date', e.target.value); setRecordError('') }}
-                  className="finput" style={{ colorScheme: 'dark' }}/>
+                  className="finput"/>
               </div>
 
               {/* Total quantity — read from weighing slip */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Total quantity (qtl) <span className="text-[#E24B4A]">*</span></label>
+                <label className="form-label">Total quantity (qtl) <span className="text-[#E24B4A]">*</span></label>
                 <input type="number" step="0.1" placeholder="e.g. 47.5 — as shown on weighing slip"
                   value={form.qtyQtl} onChange={e => f('qtyQtl', e.target.value)} className="finput"/>
               </div>
@@ -867,7 +875,7 @@ export default function Harvest() {
 
               {/* Quality grade */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Quality grade</label>
+                <label className="form-label">Quality grade</label>
                 <div className="flex gap-2">
                   {['A', 'B', 'C'].map(g => (
                     <button key={g} type="button" onClick={() => f('quality', g)}
@@ -884,7 +892,7 @@ export default function Harvest() {
 
               {/* Storage location */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Storage location</label>
+                <label className="form-label">Storage location</label>
                 <SelectField value={form.storageLocation} onChange={e => f('storageLocation', e.target.value)}
                   className="finput" style={{ background: 'var(--c-input)' }}>
                   <option value="own_godown">Own Godown</option>
@@ -895,7 +903,7 @@ export default function Harvest() {
 
               {/* Moisture % */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Moisture % <span className="text-[var(--c-faint)]">(optional)</span></label>
+                <label className="form-label">Moisture % <span className="text-[var(--c-faint)]">(optional)</span></label>
                 <input type="number" step="0.1" min="0" max="30" placeholder="e.g. 12.5"
                   value={form.moisturePct} onChange={e => f('moisturePct', e.target.value)} className="finput"/>
                 {form.moisturePct && parseFloat(form.moisturePct) > 14 && (
@@ -905,15 +913,15 @@ export default function Harvest() {
 
               {/* Weighing slip */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Weighing slip <span className="text-[#E24B4A]">*</span></label>
+                <label className="form-label">Weighing slip <span className="text-[#E24B4A]">*</span></label>
                 <FilePicker accept="image/*,application/pdf" file={weighingSlip}
                   onFile={f => { setWeighingSlip(f); setRecordError('') }} />
-                {!weighingSlip && <p className="text-[12px] text-[#BA7517] mt-1">Required — photo or PDF of weighing slip</p>}
+                {!weighingSlip && <p className="text-[12px] text-[#BA7517] mt-1">Photo or PDF</p>}
               </div>
 
               {/* Notes */}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Notes <span className="text-[var(--c-faint)]">(optional)</span></label>
+                <label className="form-label">Notes <span className="text-[var(--c-faint)]">(optional)</span></label>
                 <input placeholder="Any notes…" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/>
               </div>
 
@@ -922,12 +930,6 @@ export default function Harvest() {
                   <p className="text-xs text-[#E24B4A]">{recordError}</p>
                 </div>
               )}
-
-              <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2 text-[12px] text-[var(--c-faint)] space-y-0.5">
-                <p>• Plot will be marked <strong className="text-[var(--c-muted)]">empty</strong> on the field map</p>
-                <p>• Sale shows <strong className="text-[#BA7517]">pending</strong> until buyer + rate are entered</p>
-                <p>• Payment receipt required to close the sale</p>
-              </div>
 
               <button onClick={confirmRecord} disabled={saving || !form.qtyQtl || !weighingSlip}
                 className="w-full btn-primary">
@@ -942,7 +944,7 @@ export default function Harvest() {
         <FormSheet title="Start New Crop Cycle"
           onClose={() => { if (!saving) setModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Plot</label>
+              <div><label className="form-label">Plot</label>
                 <SelectField value={form.plotId || ''} onChange={e => f('plotId', e.target.value)} className="finput">
                   <option value="">Select plot…</option>
                   {plots.map(p => {
@@ -956,7 +958,7 @@ export default function Harvest() {
                   <p className="text-xs text-[#BA7517] leading-relaxed">{selectedPlotForNew?.name} already has an active crop. Adding another creates a <strong>mixed crop cycle</strong>.</p>
                 </div>
               )}
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Crop</label>
+              <div><label className="form-label">Crop</label>
                 <SelectField value={form.cropId || ''} onChange={e => f('cropId', e.target.value)} className="finput">
                   <option value="">Select crop…</option>
                   {cropMaster.map(c => (
@@ -969,17 +971,13 @@ export default function Harvest() {
                   <p className="text-sm font-semibold text-[var(--c-text)]">{Number(selectedPlotForNew.area_acres).toFixed(1)} acres</p>
                 </div>
               )}
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Sowing date</label>
-                <input type="date" value={form.sowDate || ''} onChange={e => f('sowDate', e.target.value)} className="finput" style={{ colorScheme: 'dark' }}/></div>
+              <div><label className="form-label">Sowing date</label>
+                <input type="date" value={form.sowDate || ''} onChange={e => f('sowDate', e.target.value)} className="finput"/></div>
               {preAppSowing && (
                 <div className="bg-[#BA7517]/8 border border-[#BA7517]/20 rounded-xl px-3 py-2.5">
-                  <label className="text-xs text-[var(--c-sub)] block mb-2">
+                  <label className="form-label">
                     Spent before the app (optional)
                   </label>
-                  <p className="text-[12px] text-[var(--c-faint)] mb-2.5 leading-relaxed">
-                    This crop was sown before the farm joined. Enter what it already cost, by
-                    category — one lump sum tells a crop report nothing.
-                  </p>
                   <OpeningCostBreakup
                     value={form.openingBreakup || []}
                     onChange={v => f('openingBreakup', v)} />
@@ -1033,12 +1031,12 @@ export default function Harvest() {
 
               <div className="space-y-3">
                 {/* Sale date */}
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Sale date</label>
-                  <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput" style={{ colorScheme: 'dark' }}/></div>
+                <div><label className="form-label">Sale date</label>
+                  <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput"/></div>
 
                 {/* Buyer — pills + Local Market manual entry */}
                 <div>
-                  <label className="text-xs text-[var(--c-sub)] block mb-1.5">Buyer <span className="text-[#E24B4A]">*</span></label>
+                  <label className="form-label">Buyer <span className="text-[#E24B4A]">*</span></label>
                   <div className="flex flex-wrap gap-2 mb-2">
                     <button type="button"
                       onClick={() => { f('buyer', ''); f('buyerId', ''); f('localMarketMode', true) }}
@@ -1071,18 +1069,18 @@ export default function Harvest() {
                 </div>
 
                 {/* Editable qty */}
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Qty sold (qtl)</label>
+                <div><label className="form-label">Qty sold (qtl)</label>
                   <input type="number" step="0.01" value={form.qtyQtl} onChange={e => f('qtyQtl', e.target.value)} className="finput"/></div>
 
                 {/* Rate */}
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Rate ₹/qtl <span className="text-[#E24B4A]">*</span></label>
+                <div><label className="form-label">Rate ₹/qtl <span className="text-[#E24B4A]">*</span></label>
                   <input type="number" placeholder="e.g. 2200" value={form.rate} onChange={e => f('rate', e.target.value)} className="finput"/></div>
 
                 {/* Commission + Freight on same row */}
                 <div className="grid grid-cols-2 gap-2">
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Commission ₹/qtl</label>
+                  <div><label className="form-label">Commission ₹/qtl</label>
                     <input type="number" step="0.1" placeholder="e.g. 20" value={form.commissionPerQtl} onChange={e => f('commissionPerQtl', e.target.value)} className="finput"/></div>
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Freight ₹</label>
+                  <div><label className="form-label">Freight ₹</label>
                     <input type="number" placeholder="0" value={form.freightCharges} onChange={e => f('freightCharges', e.target.value)} className="finput"/></div>
                 </div>
 
@@ -1121,7 +1119,6 @@ export default function Harvest() {
                   </div>
                 )}
 
-                <p className="text-[12px] text-[var(--c-faint)] text-center">Payment receipt uploaded in next step →</p>
                 <button onClick={confirmSale} disabled={saving || !form.buyer || !form.rate}
                   className="w-full btn-primary">
                   {saving ? 'Saving…' : 'Record Sale'}
@@ -1181,11 +1178,11 @@ export default function Harvest() {
               </div>
 
               <div className="space-y-3">
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Payment date</label>
-                  <input type="date" value={cropPayModal.date} onChange={e => setCropPayModal(p => ({ ...p, date: e.target.value }))} className="finput" style={{ colorScheme: 'dark' }}/></div>
+                <div><label className="form-label">Payment date</label>
+                  <input type="date" value={cropPayModal.date} onChange={e => setCropPayModal(p => ({ ...p, date: e.target.value }))} className="finput"/></div>
 
                 {/* Decides which account the money lands in: Cash in hand or Bank */}
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Received as</label>
+                <div><label className="form-label">Received as</label>
                   <div className="flex gap-2">
                     {[['cash', '💵 Cash'], ['bank', '🏦 Bank / UPI / Cheque']].map(([m, label]) => (
                       <button key={m} onClick={() => setCropPayModal(p => ({ ...p, mode: m }))}
@@ -1198,11 +1195,11 @@ export default function Harvest() {
                     ))}
                   </div></div>
 
-                <div><label className="text-xs text-[var(--c-sub)] block mb-1">Additional deductions ₹ <span className="text-[12px] text-[var(--c-faint)]">(if any at payment time)</span></label>
+                <div><label className="form-label">Deductions at payment ₹</label>
                   <input type="number" placeholder="0" value={cropPayModal.ded} onChange={e => setCropPayModal(p => ({ ...p, ded: e.target.value }))} className="finput"/></div>
 
                 {parseFloat(cropPayModal.ded) > 0 && (
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Deduction note</label>
+                  <div><label className="form-label">Deduction note</label>
                     <input placeholder="e.g. Weight shortage" value={cropPayModal.dedNote} onChange={e => setCropPayModal(p => ({ ...p, dedNote: e.target.value }))} className="finput"/></div>
                 )}
 
@@ -1231,14 +1228,14 @@ export default function Harvest() {
                 </div>
 
                 <div>
-                  <label className="text-xs text-[var(--c-sub)] block mb-1">Payment receipt <span className="text-[#E24B4A]">*</span></label>
+                  <label className="form-label">Payment receipt <span className="text-[#E24B4A]">*</span></label>
                   <FilePicker accept="image/*,application/pdf" file={cropPayFile} onFile={setCropPayFile} />
                   {!cropPayFile && <p className="text-[12px] text-[#BA7517] mt-1">Receipt required to confirm payment</p>}
                 </div>
                 {canMarkPayment ? (
                   <button onClick={confirmCropPayment} disabled={saving || !cropPayFile}
                     className="w-full btn-primary">
-                    {saving ? 'Confirming…' : 'Confirm Payment — Move to Past Harvests'}
+                    {saving ? 'Confirming…' : 'Confirm Payment'}
                   </button>
                 ) : (
                   <p className="text-[12px] text-[#BA7517] text-center bg-[#BA7517]/10 rounded-xl py-2.5 px-2">
@@ -1259,11 +1256,11 @@ export default function Harvest() {
               {residualModal.expectedRate > 0 && <p className="text-[12px] text-[var(--c-faint)]">Est. ₹{residualModal.expectedRate}/{residualModal.unit}</p>}
             </div>
             <div className="space-y-3">
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Sale date</label>
-                <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput" style={{ colorScheme: 'dark' }}/></div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Buyer name (optional)</label>
+              <div><label className="form-label">Sale date</label>
+                <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput"/></div>
+              <div><label className="form-label">Buyer name (optional)</label>
                 <input placeholder="e.g. Ramesh" value={form.buyerName} onChange={e => f('buyerName', e.target.value)} className="finput"/></div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Rate ₹/{residualModal.unit} <span className="text-[#E24B4A]">*</span></label>
+              <div><label className="form-label">Rate ₹/{residualModal.unit} <span className="text-[#E24B4A]">*</span></label>
                 <input type="number" placeholder={String(residualModal.expectedRate || '')} value={form.actualRate} onChange={e => f('actualRate', e.target.value)} className="finput"/></div>
               {form.actualRate && (
                 <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl px-3 py-2">
@@ -1272,7 +1269,7 @@ export default function Harvest() {
                 </div>
               )}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Payment status</label>
+                <label className="form-label">Payment status</label>
                 <div className="flex gap-2">
                   {['pending', 'paid'].map(s => (
                     <button key={s} onClick={() => f('paymentStatus', s)}
@@ -1299,27 +1296,27 @@ export default function Harvest() {
         <FormSheet title="Log Supply" subtitle={supplyModal.plotLabel}
           onClose={() => { if (!saving) setSupplyModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Supply date</label>
-                <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput" style={{ colorScheme: 'dark' }}/></div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Parchi No.</label>
+              <div><label className="form-label">Supply date</label>
+                <input type="date" value={form.date} onChange={e => f('date', e.target.value)} className="finput"/></div>
+              <div><label className="form-label">Parchi No.</label>
                 <input placeholder="e.g. P-001" value={form.parchiNumber} onChange={e => f('parchiNumber', e.target.value)} className="finput"/></div>
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Partner <span className="text-[#E24B4A]">*</span></label>
+                <label className="form-label">Partner <span className="text-[#E24B4A]">*</span></label>
                 <SelectField className="finput" value={form.partnerId} onChange={e => f('partnerId', e.target.value)} style={{ background: 'var(--c-surface)' }}>
                   <option value="" style={{ background: 'var(--c-surface)' }}>Select partner…</option>
                   {partners.map(p => <option key={p.id} value={p.id} style={{ background: 'var(--c-surface)' }}>{p.name}</option>)}
                 </SelectField>
               </div>
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Mill / Buyer <span className="text-[#E24B4A]">*</span></label>
+                <label className="form-label">Mill / Buyer <span className="text-[#E24B4A]">*</span></label>
                 <SelectField className="finput" value={form.buyerId} onChange={e => f('buyerId', e.target.value)} style={{ background: 'var(--c-surface)' }}>
                   <option value="" style={{ background: 'var(--c-surface)' }}>Select mill…</option>
                   {buyers.map(b => <option key={b.id} value={b.id} style={{ background: 'var(--c-surface)' }}>{b.name}</option>)}
                 </SelectField>
               </div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Quantity (quintals)</label>
+              <div><label className="form-label">Quantity (quintals)</label>
                 <input type="number" placeholder="e.g. 120" value={form.qtyQtl} onChange={e => f('qtyQtl', e.target.value)} className="finput"/></div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">SAP rate ₹/qtl</label>
+              <div><label className="form-label">SAP rate ₹/qtl</label>
                 <input type="number" placeholder="e.g. 400" value={form.sap} onChange={e => f('sap', e.target.value)} className="finput"/></div>
               {form.qtyQtl && form.sap && (
                 <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl px-3 py-2">
@@ -1328,10 +1325,10 @@ export default function Harvest() {
                 </div>
               )}
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Parchi attachment (optional)</label>
+                <label className="form-label">Parchi attachment (optional)</label>
                 <FilePicker accept="image/*,application/pdf" file={parchiFile} onFile={setParchiFile} />
               </div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Notes (optional)</label>
+              <div><label className="form-label">Notes (optional)</label>
                 <input placeholder="Any notes…" value={form.notes} onChange={e => f('notes', e.target.value)} className="finput"/></div>
               <button onClick={confirmAddSupply} disabled={saving || !form.qtyQtl || !form.partnerId || !form.buyerId}
                 className="w-full btn-primary">
@@ -1378,10 +1375,10 @@ export default function Harvest() {
                 </div>
               ) : (
                 <>
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Payment date</label>
-                    <input type="date" value={payModal.date} onChange={e => setPayModal(p => ({ ...p, date: e.target.value }))} className="finput" style={{ colorScheme: 'dark' }}/></div>
+                  <div><label className="form-label">Payment date</label>
+                    <input type="date" value={payModal.date} onChange={e => setPayModal(p => ({ ...p, date: e.target.value }))} className="finput"/></div>
                   {/* Mills settle into the bank; the toggle exists for the exception. */}
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Received as</label>
+                  <div><label className="form-label">Received as</label>
                     <div className="flex gap-2">
                       {[['bank', '🏦 Bank'], ['cash', '💵 Cash']].map(([m, label]) => (
                         <button key={m} onClick={() => setPayModal(p => ({ ...p, mode: m }))}
@@ -1393,9 +1390,9 @@ export default function Harvest() {
                           }}>{label}</button>
                       ))}
                     </div></div>
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Deductions ₹</label>
+                  <div><label className="form-label">Deductions ₹</label>
                     <input type="number" placeholder="0" value={payModal.ded} onChange={e => setPayModal(p => ({ ...p, ded: e.target.value }))} className="finput"/></div>
-                  <div><label className="text-xs text-[var(--c-sub)] block mb-1">Deduction note (optional)</label>
+                  <div><label className="form-label">Deduction note (optional)</label>
                     <input placeholder="e.g. Society commission 1%" value={payModal.dedNote} onChange={e => setPayModal(p => ({ ...p, dedNote: e.target.value }))} className="finput"/></div>
                   {payModal.sale && (
                     <div className="bg-[var(--c-ghost)] rounded-xl px-3 py-2">
@@ -1404,7 +1401,7 @@ export default function Harvest() {
                     </div>
                   )}
                   <div>
-                    <label className="text-xs text-[var(--c-sub)] block mb-1">Payment receipt (optional)</label>
+                    <label className="form-label">Payment receipt (optional)</label>
                     <FilePicker accept="image/*,application/pdf" file={payFile} onFile={setPayFile} />
                   </div>
                   {canMarkPayment ? (
@@ -1428,9 +1425,9 @@ export default function Harvest() {
         <FormSheet title="Mill Info" subtitle={millModal.plotLabel}
           onClose={() => { if (!saving) setMillModal(null) }} dismissOnBackdrop>
             <div className="space-y-3">
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Mill name</label>
+              <div><label className="form-label">Mill name</label>
                 <input placeholder="e.g. Kisan Sahkari Chini Mill" value={millForm.millName} onChange={e => setMillForm(p => ({ ...p, millName: e.target.value }))} className="finput"/></div>
-              <div><label className="text-xs text-[var(--c-sub)] block mb-1">Grower code</label>
+              <div><label className="form-label">Grower code</label>
                 <input placeholder="e.g. UP-1234" value={millForm.growerCode} onChange={e => setMillForm(p => ({ ...p, growerCode: e.target.value }))} className="finput"/></div>
               <button onClick={confirmMillInfo} disabled={saving}
                 className="w-full btn-primary">
@@ -1450,7 +1447,7 @@ export default function Harvest() {
                 <p className="text-xs text-[var(--c-text)]">{cycleSupplies(closeModal.id).map(s => s.parchiNumber).filter(Boolean).join(', ') || '(none with parchi numbers)'}</p>
               </div>
               <div>
-                <label className="text-xs text-[var(--c-sub)] block mb-1">Enter all parchi numbers (comma separated)</label>
+                <label className="form-label">Enter all parchi numbers (comma separated)</label>
                 <textarea className="finput" rows={3} placeholder="P-001, P-002, P-003"
                   value={closeInput} onChange={e => setCloseInput(e.target.value)} style={{ resize: 'vertical' }}/>
               </div>
@@ -1474,13 +1471,6 @@ export default function Harvest() {
           <CheckCircle2 size={16}/>{toast}
         </div>
       )}
-
-      <style>{`
-        .finput{width:100%;background:var(--c-input);border:1px solid var(--c-border-md);border-radius:12px;padding:10px 14px;color:var(--c-text);font-size:14px;outline:none;}
-        .finput:focus{border-color:#8A9A5B;}
-        .pulse{animation:pulse-ring 1.8s ease-in-out infinite;}
-        @keyframes pulse-ring{0%,100%{opacity:1}50%{opacity:0.4}}
-      `}</style>
     </div>
   )
 }

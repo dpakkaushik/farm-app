@@ -1,68 +1,105 @@
-import { X, Mail } from 'lucide-react'
-import useBackClose from '../hooks/useBackClose'
+import { useState } from 'react'
+import {
+  Mail, Bug, Lightbulb, ChevronDown, LandPlot, Wheat, HardHat, Scale, Tractor, Smartphone,
+  RefreshCw, Info, Sprout,
+} from 'lucide-react'
 
+// Help & Support — the profile drawer's panel (12th round: "better reimagined
+// about and help and should be renamed as Help & Support"):
+//
+//   hero      — the app, its version
+//   contact   — three doors, each a pre-addressed email: help, a problem, an idea
+//   how do I  — one line per common task, tap to open
+//   about     — version and where the data lives
+//
+// The email opens the phone's own mail app; nothing is sent from here.
 const SUPPORT_EMAIL = 'deepakkaushik@pallitrans.com'
 const APP_VERSION   = '0.1.0'
 
-// The body alone — the profile drawer's "About & help" panel renders it inline.
-export function AboutContent() {
-  const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Farm Manager — help request')}`
+const mail = (subject, body = '') =>
+  `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`
+
+const deviceNote = () =>
+  `\n\n—\nApp ${APP_VERSION} · ${typeof window !== 'undefined' ? window.location.pathname : ''} · ${typeof navigator !== 'undefined' ? navigator.userAgent : ''}`
+
+const HOW_TO = [
+  { Icon: LandPlot, q: 'Add a plot',            a: 'Menu → Masters → Plots → Add plot, then tap its four corners on the map.' },
+  { Icon: Sprout,   q: 'Start a crop',          a: 'Harvest → New cycle. Pick the plot, crop and sowing date.' },
+  { Icon: Wheat,    q: 'Record a harvest',      a: 'Harvest → the crop\'s card → Record harvest.' },
+  { Icon: HardHat,  q: 'Pay a worker',          a: 'People → Salary → the worker\'s card → Pay.' },
+  { Icon: Scale,    q: 'Enter opening balances',a: 'Menu → Masters → Opening balances.' },
+  { Icon: Tractor,  q: 'Switch or add a farm',  a: 'Menu → tap the farm under your name.' },
+  { Icon: RefreshCw,q: 'See the latest figures',a: 'Pull down at the top of any page.' },
+  { Icon: Smartphone, q: 'Back swipe or vibration not working', a: 'Install the newest app build; these need it.' },
+]
+
+function Door({ href, Icon, color, title }) {
   return (
-    <div className="flex flex-col items-center text-center gap-1 py-4">
-      <div className="text-4xl mb-1">🌾</div>
-      <p className="text-lg font-bold" style={{ color: 'var(--c-text)' }}>Farm Manager</p>
-      <p className="text-[13px]" style={{ color: 'var(--c-faint)' }}>Version {APP_VERSION}</p>
-      <p className="text-[13px] mt-2 leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-        Plots, crops, inventory, labour, livestock and the farm's books, from anywhere.
-      </p>
-      <a href={mailto}
-        className="w-full mt-5 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold"
-        style={{ background: '#8A9A5B', color: '#fff', textDecoration: 'none' }}>
-        <Mail size={16} /> Get help
-      </a>
-      <p className="text-[12px] mt-1.5" style={{ color: 'var(--c-faint)' }}>{SUPPORT_EMAIL}</p>
-    </div>
+    <a href={href} className="flex flex-col items-center gap-1.5 rounded-2xl border px-2 pt-3 pb-2.5 active:scale-95 transition-transform"
+      style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)', textDecoration: 'none' }}>
+      <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${color}22`, color }}>
+        <Icon size={19} />
+      </span>
+      <span className="text-[12px] font-semibold text-center leading-tight" style={{ color: 'var(--c-text)' }}>{title}</span>
+    </a>
   )
 }
 
-// About — app identity, version, and a direct line to the team. Kept intentionally
-// small; the contact button opens the user's mail client pre-addressed.
-export default function AboutModal({ onClose }) {
-  useBackClose(onClose)   // back gesture = ✕
-
-  const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Farm Manager — support request')}`
-
+export function AboutContent() {
+  const [open, setOpen] = useState(null)
   return (
-    <div style={overlay} onClick={onClose}>
-      <div style={sheet} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'var(--c-border-md)' }}>
-          <h2 className="text-base font-bold" style={{ color: 'var(--c-text)' }}>About</h2>
-          <button onClick={onClose} style={iconBtn} aria-label="Close"><X size={18} /></button>
+    <div className="space-y-5 pb-2">
+      {/* Hero */}
+      <div className="rounded-3xl p-5 flex items-center gap-4"
+        style={{ background: 'linear-gradient(135deg, #8A9A5B 0%, #6f7d45 100%)' }}>
+        <span className="w-14 h-14 rounded-2xl flex items-center justify-center text-[30px] shrink-0"
+          style={{ background: 'rgba(255,255,255,0.18)' }}>🌾</span>
+        <div className="min-w-0">
+          <p className="font-display text-[20px] font-extrabold text-white leading-tight">Farm Manager</p>
+          <p className="text-[12px] text-white/80">Version {APP_VERSION}</p>
         </div>
+      </div>
 
-        <div className="px-5 py-5 flex flex-col items-center text-center gap-1">
-          <div className="text-4xl mb-1">🌾</div>
-          <p className="text-lg font-bold" style={{ color: 'var(--c-text)' }}>Farm Manager</p>
-          <p className="text-[14px]" style={{ color: 'var(--c-faint)' }}>Version {APP_VERSION}</p>
-          <p className="text-[13px] mt-2 leading-relaxed" style={{ color: 'var(--c-muted)' }}>
-            Real-time visibility into every farm operation — plots, crops, inventory,
-            labour, livestock and the full financial ledger, from anywhere.
-          </p>
+      {/* Contact */}
+      <div>
+        <p className="form-label">Contact us</p>
+        <div className="grid grid-cols-3 gap-2">
+          <Door href={mail('Farm Manager — help', deviceNote())}      Icon={Mail}      color="#8A9A5B" title="Get help" />
+          <Door href={mail('Farm Manager — a problem', deviceNote())} Icon={Bug}       color="#E24B4A" title="Report a problem" />
+          <Door href={mail('Farm Manager — an idea')}                 Icon={Lightbulb} color="#BA7517" title="Suggest an idea" />
         </div>
+        <p className="text-[12px] text-center mt-2" style={{ color: 'var(--c-faint)' }}>{SUPPORT_EMAIL}</p>
+      </div>
 
-        <div className="px-5 pb-5">
-          <a href={mailto}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-lg text-sm font-semibold"
-            style={{ background: '#8A9A5B', color: '#fff', textDecoration: 'none' }}>
-            <Mail size={16} /> Contact the team
-          </a>
-          <p className="text-[13px] text-center mt-2" style={{ color: 'var(--c-faint)' }}>{SUPPORT_EMAIL}</p>
+      {/* How do I */}
+      <div>
+        <p className="form-label">How do I…</p>
+        <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+          {HOW_TO.map((h, i) => {
+            const on = open === i
+            return (
+              <div key={h.q} className={i ? 'border-t' : ''} style={{ borderColor: 'var(--c-border)' }}>
+                <button onClick={() => setOpen(on ? null : i)} className="w-full flex items-center gap-3 px-3 h-12 text-left">
+                  <h.Icon size={16} className="shrink-0" style={{ color: '#8A9A5B' }} />
+                  <span className="flex-1 min-w-0 truncate text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>{h.q}</span>
+                  <ChevronDown size={15} className="shrink-0 transition-transform" style={{ color: 'var(--c-faint)', transform: on ? 'rotate(180deg)' : 'none' }} />
+                </button>
+                {on && <p className="px-3 pb-3 pl-10 text-[13px] leading-snug" style={{ color: 'var(--c-muted)' }}>{h.a}</p>}
+              </div>
+            )
+          })}
         </div>
+      </div>
+
+      {/* About */}
+      <div className="rounded-2xl border px-3 py-3 flex items-center gap-3" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+        <Info size={16} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
+        <p className="text-[12px] leading-snug" style={{ color: 'var(--c-muted)' }}>
+          Your farm's records are kept online, so every phone signed in to this farm sees the same figures.
+        </p>
       </div>
     </div>
   )
 }
 
-const overlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '16px' }
-const sheet   = { background: 'var(--c-nav)', borderRadius: '16px', width: '100%', maxWidth: '380px', boxShadow: '0 20px 60px rgba(0,0,0,0.4)', overflow: 'hidden' }
-const iconBtn = { width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '8px', background: 'transparent', border: 'none', color: 'var(--c-muted)', cursor: 'pointer' }
+export default AboutContent

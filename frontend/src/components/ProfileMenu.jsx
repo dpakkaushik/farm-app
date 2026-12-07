@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
-  LogOut, Info, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
+  LogOut, LifeBuoy, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
   LandPlot, Handshake, Tractor, UsersRound, Check, TreePine, Pencil, Plus,
   HardHat, Boxes, ListChecks, Landmark, Scale,
 } from 'lucide-react'
@@ -14,6 +14,8 @@ import CreateFarmModal from './CreateFarmModal'
 import { AboutContent } from './AboutModal'
 import SetupChecklist from './SetupChecklist'
 import Profile from '../pages/Profile'
+import { MasterBody } from '../pages/Admin'
+import { adminTabFor } from '../lib/adminSections'
 import useBackClose from '../hooks/useBackClose'
 
 // ── The profile drawer, reimagined (owner, 7 Dec) ────────────────────────────
@@ -37,11 +39,7 @@ import useBackClose from '../hooks/useBackClose'
 const WORK_ITEMS = [
   { to: '/resources', label: 'Resources', Icon: Package    },
   { to: '/labour',     label: 'People',    Icon: Users      },
-  { to: '/livestock',  label: 'Livestock', Icon: PawPrint, param: 'group', defaultGroup: 'animals', children: [
-      { group: 'pets',    label: 'Pets',    Icon: Dog  },
-      { group: 'birds',   label: 'Birds',   Icon: Bird },
-      { group: 'animals', label: 'Animals', Icon: Beef },
-  ] },
+  { to: '/livestock',  label: 'Livestock', Icon: PawPrint   },
   { to: '/trees',      label: 'Trees',     Icon: TreePine   },
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
 ]
@@ -114,7 +112,13 @@ const VIEWER_PATHS = new Set(['/harvest'])
 // the drawer mounts a sheet-only copy so Opening balances opens in place.
 const CHECKLIST_PAGES = new Set(['/field'])
 
-const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'About & help', masters: 'Masters' }
+const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'Help & Support', masters: 'Masters' }
+// A master opens INSIDE the drawer as 'master:<slug>' (12th round: "master open
+// inside the left panel only not a separate page"); its back returns to Masters.
+const isMasterPanel = p => typeof p === 'string' && p.startsWith('master:')
+const panelTitle = p => isMasterPanel(p)
+  ? (p === 'master:team' ? 'Team & Roles' : adminTabFor(p.slice(7)))
+  : PANEL_TITLES[p]
 
 // One line per row — the label is the door (owner, 7 Dec: "reduce text").
 // The current page wears a soft sage pill. A row that opens a panel ends in ›.
@@ -173,6 +177,16 @@ export default function ProfileMenu() {
   // is the one a back gesture reaches first.
   useBackClose(close, open)
   useBackClose(() => setPanel(null), open && !!panel)
+  // Newer than the panel trap, so a back inside a master lands on Masters.
+  useBackClose(() => setPanel('masters'), open && isMasterPanel(panel))
+
+  // Any route change made from inside the drawer (a master's "New cycle" →
+  // Harvest) closes it; the drawer is not a place to watch a page change under.
+  const firstPath = useRef(true)
+  useEffect(() => {
+    if (firstPath.current) { firstPath.current = false; return }
+    close()
+  }, [location.pathname])
 
   useEffect(() => {
     const onMouseDown = (e) => { if (ref.current && !ref.current.contains(e.target)) close() }
@@ -196,7 +210,7 @@ export default function ProfileMenu() {
     navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
     // 'farm' has no panel any more — it opens the drawer on the farm list.
     if (want === 'farm') { setOpen(true); setFarmsOpen(true); return }
-    if (!PANEL_TITLES[want] || ((want === 'team' || want === 'masters') && !admin)) return
+    if (!panelTitle(want) || ((want === 'team' || want === 'masters' || isMasterPanel(want)) && !admin)) return
     setOpen(true); setPanel(want)
   }, [location.search])
   const go = (path) => { navigate(path); close() }
@@ -282,11 +296,11 @@ export default function ProfileMenu() {
           /* ── PANEL ─────────────────────────────────────────────────────── */
           <>
             <div className="shrink-0 flex items-center gap-1 px-2 pt-3 pb-2 border-b" style={{ borderColor: 'var(--c-border)' }}>
-              <button onClick={() => setPanel(null)} aria-label="Back"
+              <button onClick={() => setPanel(isMasterPanel(panel) ? 'masters' : null)} aria-label="Back"
                 className="w-9 h-9 flex items-center justify-center rounded-full" style={{ color: 'var(--c-sub)' }}>
                 <ChevronLeft size={20} />
               </button>
-              <p className="flex-1 text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{PANEL_TITLES[panel]}</p>
+              <p className="flex-1 text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{panelTitle(panel)}</p>
               <button onClick={close} aria-label="Close menu"
                 className="w-8 h-8 flex items-center justify-center rounded-full"
                 style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
@@ -298,12 +312,16 @@ export default function ProfileMenu() {
               {panel === 'profile' && <Profile embedded />}
               {panel === 'team' && <TeamRoles />}
               {panel === 'about' && <AboutContent />}
+              {panel === 'master:team' && <TeamRoles />}
+              {isMasterPanel(panel) && panel !== 'master:team' && (
+                <div className="-mx-4 -mt-3"><MasterBody tab={adminTabFor(panel.slice(7))} /></div>
+              )}
               {panel === 'masters' && (
                 <MastersPanel
                   current={location.pathname.startsWith('/admin/') ? location.pathname.slice(7)
                     : location.pathname === '/admin' ? (new URLSearchParams(location.search).get('tab') || 'crops').toLowerCase() : null}
-                  onPage={g => go(`/admin/${g}`)}
-                  onPanel={setPanel}
+                  onPage={g => setPanel(`master:${g}`)}
+                  onPanel={p => setPanel(`master:${p}`)}
                   onOpening={openOpening} />
               )}
             </div>
@@ -414,7 +432,7 @@ export default function ProfileMenu() {
               <button onClick={() => setPanel('about')}
                 className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl text-[13px] font-medium active:bg-[var(--c-ghost)]"
                 style={{ color: 'var(--c-sub)' }}>
-                <Info size={15} /> About & help
+                <LifeBuoy size={15} /> Help & Support
               </button>
               <div className="w-px h-5" style={{ background: 'var(--c-border-md)' }} />
               <button onClick={() => { logout(); close() }}

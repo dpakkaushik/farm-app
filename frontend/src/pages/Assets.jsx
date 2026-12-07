@@ -11,9 +11,9 @@ import ImageCropper from '../components/ImageCropper'
 import FilePicker from '../components/FilePicker'
 import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachments'
 import { CAT_EMOJI } from './assets/vocab'
-import { fmtINR as fmt, itemsLabel, humanise } from './assets/assetFacts'
-import SummaryBox from '../components/SummaryBox'
-import { registerValue } from '../lib/resourceValue'
+import { fmtINR as fmt, humanise } from './assets/assetFacts'
+import StatGrid from '../components/StatGrid'
+import { registerFacts } from '../lib/resourceLogs'
 import { localIsoDate } from '../lib/harvestWindow'
 import AssetCard  from './assets/AssetCard'
 import AssetSheet from './assets/AssetSheet'
@@ -26,6 +26,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
 // line turns out to be a machine or an asset rather than stock.
 export const MACHINE_TYPES = ['tractor','implement','generator','engine','sprayer','water_motor','trailer','grass_cutter','wood_cutter','vehicle','other']
 export const ASSET_CATS    = ['equipment','appliance','furniture','other']
+const money = n => fmt(Math.round(Number(n) || 0)) || '₹0'
 const STATUSES_M    = ['in_use','spare','under_repair','disposed','sold']
 const STATUSES_A    = ['in_use','spare','under_repair','disposed','sold']
 // Status colours, category emoji and the fact wording live in ./assets/ — shared
@@ -282,7 +283,7 @@ function AddFarmAssetModal({ onClose, onConfirm, saving, vendors, moneyFields })
 // One component for machinery and farm assets: filter chips by kind, Add, and a
 // column of glance-cards. Everything else about an item lives in the sheet the
 // card opens — the register is for finding a thing, not reading its file.
-function RegisterTab({ items, kind, onOpen, onAdd, onIssueDiesel }) {
+function RegisterTab({ items, kind, stats, onOpen, onAdd, onIssueDiesel }) {
   const [filter, setFilter] = useState('all')
   const [quick,  setQuick]  = useState('all')
   const [query,  setQuery]  = useState('')
@@ -297,6 +298,8 @@ function RegisterTab({ items, kind, onOpen, onAdd, onIssueDiesel }) {
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
         <AddButton onClick={onAdd}>{kind === 'machinery' ? 'Add Machinery' : 'Add Farm Asset'}</AddButton>
+        {stats}
+        <div className="pt-1" />
         <QuickFilters items={searched} defs={ASSET_QUICK} value={quick} onChange={setQuick}
           query={query} onQuery={setQuery} placeholder={`Search ${noun}`}>
           <FilterSelect value={filter} onChange={setFilter} title="Type" className="w-full"
@@ -446,10 +449,11 @@ export default function Assets({ kind = 'machinery' }) {
     setSaving(false)
   }
 
-  // Book value of what is still on the farm — lib/resourceValue (tested):
-  // price × quantity, sold and scrapped items left out, worn straight-line over
-  // the useful life where one is set. "Bought for" is the same items at cost.
-  const reg = registerValue(isMachinery ? machineryMaster : farmAssets, localIsoDate())
+  // Book value of what is still on the farm — lib/resourceLogs over
+  // lib/resourceValue (tested): price × quantity, sold and scrapped items left
+  // out, worn straight-line over the useful life where one is set. "Bought for"
+  // is the same items at cost; "worn" is the difference.
+  const reg = registerFacts(isMachinery ? machineryMaster : farmAssets, localIsoDate())
 
   const selectedTable = selected?.kind === 'machinery' ? 'machinery_master' : 'farm_assets'
   const selectedItem  = selected
@@ -480,21 +484,22 @@ export default function Assets({ kind = 'machinery' }) {
           onRemove={() => removePhoto(photoView.table, photoView.item.id, photoView.item.photoUrl)} />
       )}
 
-      {/* The register's own box, the same one the Inventory histories carry. Book
-          value still does not shout from every CARD — a card leads with quantity
-          (his 25-Aug call); it is the page total that now reads clearly, which is
-          what he asked for on 26 Aug. */}
-      <div className="shrink-0 px-4 pt-3">
-        <SummaryBox label="Book value" value={fmt(reg.book) || '₹0'}
-          meta={[
-            reg.cost !== reg.book && { label: 'Bought for', value: fmt(reg.cost) },
-            { value: `${reg.inUse} in use${reg.retired ? ` · ${reg.retired} sold or scrapped` : ''}` },
-          ]} />
-      </div>
-
       {/* key on the kind: the tab keeps its own category filter, and a machinery
-          type would filter every farm asset away if it survived the switch. */}
+          type would filter every farm asset away if it survived the switch.
+          The figures sit under the Add button as separate tinted cards (owner,
+          7 Dec: "details below … book value placed properly"); a card still
+          leads with quantity, his 25-Aug call. */}
       <RegisterTab key={kind} items={isMachinery ? machineryMaster : farmAssets} kind={isMachinery ? 'machinery' : 'asset'}
+        stats={
+          <StatGrid items={[
+            { label: 'Book value', value: money(reg.book), color: '#8A9A5B',
+              sub: `${reg.inService} in service` },
+            { label: 'Bought for', value: money(reg.cost), color: '#4169E1',
+              sub: reg.unpriced ? `${reg.unpriced} unpriced` : 'at cost' },
+            { label: 'Worn so far', value: money(reg.worn), color: '#BA7517',
+              sub: `${reg.wornPct}% of cost` },
+          ]} />
+        }
         onOpen={item => setSelected({ kind: isMachinery ? 'machinery' : 'asset', id: item.id })}
         onAdd={() => setAddModal(isMachinery ? 'machinery' : 'asset')}
         onIssueDiesel={issueDiesel} />

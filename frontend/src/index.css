@@ -261,3 +261,7 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
 
 /* ── Map ─────────────────────────────────────────────────────────────────── */
 .mapboxgl-ctrl-logo { display: none !important; }
+
+/* Page headings (7 Dec, 12th round: "bigger, bolder and better font"). */
+.font-display { font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif; letter-spacing: -0.02em; }
+

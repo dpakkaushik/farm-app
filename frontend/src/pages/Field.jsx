@@ -575,7 +575,8 @@ export default function Field() {
   // full-screen boundary map); ?new=1 opens step 1 on arrival so this is one
   // tap, not three. Only admins can write plots, so only they see it.
   const canAddPlot = isAdmin(activeFarm?.role)
-  const goAddPlot  = () => navigate('/admin?tab=Plots&new=1')
+  // Opens Masters → Plots INSIDE the drawer, step 1 already open (12th round).
+  const goAddPlot  = () => navigate({ search: '?panel=master:plots&new=1' })
 
   return (
     <div className="relative w-full h-full">

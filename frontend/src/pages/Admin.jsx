@@ -3,15 +3,17 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import {
   Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet,
   Sprout, FlaskConical, SprayCan, Fuel, Package, Factory, Store, Building2, Milk,
-  Warehouse, User, Handshake, Phone, Landmark, Lock, Layers, Droplets, Map as MapIcon, Flag,
+  Warehouse, User, Handshake, Phone, Landmark, Lock, Layers, Droplets, Map as MapIcon, Flag, History,
+  Briefcase, HardHat, Tags, CalendarCheck, CalendarDays, ScrollText, Pause, Play,
 } from 'lucide-react'
 import RegisterCard, { CardThumb, CardChip } from '../components/RegisterCard'
 import StatGrid from '../components/StatGrid'
 import QuickFilters from '../components/QuickFilters'
 import PlotThumb from '../components/PlotThumb'
+import MediaViewer from '../components/MediaViewer'
 import { applyQuick, matchesQuery } from '../lib/quickFilters'
 import { plotLayout } from '../lib/plotThumb'
-import { cycleClock } from '../lib/harvestWindow'
+import { cycleClock, localIsoDate } from '../lib/harvestWindow'
 import AddButton from '../components/AddButton'
 import FilePicker from '../components/FilePicker'
 import OpeningCostBreakup from '../components/OpeningCostBreakup'
@@ -126,6 +128,24 @@ export default function Admin() {
         {tab === 'Partners'  && <PartnersMaster />}
       </div>
     </div>
+  )
+}
+
+// One master's body, without a page around it — the profile drawer renders these
+// inside its Masters panel (owner, 7 Dec, 12th round: "master open inside the
+// left panel only not a separate page"). /admin/<slug> still renders the page.
+export function MasterBody({ tab }) {
+  return (
+    <>
+      {tab === 'Crops'     && <CropsMaster />}
+      {tab === 'Cycles'    && <CyclesMaster />}
+      {tab === 'Inventory' && <InventoryMaster />}
+      {tab === 'Manpower'  && <LabourMaster />}
+      {tab === 'Activity'  && <ActivityTypesMaster />}
+      {tab === 'Plots'     && <PlotsMaster />}
+      {tab === 'Buyers'    && <BuyersMaster />}
+      {tab === 'Partners'  && <PartnersMaster />}
+    </>
   )
 }
 
@@ -398,7 +418,7 @@ function InventoryMaster() {
 
   const CATS = INV_CATS
   const CAT_LABEL = Object.fromEntries(INV_CATS.map(c => [c, INV_META[c].label]))
-  const catDefs = INV_CATS.map(c => ({ key: c, label: INV_META[c].label, color: INV_META[c].color, test: i => (i.category || 'other') === c }))
+  const catDefs = INV_CATS.map(c => ({ key: c, label: INV_META[c].label, color: INV_META[c].color, Icon: INV_META[c].Icon, test: i => (i.category || 'other') === c }))
   const shown = applyQuick(inventoryMaster, catDefs, quick).filter(i => matchesQuery(i, query, ['name']))
   const num = v => Number(v) || 0
   const low = inventoryMaster.filter(i => num(i.currentStock) > 0 && num(i.minThreshold) > 0 && num(i.currentStock) < num(i.minThreshold)).length
@@ -671,13 +691,10 @@ function WorkTypesSection({ showToast }) {
   return (
     <>
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
-      <p className="text-[13px] text-[var(--c-faint)] px-1">
-        Work type labels used when logging contractual or regular work. No rate attached — rate is filled at log time.
-      </p>
       <div className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-3 flex gap-2">
         <input
           className="finput flex-1"
-          placeholder="e.g. Harvesting, Ploughing, Spray…"
+          placeholder="New work type"
           value={newName}
           onChange={e => setNewName(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && save()}
@@ -688,16 +705,22 @@ function WorkTypesSection({ showToast }) {
         </button>
       </div>
       {workTypes.length === 0 && (
-        <p className="text-xs text-[var(--c-faint)] text-center py-4">No work types yet — add some above.</p>
+        <p className="text-xs text-[var(--c-faint)] text-center py-4">No work types yet.</p>
       )}
-      {workTypes.map(w => (
-        <div key={w.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] px-4 py-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-[var(--c-text)]">{w.name}</p>
-          <button onClick={() => del(w.id, w.name)} className="row-btn row-btn-danger">
-            <Trash2 size={15} />
-          </button>
-        </div>
-      ))}
+      {workTypes.length > 0 && <GroupHead count={workTypes.length}>Work types</GroupHead>}
+      <div className="flex flex-wrap gap-2">
+        {workTypes.map(w => (
+          <span key={w.id} className="inline-flex items-center gap-2 h-10 pl-3 pr-1.5 rounded-xl border"
+            style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
+            <Tags size={14} style={{ color: '#8A9A5B' }} />
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--c-text)' }}>{w.name}</span>
+            <button onClick={() => del(w.id, w.name)} aria-label={`Remove ${w.name}`}
+              className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ color: '#E24B4A', background: '#E24B4A10' }}>
+              <X size={13} />
+            </button>
+          </span>
+        ))}
+      </div>
     </>
   )
 }
@@ -705,11 +728,11 @@ function WorkTypesSection({ showToast }) {
 // ── Labour ────────────────────────────────────────────────────────────────────
 const WORK_TYPES = ['Farm Worker', 'Driver', 'Cook', 'Cleaning', 'Watchman', 'Gardener', 'Mechanic', 'Other']
 const LABOUR_TABS = [
-  ['staff',       'Staff'],
-  ['regular',     'Regular'],
-  ['contractual', 'Contract'],
-  ['advances',    'Advances'],
-  ['regularize',  'Regularize'],
+  ['staff',       'Staff',      Briefcase],
+  ['regular',     'Labour',     HardHat],
+  ['contractual', 'Work',       Tags],
+  ['advances',    'Advances',   Wallet],
+  ['regularize',  'Attendance', CalendarCheck],
 ]
 
 function LabourMaster() {
@@ -732,7 +755,7 @@ function LabourMaster() {
   const [holidayEdit, setHolidayEdit] = useState(null)   // null | string value being edited
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(null), 2500) }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
 
   const uploadPhoto = async (file, folder) => {
     const ext  = (file.name && file.name.includes('.')) ? file.name.split('.').pop() : 'jpg'
@@ -868,22 +891,38 @@ function LabourMaster() {
       {/* Tab strip */}
       {/* The app's segmented control (7 Dec) — the emoji labels ran off a 360px
           screen and "Regularize" was never visible without a sideways scroll. */}
-      <div data-labour-tabs className="flex gap-0.5 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-        {LABOUR_TABS.map(([k, lbl]) => (
+      <div data-labour-tabs className="grid grid-cols-5 gap-0.5 p-1 rounded-2xl" style={{ background: 'var(--c-ghost)' }}>
+        {LABOUR_TABS.map(([k, lbl, Icon]) => (
           <button key={k} onClick={() => { setTab(k); setForm(null) }}
-            className={`flex-auto px-1.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all whitespace-nowrap ${tab === k ? 'bg-[#8A9A5B] text-white' : 'text-[var(--c-muted)]'}`}>
-            {lbl}
+            className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold rounded-xl transition-all whitespace-nowrap ${tab === k ? 'bg-[#8A9A5B] text-white' : 'text-[var(--c-muted)]'}`}>
+            <Icon size={16} strokeWidth={2.1} />{lbl}
           </button>
         ))}
       </div>
 
+      {(permanentStaff.length + regularLabourers.length) > 0 && (() => {
+        const all    = [...permanentStaff, ...regularLabourers]
+        const paused = all.filter(x => x.isActive === false).length
+        const owed   = (advances || []).reduce((s, a) => s + Math.max(0, Number(a.amount) || 0), 0)
+        return (
+          <StatGrid items={[
+            { label: 'Staff',  value: permanentStaff.length, color: '#4169E1' },
+            { label: 'Labour', value: regularLabourers.length },
+            { label: 'Paused', value: paused, color: '#888888' },
+            { label: 'Advances', value: inrK(owed), color: '#BA7517' },
+          ]} />
+        )
+      })()}
+
       {/* ── Permanent Staff ── */}
       {tab === 'staff' && (<>
-        <AddButton onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}>Add Staff Member</AddButton>
-        <p className="text-[13px] text-[var(--c-faint)] px-1">Office staff with fixed monthly salary. Attendance tracked daily.</p>
-        <div className="flex items-center justify-between bg-[var(--c-nav)] border border-[var(--c-border)] rounded-2xl px-4 py-2.5">
-          <div>
-            <p className="text-[12px] text-[var(--c-faint)]">Monthly holidays — all staff</p>
+        <AddButton onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}>Add staff</AddButton>
+        <div className="flex items-center gap-3 bg-[var(--c-nav)] border border-[var(--c-border)] rounded-2xl px-4 py-2.5">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#7B2D8B22', color: '#7B2D8B' }}>
+            <CalendarDays size={18} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[12px] text-[var(--c-faint)]">Holidays · all staff</p>
             {holidayEdit !== null
               ? <div className="flex items-center gap-2 mt-1">
                   <input type="number" min="0" max="31" autoFocus className="finput w-20 text-sm py-1"
@@ -955,7 +994,7 @@ function LabourMaster() {
             onDelete={() => handleDeleteStaff(s.id, s.name)}
             onDeactivate={() => { setConfirm({ title: `Deactivate "${s.name}"?`, message: 'They will be hidden from attendance lists until reactivated. All history is preserved.', confirmLabel: 'Deactivate', onConfirm: async () => { setConfirm(null); try { await deactivateLabourer(s.id); showToast('Deactivated') } catch (e) { showToast(e.message) } } }) }}
             onReactivate={async () => { try { await reactivateLabourer(s.id); showToast('Reactivated ✓') } catch (e) { showToast(e.message) } }}
-            subLabel={`${s.designation || 'Staff'} · ₹${s.monthlySalary?.toLocaleString()}/mo`}
+            subLabel={[s.designation || 'Staff', s.phone].filter(Boolean).join(' · ')}
             ratePerDay={null} monthlySalary={s.monthlySalary}
           />
         ))}
@@ -964,8 +1003,7 @@ function LabourMaster() {
 
       {/* ── Regular Labour ── */}
       {tab === 'regular' && (<>
-        <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add Regular Labourer</AddButton>
-        <p className="text-[13px] text-[var(--c-faint)] px-1">Regular farm workers paid per day. Attendance tracked daily.</p>
+        <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add labourer</AddButton>
         {form !== null && (
           <FormSheet title={form.id ? 'Edit labourer' : 'New regular labourer'}
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
@@ -1015,7 +1053,7 @@ function LabourMaster() {
             onDelete={() => handleDeleteRegular(l.id, l.name)}
             onDeactivate={() => { setConfirm({ title: `Deactivate "${l.name}"?`, message: 'They will be hidden from attendance lists until reactivated. All history is preserved.', confirmLabel: 'Deactivate', onConfirm: async () => { setConfirm(null); try { await deactivateLabourer(l.id); showToast('Deactivated') } catch (e) { showToast(e.message) } } }) }}
             onReactivate={async () => { try { await reactivateLabourer(l.id); showToast('Reactivated ✓') } catch (e) { showToast(e.message) } }}
-            subLabel={`${l.workType} · ₹${l.ratePerDay || '—'}/day`}
+            subLabel={[l.workType, l.phone].filter(Boolean).join(' · ')}
             ratePerDay={l.ratePerDay} monthlySalary={null}
           />
         ))}
@@ -1027,11 +1065,10 @@ function LabourMaster() {
 
       {/* ── Advances ── */}
       {tab === 'advances' && (<>
-        <p className="text-[13px] text-[var(--c-faint)] px-1">Salary advances given to permanent staff or regular labour. Deducted at month-end salary.</p>
         {allTracked.length === 0 ? (
           <p className="text-xs text-[var(--c-faint)] text-center py-6">Add staff or regular labour first to record advances.</p>
         ) : (<>
-          <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record Advance</AddButton>
+          <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record advance</AddButton>
 
 
           {advForm !== null && (
@@ -1078,19 +1115,15 @@ function LabourMaster() {
             <p className="text-xs text-[var(--c-faint)] text-center py-4">No pending advances</p>
           ) : (
             <div className="space-y-2">
-              <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide">Pending Recovery</p>
+              <GroupHead count={advances.length}>To recover</GroupHead>
               {advances.map(adv => {
                 const person = allTracked.find(p => p.id === adv.labourerId)
                 return (
-                  <div key={adv.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-[var(--c-text)]">{person?.name || '—'}</p>
-                        <p className="text-[12px] text-[var(--c-muted)]">{adv.date}{adv.reason ? ` · ${adv.reason}` : ''}</p>
-                      </div>
-                      <p className="text-base font-bold text-[#BA7517]">₹{adv.amount}</p>
-                    </div>
-                  </div>
+                  <RegisterCard key={adv.id}
+                    thumb={person?.photoUrl ? <CardThumb photoUrl={person.photoUrl} /> : <CardThumb icon={<Wallet size={19} />} tint="#BA7517" />}
+                    title={person?.name || '—'}
+                    subline={[shortDate(adv.date), adv.reason].filter(Boolean).join(' · ')}
+                    figure={inr(adv.amount)} figureColor="#BA7517" figureLabel="advance" />
                 )
               })}
             </div>
@@ -1447,6 +1480,7 @@ const plotDraft = plot => ({
 
 function PlotsMaster() {
   const { plots, cropCycles, cropMaster, addPlot, updatePlot, deletePlot } = useAppStore()
+  const [viewing, setViewing] = useState(null)   // a plot shown large in the viewer
   const [form,    setForm]    = useState(null)
   const [step,    setStep]    = useState(STEPS.DETAILS)
   const [saving,  setSaving]  = useState(false)
@@ -1620,7 +1654,7 @@ function PlotsMaster() {
         const drawn    = pts.length >= 3
         return (
           <RegisterCard key={plot.id}
-            thumb={<PlotThumb points={pts} color={color} size={76} emptyLabel="No boundary" />}
+            thumb={<PlotThumb points={pts} color={color} size={76} emptyLabel="No boundary" onClick={drawn ? () => setViewing(plot) : undefined} />}
             title={plot.name}
             onEdit={() => openForm(plotDraft(plot))}
             subline={layout?.length ? `≈ ${layout.length} × ${layout.width} m` : drawn ? `${pts.length} corners` : 'Not on the map'}
@@ -1641,6 +1675,37 @@ function PlotsMaster() {
           />
         )
       })}
+      {viewing && (() => {
+        // Every drawn plot, so the viewer swipes between them like an album.
+        const drawnPlots = plots.filter(pl => cornersFromPlot(pl).length >= 3)
+        const colourOf = pl => cropCycles.filter(c => c.plotId === pl.id && c.status === 'active')
+          .map(c => cropMaster.find(cr => cr.id === c.cropId)).find(Boolean)
+        const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : null
+        return (
+          <MediaViewer canShare={false} canSave={false}
+            index={Math.max(0, drawnPlots.findIndex(pl => pl.id === viewing.id))}
+            onClose={() => setViewing(null)}
+            items={drawnPlots.map(pl => {
+              const pts = cornersFromPlot(pl), lay = plotLayout(pts), crop = colourOf(pl)
+              return {
+                type: 'custom', title: pl.name,
+                sub: [`${Number(pl.area_acres) || '—'} acres`, lay?.length && `≈ ${lay.length} × ${lay.width} m`].filter(Boolean).join(' · '),
+                render: () => <PlotThumb points={pts} color={crop?.color || '#8A9A5B'} large size={Math.min(window.innerWidth - 24, 520)} />,
+                info: (
+                  <div className="flex flex-wrap gap-1.5">
+                    {[crop ? `${crop.emoji || ''} ${crop.name}` : 'Fallow', cap(pl.soil_type), cap(pl.water_source),
+                      lay && `${lay.perimeter.toLocaleString('en-IN')} m around`].filter(Boolean).map(x => (
+                      <span key={x} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/15 text-white">{x}</span>
+                    ))}
+                  </div>
+                ),
+              }
+            })}
+            actions={[{ label: 'Redraw', Icon: MapIcon, onClick: () => { const pl = viewing; setViewing(null); setForm(plotDraft(pl)); setStep(STEPS.DRAW) } }]}
+          />
+        )
+      })()}
+
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
       <Style />
@@ -1821,79 +1886,40 @@ export function UsersMaster() {
 // ── Person Card (Staff + Regular Labour) ─────────────────────────────────────
 function PersonCard({ person, accentColor, isLogOpen, onToggleLog, onEdit, onDelete, onDeactivate, onReactivate, subLabel, ratePerDay, monthlySalary }) {
   const isActive = person.isActive !== false
+  const ob = Number(person.openingBalance) || 0
+  const initials = String(person.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
+  const pay = monthlySalary ? { figure: inrK(monthlySalary), label: 'a month' }
+    : ratePerDay ? { figure: inr(ratePerDay), label: 'a day' } : { figure: '—', label: 'no rate' }
   return (
-    <div className="bg-[var(--c-nav)] rounded-2xl border overflow-hidden transition-opacity"
-      style={{ borderColor: isActive ? 'var(--c-border)' : '#E24B4A30', opacity: isActive ? 1 : 0.7 }}>
-      {/* Main row */}
-      <div className="p-4 flex items-start gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm font-bold text-[var(--c-text)]">{person.name}</p>
-            {!isActive && (
-              <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full border"
-                style={{ color: '#E24B4A', borderColor: '#E24B4A40', background: '#E24B4A10' }}>
-                ⏸ Deactivated
-              </span>
-            )}
-          </div>
-          <p className="text-[12px] text-[var(--c-muted)] mt-0.5">{subLabel}</p>
-          {person.phone && (
-            <a href={`tel:${person.phone}`}
-              className="inline-flex items-center gap-1 mt-1 text-[12px] font-semibold rounded-lg px-2 py-0.5 border transition-colors hover:bg-[var(--c-ghost)]"
-              style={{ color: accentColor, borderColor: accentColor + '40' }}>
-              📞 {person.phone}
-            </a>
-          )}
-          {person.openingBalance !== 0 && (
-            <p className="text-[12px] mt-1" style={{ color: person.openingBalance > 0 ? '#8A9A5B' : '#E24B4A' }}>
-              Opening bal: {person.openingBalance > 0 ? '+' : ''}₹{Number(person.openingBalance).toLocaleString()}
-            </p>
-          )}
-        </div>
-        {/* Photo right side */}
-        <div className="shrink-0">
-          {person.photoUrl
-            ? <img src={person.photoUrl} alt={person.name}
-                className="w-16 h-16 rounded-xl object-cover border border-[var(--c-border-md)]" />
-            : <BlankFace color={accentColor} />
-          }
-        </div>
-      </div>
-      {/* Action bar */}
-      <div className="flex border-t border-[var(--c-border)] divide-x divide-[var(--c-border)]">
-        <button onClick={onToggleLog}
-          className={`flex-1 py-2.5 text-[12px] font-semibold flex items-center justify-center gap-1 transition-colors ${isLogOpen ? 'text-[#BA7517] bg-[#BA7517]/8' : 'text-[var(--c-muted)] hover:text-[var(--c-sub)]'}`}>
-          📋 Log
-        </button>
-        <button onClick={onEdit}
-          className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#8A9A5B] flex items-center justify-center gap-1 transition-colors">
-          ✏️ Edit
-        </button>
-        {isActive ? (
-          <button onClick={onDeactivate}
-            className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#BA7517] flex items-center justify-center gap-1 transition-colors">
-            ⏸ Pause
-          </button>
-        ) : (
-          <button onClick={onReactivate}
-            className="flex-1 py-2.5 text-[12px] font-semibold flex items-center justify-center gap-1 transition-colors"
-            style={{ color: '#8A9A5B' }}>
-            ▶ Activate
-          </button>
-        )}
-        <button onClick={onDelete}
-          className="flex-1 py-2.5 text-[12px] font-semibold text-[var(--c-muted)] hover:text-[#E24B4A] flex items-center justify-center gap-1 transition-colors">
-          🗑 Delete
-        </button>
-      </div>
-      {/* Salary log */}
-      {isLogOpen && (
-        <SalaryLog personId={person.id} ratePerDay={ratePerDay} monthlySalary={monthlySalary} />
-      )}
-    </div>
+    <RegisterCard
+      thumb={person.photoUrl
+        ? <CardThumb photoUrl={person.photoUrl} alt={person.name} />
+        : <CardThumb icon={<span className="text-[15px] font-bold">{initials}</span>} tint={accentColor} />}
+      title={person.name}
+      onEdit={onEdit}
+      subline={subLabel}
+      chips={!isActive && <CardChip color="#888888">Paused</CardChip>}
+      figure={pay.figure} figureLabel={pay.label}
+      figureColor={isActive ? accentColor : 'var(--c-faint)'}
+      dimmed={!isActive}
+      // Opening sign convention, in the colour rule the Salary tab uses:
+      // green = the farm owes them, red = they owe the farm.
+      stats={[
+        { label: 'Opening', value: ob ? `${ob > 0 ? '+' : '−'}${inr(Math.abs(ob))}` : '₹0', color: ob > 0 ? '#8A9A5B' : ob < 0 ? '#E24B4A' : undefined },
+        { label: 'Joined', value: person.joinDate ? shortDate(person.joinDate) : '—' },
+      ]}
+      actions={[
+        { label: 'Log', icon: <ScrollText size={13} />, tone: isLogOpen ? 'warn' : 'neutral', onClick: onToggleLog },
+        person.phone && { label: 'Call', icon: <Phone size={13} />, tone: 'neutral', onClick: () => { window.location.href = `tel:${String(person.phone).replace(/[^\d+]/g, '')}` } },
+        isActive
+          ? { label: 'Pause', icon: <Pause size={13} />, tone: 'neutral', onClick: onDeactivate }
+          : { label: 'Activate', icon: <Play size={13} />, tone: 'primary', onClick: onReactivate },
+        { key: 'del', label: '', aria: `Remove ${person.name}`, icon: <Trash2 size={14} />, tone: 'danger', grow: false, onClick: onDelete },
+      ]}>
+      {isLogOpen && <SalaryLog personId={person.id} ratePerDay={ratePerDay} monthlySalary={monthlySalary} />}
+    </RegisterCard>
   )
 }
-
 function BlankFace({ color }) {
   return (
     <div className="w-16 h-16 rounded-xl border border-[var(--c-border-md)] flex items-center justify-center"
@@ -1916,7 +1942,7 @@ function SalaryLog({ personId, ratePerDay, monthlySalary }) {
     const from = new Date()
     from.setMonth(from.getMonth() - 5)
     from.setDate(1)
-    const fromStr = from.toISOString().slice(0, 10)
+    const fromStr = localIsoDate(from)
 
     Promise.all([
       supabase.from('attendance')
@@ -1956,8 +1982,8 @@ function SalaryLog({ personId, ratePerDay, monthlySalary }) {
   const monthKeys = Object.keys(rows.months).sort().reverse()
 
   return (
-    <div className="border-t border-[var(--c-border)] px-4 pb-4 pt-3 space-y-2">
-      <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-wide">Salary Log — Last 6 Months</p>
+    <div className="px-4 pb-4 pt-3 space-y-2">
+      <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-wide">Last 6 months</p>
       {monthKeys.length === 0 && (
         <p className="text-[12px] text-[var(--c-faint)] italic">No attendance recorded yet</p>
       )}
@@ -1978,7 +2004,7 @@ function SalaryLog({ personId, ratePerDay, monthlySalary }) {
         const net      = earned !== null ? earned - advance : null
 
         return (
-          <div key={ym} className="bg-white/[0.04] rounded-xl px-3 py-2.5">
+          <div key={ym} className="rounded-xl px-3 py-2.5" style={{ background: 'var(--c-ghost)' }}>
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold text-[var(--c-text)]">{label}</p>
@@ -2125,7 +2151,7 @@ function BuyersMaster() {
     setSaving(false)
   }
 
-  const buyDefs = BUYER_CATEGORIES.map(cat => ({ key: cat.key, label: `${cat.emoji} ${cat.label}`, test: b => (b.buys || []).includes(cat.key) }))
+  const buyDefs = BUYER_CATEGORIES.map(cat => ({ key: cat.key, label: cat.label, emoji: cat.emoji, test: b => (b.buys || []).includes(cat.key) }))
   const visible = applyQuick(buyers, buyDefs, filter).filter(b => matchesQuery(b, query, ['name', 'address', 'contact']))
 
   return (
@@ -2319,6 +2345,7 @@ function CyclesMaster() {
   // applied, in which case the editor falls back to the single number it
   // always was rather than offering a breakup it cannot save.
   const [editCost, setEditCost] = useState(null)
+  const [showHistory, setShowHistory] = useState(false)
   const [toast,  setToast]  = useState(null)
   const [toastType, setToastType] = useState('success')
   const [confirm, setConfirm] = useState(null)
@@ -2379,7 +2406,21 @@ function CyclesMaster() {
         ]} />
       )}
 
-      {activeCycles.length > 0 && <GroupHead count={activeCycles.length}>Standing</GroupHead>}
+      {/* Past cycles are a log, not the page: a History button at the right of
+          the Standing heading opens them in a sheet (12th round). */}
+      <div className="flex items-center justify-between gap-2">
+        <GroupHead count={activeCycles.length}>Standing</GroupHead>
+        {inactiveCycles.length > 0 && (
+          <button onClick={() => setShowHistory(true)}
+            className="flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12px] font-semibold"
+            style={{ borderColor: 'var(--c-border-md)', background: 'var(--c-card)', color: 'var(--c-sub)' }}>
+            <History size={14} /> History
+            <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] flex items-center justify-center tabular-nums"
+              style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>{inactiveCycles.length}</span>
+          </button>
+        )}
+      </div>
+      {activeCycles.length === 0 && <p className="text-xs text-[var(--c-faint)] px-1">No crop standing.</p>}
       {activeCycles.map(c => {
         const crop  = cropMaster.find(cr => cr.id === c.cropId)
         // The cycle's OWN expected date, not the crop's current duration — an
@@ -2417,18 +2458,24 @@ function CyclesMaster() {
         )
       })}
 
-      {inactiveCycles.length > 0 && <GroupHead count={inactiveCycles.length}>Past</GroupHead>}
-      {inactiveCycles.map(c => {
+      {showHistory && (
+        <FormSheet title="Cycle history" subtitle={`${inactiveCycles.length} past cycle${inactiveCycles.length === 1 ? '' : 's'}`}
+          onClose={() => setShowHistory(false)} dismissOnBackdrop>
+          <div className="space-y-2">
+      {[...inactiveCycles].sort((a, b) => (b.sowDate || '').localeCompare(a.sowDate || '')).map(c => {
         const crop = cropMaster.find(cr => cr.id === c.cropId)
         return (
-          <RegisterCard key={c.id} dimmed
+          <RegisterCard key={c.id}
             thumb={<CardThumb emoji={crop?.emoji || '🌱'} tint={crop?.color || '#888888'} />}
             title={crop?.name || 'Unknown crop'}
             subline={[c.plotLabel, `${shortDate(c.sowDate)} → ${shortDate(c.actualHarvestDate || c.harvestDate)}`].filter(Boolean).join(' · ')}
-            chips={<CardChip color="#888888">{c.status}</CardChip>}
+            chips={<CardChip color={c.status === 'harvested' ? '#8A9A5B' : '#888888'}>{c.status}</CardChip>}
           />
         )
       })}
+          </div>
+        </FormSheet>
+      )}
       {editCost && (() => {
         const ec    = cropCycles.find(c => c.id === editCost.cycleId)
         const eCrop = ec && cropMaster.find(cr => cr.id === ec.cropId)

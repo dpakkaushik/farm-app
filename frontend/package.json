@@ -17,6 +17,7 @@
     "@capacitor/core": "^8.3.4",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/status-bar": "^8.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.107.0",
     "axios": "^1.7.2",
     "browser-image-compression": "^2.0.2",

@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Camera, Video, X, Play, ChevronLeft, ChevronRight, ImageOff, Trash2 } from 'lucide-react'
+import MediaViewer from '../components/MediaViewer'
 import FilterSheet, { AppliedChips } from '../components/FilterSheet'
 import PageHeader from '../components/PageHeader'
 import imageCompression from 'browser-image-compression'
@@ -337,7 +338,7 @@ export default function Media() {
   const isBusy     = uploadPhase !== 'idle'
 
   // Back gesture: out of the viewer, or out of the capture screen (never mid-upload)
-  useBackClose(() => setViewerIdx(null), viewerIdx !== null)
+  // (the viewer — MediaViewer — owns its own back trap)
   useBackClose(() => { if (!isBusy) resetCapture() }, capturing)
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -528,91 +529,31 @@ export default function Media() {
         </div>
       )}
 
-      {/* ── Full-screen viewer ── */}
+      {/* ── Full-screen viewer — the app's one MediaViewer (12th round) ── */}
       {viewerIdx !== null && filtered[viewerIdx] && (
-        <div className="fixed inset-0 z-50 bg-black flex flex-col" onClick={() => setViewerIdx(null)}>
-
-          {/* Nav bar — safe-area instead of a guessed pt-12, so it clears the
-              status bar exactly on every phone */}
-          <div className="shrink-0 flex items-center justify-between px-4 pb-3 absolute top-0 left-0 right-0 z-10
-                          bg-gradient-to-b from-black/80 to-transparent"
-            style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
-            onClick={e => e.stopPropagation()}>
-            <button onClick={() => setViewerIdx(null)}
-              className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-              <X size={18} className="text-white"/>
-            </button>
-            <span className="text-xs text-white/70">{viewerIdx + 1} / {filtered.length}</span>
-            {/* Fixed white, never a theme token: this bar sits on black. */}
-            {adminUser ? (
-              <button onClick={deleteCurrent} disabled={deleting} aria-label="Delete"
-                className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center disabled:opacity-40">
-                <Trash2 size={17} className="text-white"/>
-              </button>
-            ) : <div className="w-9"/>}
-          </div>
-
-          {/* Media — full quality for viewer */}
-          <div className="flex-1 flex items-center justify-center relative" onClick={e => e.stopPropagation()}>
-            {filtered[viewerIdx].type === 'video' ? (
-              <video
-                src={filtered[viewerIdx].url}
-                controls
-                playsInline
-                preload="metadata"
-                className="max-w-full max-h-full"
-                style={{ maxHeight: 'calc(100vh - 180px)' }}
-              />
-            ) : (
-              <img
-                src={filtered[viewerIdx].url}
-                alt={filtered[viewerIdx].caption || ''}
-                className="max-w-full max-h-full object-contain"
-                decoding="async"
-              />
-            )}
-
-            {filtered.length > 1 && (
-              <>
-                <button onClick={e => { e.stopPropagation(); prevItem() }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 flex items-center justify-center">
-                  <ChevronLeft size={20} className="text-white"/>
-                </button>
-                <button onClick={e => { e.stopPropagation(); nextItem() }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 flex items-center justify-center">
-                  <ChevronRight size={20} className="text-white"/>
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Info panel */}
-          <div className="shrink-0 px-5 pt-4 pb-8 bg-gradient-to-t from-black to-transparent"
-            onClick={e => e.stopPropagation()}>
-            {/* The viewer is black in both themes — white text, fixed. */}
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/15 text-white">
-                {filtered[viewerIdx].plotLabel}
-              </span>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg"
-                style={{ background: actColor(filtered[viewerIdx].activity).bg, color: actColor(filtered[viewerIdx].activity).text }}>
-                {filtered[viewerIdx].activity}
-              </span>
-              {filtered[viewerIdx].duration && (
-                <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/15 text-white/80">
-                  {filtered[viewerIdx].duration}
-                </span>
-              )}
-              <span className="text-xs text-white/60 ml-auto">{fmtDate(filtered[viewerIdx].date)}</span>
-            </div>
-            {filtered[viewerIdx].caption && (
-              <p className="text-sm text-white/85 leading-relaxed">{filtered[viewerIdx].caption}</p>
-            )}
-            <p className="text-[12px] text-white/50 mt-1">By {filtered[viewerIdx].uploadedBy}</p>
-          </div>
-        </div>
+        <MediaViewer
+          index={viewerIdx} onIndex={setViewerIdx} onClose={() => setViewerIdx(null)}
+          items={filtered.map(m => ({
+            url: m.url, type: m.type === 'video' ? 'video' : 'photo', thumb: m.thumbnailUrl,
+            title: m.plotLabel || 'Farm',
+            sub: [fmtDate(m.date), m.uploadedBy && `by ${m.uploadedBy}`].filter(Boolean).join(' · '),
+            // The viewer is black in both themes — white text, fixed.
+            info: (
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {m.activity && (
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg"
+                      style={{ background: actColor(m.activity).bg, color: actColor(m.activity).text }}>{m.activity}</span>
+                  )}
+                  {m.duration && <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/15 text-white/85">{m.duration}</span>}
+                </div>
+                {m.caption && <p className="text-sm text-white/85 leading-relaxed mt-2">{m.caption}</p>}
+              </div>
+            ),
+          }))}
+          actions={adminUser ? [{ label: 'Delete', Icon: Trash2, onClick: deleteCurrent, disabled: deleting, tone: 'danger' }] : []}
+        />
       )}
-
       <style>{`.no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}`}</style>
     </div>
   )

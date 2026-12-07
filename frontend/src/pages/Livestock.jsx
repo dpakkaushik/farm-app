@@ -1,26 +1,21 @@
-// Three pages, one component.
+// ONE Livestock page, laid out like Resources (owner, 7 Dec: "pets birds and
+// animals combined into one page and retaining their functionality imagine like
+// resources"). Under the head: the group switch — Animals · Birds · Pets, each
+// with what is on the farm under its name — then that group's own tabs, list ·
+// Health · Revenue · Expenses (Pets: no Revenue), exactly as the three separate
+// pages had them. A herd is names that earn, a flock is a number, a pet only
+// costs; the group decides the cards, the forms and the money treatment.
 //
-// /livestock/pets, /livestock/birds and /livestock/animals are separate pages —
-// each opens with its own title, icon, header counts, tab names and money
-// treatment. A herd is names that earn, a flock is a number, a pet only ever
-// costs, and the owner wanted three doors rather than one door with a switch
-// inside it.
+// URL state: ?group=animals|birds|pets (default animals) · ?tab= · ?animal= (a
+// card's Health button opens ?tab=health&animal=<id>). /livestock/:group, the
+// path form from when the groups were separate pages, still lands on its group;
+// switching from there moves to the query form. Every switch REPLACES — Back
+// leaves the page rather than walking its tabs.
 //
-// They still share this component and the tables underneath, which is what keeps
-// the split from costing anything: every page's Health tab has an "All animals"
-// toggle, so the single vet trip that sees the buffalo and the dog is one entry;
-// and the farm-wide livestock total stays answerable on Ledger → P&L rather than
-// needing all three pages added up.
-//
-// Since 7 Dec all three pages carry the same tabs in the same order — list,
-// Health, Revenue, Expenses (Pets have no Revenue) — and health lives only on
-// its tab; a card's Health button opens it filtered (?tab=health&animal=id).
-// See the note on GROUPS in ./livestock/ui.
-//
-// This file is the shell: URL state, photo plumbing, toast, header, tabs. The
-// tabs themselves live in ./livestock/*.
+// This file is the shell: URL state, photo plumbing, toast, header, switches.
+// The tabs themselves live in ./livestock/*.
 import React, { useState, useRef } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store'
 import ImageViewer from '../components/ImageViewer'
 import ImageCropper from '../components/ImageCropper'
@@ -31,23 +26,9 @@ import AnimalsTab from './livestock/animals'
 import FinanceTab from './livestock/finance'
 import { AddLivestockModal, EditLivestockModal, CountModal, CloseModal } from './livestock/modals'
 import {
-  GROUP_KEYS, groupOf, faceOf, isActive, animalLabel,
+  GROUPS, GROUP_KEYS, groupOf, faceOf, isActive, animalLabel,
 } from './livestock/ui'
-
-// Which tabs a page has is a property of the face, declared on GROUPS — the faces
-// genuinely diverge, and a pet has no revenue side to show. The URL key is stable
-// across faces though ('animals' is the list tab whatever it is called on screen),
-// so a bookmark keeps working.
-//
-// 'finance' is no longer a tab. It was the one that held Revenue and Expenses
-// behind a toggle inside itself, and any link made before the split still says it,
-// so it resolves to whichever half the face leads with.
-const resolveTab = (face, want) => {
-  const keys = face.tabs.map(t => t.key)
-  if (keys.includes(want)) return want
-  if (want === 'finance')  return keys.includes('revenue') ? 'revenue' : 'expenses'
-  return 'animals'
-}
+import { groupHeadlines, resolveTab } from '../lib/livestockGroups'
 
 export default function Livestock() {
   const {
@@ -56,28 +37,31 @@ export default function Livestock() {
     closeLivestock, updateAssetPhoto,
   } = useAppStore()
 
-  // The species is the path — it is which page you are on. The tab within the
-  // page stays a query param, and switching it replaces rather than pushes: Back
-  // should leave the page, not walk its tabs.
-  //
-  // ?group= is still honoured as a fallback so links made before the split, when
-  // all three shared one route, still land on the right page.
   const { group: routeGroup } = useParams()
   const [params, setParams]   = useSearchParams()
+  const navigate = useNavigate()
   const group = GROUP_KEYS.includes(routeGroup)          ? routeGroup
               : GROUP_KEYS.includes(params.get('group')) ? params.get('group')
               : 'animals'
   const face  = faceOf(group)
-  const tab   = resolveTab(face, params.get('tab'))
+  const tab   = resolveTab(face.tabs.map(t => t.key), params.get('tab'))
 
-  // Setting the tab rewrites the whole query string, so a legacy link that carries
-  // the group there has to have it written back — otherwise the first tab tap drops
-  // ?group=birds and quietly moves you to the herd.
-  const keepGroup = routeGroup ? {} : GROUP_KEYS.includes(params.get('group')) ? { group } : {}
-  const setTab = (t, extra = {}) => setParams({ ...keepGroup, ...(t === 'animals' ? {} : { tab: t }), ...extra }, { replace: true })
+  // Both switches edit a COPY of the query, so anything else on it survives;
+  // the group is always written back, so a tab tap never drops ?group=birds.
+  const go = (nextGroup, nextTab, animal) => {
+    const q = new URLSearchParams(params)
+    q.set('group', nextGroup)
+    if (nextTab === 'animals') q.delete('tab'); else q.set('tab', nextTab)
+    if (animal) q.set('animal', animal); else q.delete('animal')
+    if (routeGroup) navigate(`/livestock?${q}`, { replace: true })
+    else setParams(q, { replace: true })
+  }
+  const setTab   = (t, animal) => go(group, t, animal)
+  // A new group keeps the tab you were on where it has one (Pets: no Revenue).
+  const setGroup = g => go(g, resolveTab(faceOf(g).tabs.map(t => t.key), tab))
   // The card's Health button: the Health tab, filtered to that animal.
-  const focusId  = params.get('animal')
-  const openHealth = l => setTab('health', { animal: l.id })
+  const focusId    = params.get('animal')
+  const openHealth = l => setTab('health', l.id)
 
   const [editModal,  setEditModal]  = useState(null)
   const [countModal, setCountModal] = useState(null)
@@ -185,6 +169,7 @@ export default function Livestock() {
   const groupActive = groupAll.filter(isActive)
   const groupClosed = groupAll.filter(l => !isActive(l))
   const checkups    = pendingCheckups(groupActive, livestockHealthLogs)
+  const headlines   = groupHeadlines(livestockMaster.filter(isActive), groupOf)
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
@@ -207,30 +192,48 @@ export default function Livestock() {
           onRemove={() => removePhoto(photoView.table, photoView.item.id, photoView.item.photoUrl)} />
       )}
 
-      {/* The shared page head — its counts moved into the list tab's total box
-          (owner, 7 Dec: no subheadings). */}
-      <PageHeader eyebrow="Livestock" title={face.title}>
+      <PageHeader title="Livestock">
 
-        {/* No group switcher here by design. Pets, Birds and Herd are three
-            pages reached from the profile menu; listing all three names on each
-            of them is what made them read as one shared screen. */}
-
+        {/* The group switch — Resources' tab strip: icon + name, what is on the
+            farm beneath. */}
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-          {face.tabs.map(({ key, label }) => (
-            <button key={key} onClick={() => setTab(key)}
-              className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all"
-              style={tab === key
-                ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
-                : { background: 'transparent', color: 'var(--c-muted)' }}>
-              {label}
-            </button>
-          ))}
+          {GROUPS.map(({ key, label, Icon }) => {
+            const on = group === key
+            const h  = headlines[key]
+            return (
+              <button key={key} onClick={() => setGroup(key)} data-livestock-group={key}
+                className="flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 rounded-lg transition-all"
+                style={on
+                  ? { background: '#8A9A5B', color: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+                  : { background: 'transparent', color: 'var(--c-muted)' }}>
+                <span className="flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap">
+                  <Icon size={13} className="shrink-0" />{label}
+                </span>
+                <span className="text-[11px] font-bold tabular-nums" style={{ opacity: on ? 0.95 : 0.8 }}>
+                  {h.value.toLocaleString('en-IN')} {h.unit}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
-        {/* A checkup that has fallen due is the one thing on this screen worth
-            interrupting for, so it sits above the tabs' content wherever you are.
-            It goes to the Health tab where there is one, and otherwise to the list,
-            which is where the Checkups due block lives on those faces. */}
+        {/* The group's own tabs — quieter than the switch above, so the two
+            levels never read as one strip. */}
+        <div className="flex mt-2 border-b" style={{ borderColor: 'var(--c-border)' }}>
+          {face.tabs.map(({ key, label, Icon }) => {
+            const on = tab === key
+            return (
+              <button key={key} onClick={() => setTab(key)} data-livestock-tab={key}
+                className="flex-1 min-w-0 flex items-center justify-center gap-1 py-2 -mb-px text-[13px] font-semibold whitespace-nowrap border-b-2 transition-colors"
+                style={{ borderColor: on ? '#8A9A5B' : 'transparent', color: on ? '#8A9A5B' : 'var(--c-muted)' }}>
+                <Icon size={14} className="shrink-0" />{label}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* A checkup that has fallen due interrupts wherever you are; it opens
+            the Health tab. */}
         {tab !== 'health' && (
           <CheckupBanner checkups={checkups}
             onOpen={() => setTab('health')} />
@@ -239,7 +242,7 @@ export default function Livestock() {
 
       <div className="flex-1 overflow-y-auto px-4 pt-4">
         {tab === 'animals' && (
-          <AnimalsTab
+          <AnimalsTab key={group}
             animals={groupActive}
             closed={groupClosed}
             countLogs={livestockCountLogs}
@@ -251,9 +254,9 @@ export default function Livestock() {
             onClose={setCloseModal}
             onHealth={openHealth} />
         )}
-        {tab === 'health' && <HealthTab key={focusId || 'all'} animals={groupActive} allAnimals={livestockMaster} face={face} focusId={focusId} />}
+        {tab === 'health' && <HealthTab key={`${group}-${focusId || 'all'}`} animals={groupActive} allAnimals={livestockMaster} face={face} focusId={focusId} />}
         {(tab === 'revenue' || tab === 'expenses') && (
-          <FinanceTab animals={groupAll} face={face} mode={tab} />
+          <FinanceTab key={`${group}-${tab}`} animals={groupAll} face={face} mode={tab} />
         )}
       </div>
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Filter, ChevronDown, Check } from 'lucide-react'
+import { Filter, ChevronDown, Check, LayoutGrid } from 'lucide-react'
 import BottomSheet from './BottomSheet'
 
 const SAGE = '#8A9A5B'
@@ -15,11 +15,15 @@ const SAGE = '#8A9A5B'
 // every picker in the app behaves alike — and BottomSheet already traps the
 // back gesture.
 //
-//   options: [[value, label], …] — include the "all" row yourself, first.
+//   options: [[value, label, Icon?], …] — include the "all" row yourself, first.
+//   An optional third element (a lucide component or an emoji string) draws an
+//   icon beside the option, in the sheet and on the button once picked.
 export default function FilterSelect({ value, onChange, options, allValue = 'all', className = '', title = 'Filter' }) {
   const [open, setOpen] = useState(false)
   const active = value !== allValue
-  const current = options.find(([v]) => v === value)?.[1] ?? ''
+  const picked  = options.find(([v]) => v === value)
+  const current = picked?.[1] ?? ''
+  const PickedIcon = active ? picked?.[2] : null
 
   const pick = (v) => { setOpen(false); onChange(v) }
 
@@ -31,7 +35,7 @@ export default function FilterSelect({ value, onChange, options, allValue = 'all
           background:  active ? '#8A9A5B12' : 'var(--c-ghost)',
           borderColor: active ? '#8A9A5B80' : 'var(--c-border)',
         }}>
-        <Filter size={13} className="shrink-0" style={{ color: active ? SAGE : 'var(--c-muted)' }} />
+        {PickedIcon ? <OptIcon Icon={PickedIcon} size={13} color={SAGE} /> : <Filter size={13} className="shrink-0" style={{ color: active ? SAGE : 'var(--c-muted)' }} />}
         <span className="flex-1 min-w-0 truncate text-xs font-semibold"
           style={{ color: active ? SAGE : 'var(--c-text)' }}>{current}</span>
         <ChevronDown size={13} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
@@ -40,14 +44,20 @@ export default function FilterSelect({ value, onChange, options, allValue = 'all
       {open && (
         <BottomSheet title={title} onClose={() => setOpen(false)}>
           <div className="flex-1 overflow-y-auto">
-            {options.map(([v, label]) => {
+            {options.map(([v, label, Icon]) => {
               const on = v === value
               return (
                 <button type="button" key={v} onClick={() => pick(v)}
                   className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left border-b"
                   style={{ borderColor: 'var(--c-border)', background: on ? `${SAGE}0f` : 'transparent' }}>
-                  <span className="text-[13px] font-semibold truncate"
-                    style={{ color: on ? SAGE : 'var(--c-text)' }}>{label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ background: on ? `${SAGE}22` : 'var(--c-ghost)' }}>
+                      <OptIcon Icon={Icon || (v === allValue ? LayoutGrid : Filter)} size={15} color={on ? SAGE : 'var(--c-muted)'} />
+                    </span>
+                    <span className="text-[13px] font-semibold truncate"
+                      style={{ color: on ? SAGE : 'var(--c-text)' }}>{label}</span>
+                  </span>
                   {on && <Check size={15} className="shrink-0" style={{ color: SAGE }} />}
                 </button>
               )
@@ -57,4 +67,9 @@ export default function FilterSelect({ value, onChange, options, allValue = 'all
       )}
     </>
   )
+}
+
+function OptIcon({ Icon, size, color }) {
+  if (typeof Icon === 'string') return <span className="shrink-0 leading-none" style={{ fontSize: size + 1 }}>{Icon}</span>
+  return <Icon size={size} className="shrink-0" style={{ color }} />
 }

@@ -1,4 +1,4 @@
-// The livestock list — one of three faces, decided by the group in the URL.
+// The livestock list — one per group (Animals · Birds · Pets) on the one page.
 //
 // A flock is a number you add to and take from. An animal is a name with a price
 // against it. A pet is a name with only a running cost. Same card shape for all
@@ -54,11 +54,11 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
     if (isPets) {
       const spend = animals.reduce((s, l) => s + costToDate(l, farmExpenses), 0)
       return { label: 'Spent on pets', value: fmt(spend), tone: '#E24B4A',
-               meta: [{ value: `${n} ${n === 1 ? 'pet' : 'pets'} · purchase + tagged spend` }] }
+               meta: [{ value: `${n} ${n === 1 ? 'pet' : 'pets'}` }] }
     }
     const value = animals.reduce((s, l) => s + (l.purchasePrice || 0), 0)
     return { label: 'Herd value', value: fmt(value),
-             meta: [{ value: `${n} head · at purchase price` }] }
+             meta: [{ value: `${n} head` }] }
   })()
 
   const healthChips = l => {

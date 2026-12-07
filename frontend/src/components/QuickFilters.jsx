@@ -1,4 +1,24 @@
-import { Search, X } from 'lucide-react'
+import {
+  Search, X, LayoutGrid, PackageCheck, TrendingDown, PackageX, Wrench, Hammer, Archive, Ban,
+  HeartPulse, Stethoscope, Apple, TreePine, Sprout, CircleDollarSign, Hourglass, CircleCheck,
+  Leaf, Axe,
+} from 'lucide-react'
+
+// One icon per known chip key, so every register's chips read at a glance
+// (owner, 7 Dec: "better filters with better icons for all pages"). A page's own
+// def may carry `Icon` (a lucide component) or `emoji` instead; unknown keys get none.
+const Sym = ch => ({ size = 13, style }) => <span style={{ ...style, fontSize: size + 2, lineHeight: 1, fontWeight: 800 }}>{ch}</span>
+const Venus = Sym('♀'), Mars = Sym('♂')
+
+const CHIP_ICONS = {
+  all: LayoutGrid,
+  in: PackageCheck, low: TrendingDown, out: PackageX,
+  in_use: Wrench, spare: Archive, repair: Hammer, gone: Ban,
+  unwell: HeartPulse, due: Stethoscope, female: Venus, male: Mars,
+  fruit: Apple, timber: TreePine, unplanted: Sprout,
+  pending: Hourglass, partial: CircleDollarSign, paid: CircleCheck,
+  fruit_lease: Leaf, timber_sale: Axe,
+}
 import { quickCounts } from '../lib/quickFilters'
 
 // The filter bar every register opens with (owner, 7 Dec: "better filters and
@@ -50,7 +70,12 @@ export default function QuickFilters({
                 style={on
                   ? { background: color, borderColor: color, color: '#fff' }
                   : { background: 'var(--c-card)', borderColor: 'var(--c-border)', color: 'var(--c-sub)' }}>
-                {c.key !== 'all' && !on && <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />}
+                {(() => {
+                  const Icon = c.Icon || CHIP_ICONS[c.key]
+                  if (c.emoji) return <span className="text-[13px] leading-none">{c.emoji}</span>
+                  if (Icon) return <Icon size={13} strokeWidth={2.2} style={{ color: on ? '#fff' : color }} />
+                  return c.key !== 'all' && !on ? <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} /> : null
+                })()}
                 {c.label}
                 <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] flex items-center justify-center tabular-nums"
                   style={on
