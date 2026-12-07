@@ -4,7 +4,7 @@ import {
   Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet,
   Sprout, FlaskConical, SprayCan, Fuel, Package, Factory, Store, Building2, Milk,
   Warehouse, User, Handshake, Phone, Landmark, Lock, Layers, Droplets, Map as MapIcon, Flag, History,
-  Briefcase, HardHat, Tags, CalendarCheck, CalendarDays, ScrollText, Pause, Play,
+  Briefcase, HardHat, Tags, CalendarCheck, CalendarDays, ScrollText, Pause, Play, Truck,
 } from 'lucide-react'
 import RegisterCard, { CardThumb, CardChip } from '../components/RegisterCard'
 import StatGrid from '../components/StatGrid'
@@ -126,6 +126,7 @@ export default function Admin() {
         {tab === 'Plots'     && <PlotsMaster />}
         {tab === 'Users'     && <UsersMaster />}
         {tab === 'Buyers'    && <BuyersMaster />}
+        {tab === 'Vendors'   && <VendorsMaster />}
         {tab === 'Partners'  && <PartnersMaster />}
       </div>
     </div>
@@ -145,6 +146,7 @@ export function MasterBody({ tab }) {
       {tab === 'Activity'  && <ActivityTypesMaster />}
       {tab === 'Plots'     && <PlotsMaster />}
       {tab === 'Buyers'    && <BuyersMaster />}
+      {tab === 'Vendors'   && <VendorsMaster />}
       {tab === 'Partners'  && <PartnersMaster />}
     </>
   )
@@ -2230,6 +2232,184 @@ function BuyersMaster() {
       {visible.length === 0 && (
         <p className="text-xs text-[var(--c-faint)] text-center py-6">
           {buyers.length === 0 ? 'No buyers yet.' : 'Nothing matches.'}
+        </p>
+      )}
+      {toast && <Toast msg={toast.m} type={toast.type} />}
+      <Style />
+    </div>
+  )
+}
+
+// ── Vendors Master ────────────────────────────────────────────────────────────
+// The one place a vendor is added, edited or removed (owner, 7 Dec: "vendor as
+// option in master similar to buyers … multiple edit option for the same items
+// should only be from one place"). The Ledger's Vendor Khata reads and pays;
+// it no longer edits. Opening balance is owner-only by trigger (0026/0028).
+const VENDOR_META = {
+  seed_fertilizer: { label: 'Seeds / Fertilizer', short: 'Seeds & fert.', Icon: Sprout,  color: '#8A9A5B' },
+  fuel:            { label: 'Fuel / Petroleum',   short: 'Fuel',          Icon: Fuel,    color: '#E8742A' },
+  local_market:    { label: 'Local Market',       short: 'Local market',  Icon: Store,   color: '#4169E1' },
+  other:           { label: 'Other',              short: 'Other',         Icon: Truck,   color: '#888888' },
+}
+
+function VendorsMaster() {
+  const { vendors, vendorBalances, loadVendors, addVendor, updateVendor, deleteVendor } = useAppStore()
+  const [form,    setForm]    = useState(null)
+  const [filter,  setFilter]  = useState('all')
+  const [query,   setQuery]   = useState('')
+  const [saving,  setSaving]  = useState(false)
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [toast,   setToast]   = useState(null)
+
+  useEffect(() => { loadVendors?.() }, [])
+
+  const showToast = (m, type = 'success') => { setToast({ m, type }); setTimeout(() => setToast(null), 3000) }
+
+  const balanceOf = (v) => {
+    const b = (vendorBalances || []).find(x => x.vendor_id === v.id)
+    return b ? Number(b.balance_due || 0) : Number(v.opening_balance || 0)
+  }
+
+  const blank = () => ({ name: '', category: 'seed_fertilizer', phone: '', address: '', credit_days: '',
+                         opening_balance: '', opening_balance_date: '' })
+  const openEdit = (v) => {
+    setConfirmDel(false)
+    setForm({
+      id: v.id, name: v.name || '', category: v.category || 'other', phone: v.phone || '',
+      address: v.address || '', credit_days: v.credit_days ? String(v.credit_days) : '',
+      opening_balance: Number(v.opening_balance || 0) ? String(v.opening_balance) : '',
+      opening_balance_date: v.opening_balance_date || '',
+      hadOpening: Number(v.opening_balance || 0) !== 0,
+    })
+  }
+
+  const save = async () => {
+    if (!form.name.trim()) return showToast('Vendor name is required', 'warn')
+    setSaving(true)
+    try {
+      const payload = { ...form, name: titleCase(form.name) }
+      if (form.id) { await updateVendor(form.id, payload); showToast('Vendor updated ✓') }
+      else         { await addVendor(payload);             showToast('Vendor added ✓') }
+      await loadVendors?.()
+      setForm(null)
+    } catch (e) { showToast(e.message, 'warn') }
+    setSaving(false)
+  }
+
+  const remove = async () => {
+    setSaving(true)
+    try { await deleteVendor(form.id); showToast('Vendor deleted'); setForm(null) }
+    catch (e) { showToast(e.message, 'warn') }
+    setSaving(false)
+  }
+
+  const catDefs = Object.entries(VENDOR_META).map(([key, m]) => ({ key, label: m.short, test: v => (v.category || 'other') === key }))
+  const visible = applyQuick(vendors || [], catDefs, filter)
+    .filter(v => matchesQuery(v, query, ['name', 'address', 'phone']))
+    .slice().sort((a, b) => balanceOf(b) - balanceOf(a))
+
+  const totalDue = (vendors || []).reduce((s, v) => s + Math.max(0, balanceOf(v)), 0)
+  const owing    = (vendors || []).filter(v => balanceOf(v) > 0.5).length
+
+  return (
+    <div className="p-4 space-y-3 pb-6">
+      <AddButton onClick={() => { setConfirmDel(false); setForm(blank()) }}>Add Vendor</AddButton>
+
+      {(vendors || []).length > 0 && (
+        <StatGrid items={[
+          { label: 'Vendors', value: vendors.length },
+          { label: 'Owed to', value: owing, color: '#BA7517' },
+          { label: 'Due',     value: inrK(totalDue), color: totalDue > 0 ? '#E24B4A' : '#8A9A5B' },
+        ]} />
+      )}
+
+      <QuickFilters items={vendors || []} defs={catDefs} value={filter} onChange={setFilter}
+        query={query} onQuery={setQuery} placeholder="Search vendors" />
+
+      {form !== null && (
+        <FormSheet title={form.id ? 'Edit vendor' : 'New vendor'} onClose={() => { if (!saving) setForm(null) }}>
+          <FRow label="Name">
+            <input className="finput" placeholder="Shop / supplier name"
+              value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
+          </FRow>
+          <div className="grid grid-cols-2 gap-2">
+            <FRow label="Phone">
+              <input className="finput" type="tel" placeholder="Phone"
+                value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} />
+            </FRow>
+            <FRow label="Type">
+              <SelectField className="finput" value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))}>
+                {Object.entries(VENDOR_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+              </SelectField>
+            </FRow>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <FRow label="Address">
+              <input className="finput" placeholder="Village / town"
+                value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} />
+            </FRow>
+            <FRow label="Credit days">
+              <input className="finput" type="number" inputMode="numeric" placeholder="0"
+                value={form.credit_days} onChange={e => setForm(p => ({ ...p, credit_days: e.target.value }))} />
+            </FRow>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <FRow label="Opening owed (₹)">
+              <input className="finput" type="number" inputMode="decimal" placeholder="0"
+                value={form.opening_balance} onChange={e => setForm(p => ({ ...p, opening_balance: e.target.value }))} />
+            </FRow>
+            <FRow label="As on">
+              <input className="finput" type="date"
+                value={form.opening_balance_date} onChange={e => setForm(p => ({ ...p, opening_balance_date: e.target.value }))} />
+            </FRow>
+          </div>
+          {form.hadOpening && (
+            <p className="text-[12px] px-1" style={{ color: '#BA7517' }}>
+              Change the opening only to correct a mistake — every change is logged.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button onClick={save} disabled={saving} className="flex-1 btn-primary">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
+          </div>
+          {form.id && (confirmDel ? (
+            <div className="flex gap-2">
+              <button onClick={remove} disabled={saving}
+                className="flex-1 h-10 rounded-xl text-[13px] font-semibold text-white" style={{ background: '#E24B4A' }}>
+                Delete {form.name}
+              </button>
+              <button onClick={() => setConfirmDel(false)} className="btn-secondary" style={{ minHeight: 40 }}>Keep</button>
+            </div>
+          ) : (
+            <DeleteRow label="Delete Vendor" onClick={() => setConfirmDel(true)} />
+          ))}
+        </FormSheet>
+      )}
+
+      {visible.map(v => {
+        const meta = VENDOR_META[v.category] || VENDOR_META.other
+        const due  = balanceOf(v)
+        return (
+          <RegisterCard key={v.id}
+            thumb={<CardThumb icon={<meta.Icon size={20} />} tint={meta.color} />}
+            title={v.name}
+            onEdit={() => openEdit(v)}
+            subline={[meta.short, v.address, v.credit_days ? `${v.credit_days} days credit` : null].filter(Boolean).join(' · ')}
+            figure={inrK(due)}
+            figureColor={due > 0.5 ? '#E24B4A' : '#8A9A5B'}
+            figureLabel={due > 0.5 ? 'due' : 'settled'}
+            actions={v.phone ? [{
+              label: v.phone, icon: <Phone size={13} />, tone: 'neutral', aria: `Call ${v.name}`,
+              onClick: () => { window.location.href = `tel:${String(v.phone).replace(/[^\d+]/g, '')}` },
+            }] : undefined}
+          />
+        )
+      })}
+      {visible.length === 0 && (
+        <p className="text-xs text-[var(--c-faint)] text-center py-6">
+          {(vendors || []).length === 0 ? 'No vendors yet.' : 'Nothing matches.'}
         </p>
       )}
       {toast && <Toast msg={toast.m} type={toast.type} />}

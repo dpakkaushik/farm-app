@@ -815,7 +815,8 @@ function SaleCard({ sale, canEdit }) {
         actions={[
           { label: open ? 'Hide details' : 'Details', tone: 'neutral',
             icon: open ? <ChevronUp size={12} /> : <ChevronDown size={12} />, onClick: () => setOpen(v => !v) },
-          canEdit && sale.paymentStatus !== 'paid' && { label: 'Update Payment', onClick: () => setPay(true) },
+          // One door to the payment, paid or not — the fold below no longer has its own
+          canEdit && { label: sale.paymentStatus === 'paid' ? 'Edit Payment' : 'Update Payment', onClick: () => setPay(true) },
         ]}>
         {open && (
           <div className="p-4 space-y-2.5">
@@ -847,10 +848,7 @@ function SaleCard({ sale, canEdit }) {
             {sale.notes && <p className="text-[13px]" style={{ color: 'var(--c-muted)' }}>{sale.notes}</p>}
 
             {canEdit && (
-              <div className="flex gap-2 pt-1">
-                {sale.paymentStatus === 'paid' && (
-                  <button onClick={() => setPay(true)} className="row-btn flex-1">Edit payment</button>
-                )}
+              <div className="flex justify-end pt-1">
                 <button onClick={remove} className="row-btn row-btn-danger" aria-label="Delete sale"><Trash2 size={14} /></button>
               </div>
             )}

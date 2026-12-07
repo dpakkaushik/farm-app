@@ -70,7 +70,7 @@ function PurchaseSource({ f, u, vendors, billFile, setBillFile }) {
           </FRow>
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--c-muted)' }}>
             This adds the full amount to that party's ledger. Settle it from
-            Ledger → Party Ledger, the same as any other bill.
+            Ledger → Vendor Khata, the same as any other bill.
           </p>
         </>
       )}

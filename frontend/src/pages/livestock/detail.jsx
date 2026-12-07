@@ -2,20 +2,24 @@
 // page for livestock"). Tapping a card opens it; the card stays short because
 // this page carries the detail:
 //
+//   head: name · what it is · ✎
 //   the photo, big (tap → viewer, or pick one when empty)
-//   name · what it is · its health chips
-//   flock count with Add / Remove          (birds)
+//   its health chips (or, once gone, where it went)
 //   Health — status, last visit, next checkup, the latest visits
 //   Facts — age, sex, breed, tag, how it came, where it is kept
 //   Money — bought, spent, earned, net (pets: what it has cost), entries
 //   Count history                          (birds)
-//   Off farm                               (while it is on the farm)
+//   Off farm                               (while it is on the farm — danger row)
 //
-// A full-screen overlay at z-45: above the floating nav (z-40), below every
-// sheet (z-50) so the forms it opens rise over it. One back trap, here.
+// The shell is components/DetailPage, the same one a machine or a stock item
+// opens in: Edit is the head's pencil and nowhere else (the card has none), the
+// everyday acts sit in the pinned bar, Off farm is the quiet danger row at the
+// end. Bar — animal: Log Visit · Add Expense · Add Revenue; pet: Log Visit ·
+// Add Expense; flock: Add Birds · Remove Birds · Log Visit, its money acts as
+// links in the Money head (a flock's count is what it is about).
 import React from 'react'
-import { ChevronLeft, Pencil, Camera, Plus, Minus, Archive, Receipt, TrendingUp, ChevronRight } from 'lucide-react'
-import useBackClose from '../../hooks/useBackClose'
+import { Camera, Plus, Minus, Archive, Receipt, TrendingUp, ChevronRight, Stethoscope } from 'lucide-react'
+import { DetailPage, SectionLink } from '../../components/DetailPage'
 import { useAppStore } from '../../store'
 import { healthSummary, visitsOf, ageWords, animalMoney, countTrail, dayLabel } from '../../lib/livestockHealth'
 import { HealthSummary, HealthChips, VisitRow } from './health'
@@ -64,19 +68,6 @@ function Cells({ items, cols = 2 }) {
   )
 }
 
-function Act({ icon, label, onClick, tone = 'primary' }) {
-  const t = {
-    primary: { background: '#8A9A5B18', borderColor: '#8A9A5B40', color: '#8A9A5B' },
-    warn:    { background: '#BA751718', borderColor: '#BA751740', color: '#BA7517' },
-    danger:  { background: '#E24B4A12', borderColor: '#E24B4A35', color: '#E24B4A' },
-  }[tone]
-  return (
-    <button onClick={onClick} className="flex-1 py-2.5 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1" style={t}>
-      {icon}{label}
-    </button>
-  )
-}
-
 export default function AnimalDetail({
   animalId, onClose, onPhoto, onEdit, onCount, onOffFarm,
   onLogVisit, onAddExpense, onAddRevenue, onAllVisits,
@@ -91,7 +82,6 @@ export default function AnimalDetail({
     farmExpenses:        s.farmExpenses,
     plots:               s.plots,
   }))
-  useBackClose(onClose)
 
   const a = livestockMaster.find(l => l.id === animalId)
   if (!a) return null
@@ -136,25 +126,25 @@ export default function AnimalDetail({
           color: money.net >= 0 ? '#8A9A5B' : '#E24B4A', center: true },
       ]
 
-  return (
-    <div className="fixed inset-0 z-[45] flex flex-col animate-fade-in" style={{ background: 'var(--c-bg)' }} data-no-ptr>
-      {/* Top bar */}
-      <div className="shrink-0 flex items-center gap-2 px-2 pb-2 border-b"
-        style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 8px)', borderColor: 'var(--c-border)', background: 'var(--c-nav)' }}>
-        <button onClick={onClose} aria-label="Back" className="w-10 h-10 flex items-center justify-center rounded-full" style={{ color: 'var(--c-text)' }}>
-          <ChevronLeft size={22} />
-        </button>
-        <p className="flex-1 min-w-0 text-[15px] font-semibold truncate" style={{ color: 'var(--c-sub)' }}>{flock ? 'Flock' : pet ? 'Pet' : 'Animal'}</p>
-        {live && (
-          <button onClick={() => onEdit(a)} aria-label="Edit details"
-            className="w-10 h-10 flex items-center justify-center rounded-full" style={{ color: 'var(--c-sub)', background: 'var(--c-ghost)' }}>
-            <Pencil size={16} />
-          </button>
-        )}
-      </div>
+  const logVisit = { label: 'Log Visit', Icon: Stethoscope, onClick: () => onLogVisit(a) }
+  const actions = !live ? [] : flock
+    ? [
+        { label: 'Add Birds',    Icon: Plus,  primary: true, onClick: () => onCount(a, 'add') },
+        { label: 'Remove Birds', Icon: Minus, onClick: () => onCount(a, 'reduce') },
+        logVisit,
+      ]
+    : [
+        { ...logVisit, primary: true },
+        { label: 'Add Expense', Icon: Receipt, onClick: () => onAddExpense(a) },
+        !pet && { label: 'Add Revenue', Icon: TrendingUp, onClick: () => onAddRevenue(a) },
+      ]
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 space-y-5"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)' }}>
+  return (
+    <DetailPage title={animalLabel(a) || 'Flock'} subtitle={what} onClose={onClose}
+      onEdit={live ? () => onEdit(a) : undefined}
+      actions={actions}
+      danger={[live && { label: 'Off Farm — Sold, Died, Rehomed', Icon: Archive, onClick: () => onOffFarm(a) }]}>
+      <div className="space-y-5">
 
         {/* The photo — the point of the page's top half */}
         <button onClick={() => onPhoto(a)} className="relative block w-full rounded-3xl overflow-hidden"
@@ -177,31 +167,18 @@ export default function AnimalDetail({
           )}
         </button>
 
-        {/* Who */}
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-[22px] font-bold leading-tight" style={{ color: 'var(--c-text)' }}>{animalLabel(a) || 'Flock'}</h2>
-            {!live && <Pill status={a.status} />}
-          </div>
-          <p className="text-[13px] mt-0.5" style={{ color: 'var(--c-muted)' }}>{what}</p>
-          {live && health.attention && (
-            <div className="flex items-center gap-1 flex-wrap mt-2"><HealthChips summary={health} /></div>
-          )}
-        </div>
-
-        {flock && live && (
-          <div className="flex gap-2">
-            <Act icon={<Plus size={13} />}  label="Add birds"    onClick={() => onCount(a, 'add')} />
-            <Act icon={<Minus size={13} />} label="Remove birds" tone="warn" onClick={() => onCount(a, 'reduce')} />
+        {/* What is wrong, or where it went — the name is the head's */}
+        {(!live || health.attention) && (
+          <div className="flex items-center gap-1 flex-wrap">
+            {!live ? <Pill status={a.status} /> : <HealthChips summary={health} />}
           </div>
         )}
 
+        {/* Log Visit is the bar's; the section keeps only its history link */}
         <Section title="Health" right={health.visits > 0 && (
-          <button onClick={() => onAllVisits(a)} className="flex items-center text-[12px] font-semibold" style={{ color: '#8A9A5B' }}>
-            All visits<ChevronRight size={14} />
-          </button>
+          <SectionLink onClick={() => onAllVisits(a)}>All Visits<ChevronRight size={14} /></SectionLink>
         )}>
-          <HealthSummary animal={a} summary={health} onLog={live ? () => onLogVisit(a) : undefined} />
+          <HealthSummary animal={a} summary={health} />
           {visits.length > 0 && (
             <div className="rounded-2xl border overflow-hidden divide-y divide-[var(--c-border)]" style={card}>
               {visits.map(h => <VisitRow key={h.id} log={h} framed={false} />)}
@@ -216,14 +193,13 @@ export default function AnimalDetail({
           )}
         </Section>
 
-        <Section title="Money">
+        <Section title="Money" right={flock && live && (
+          <div className="flex items-center gap-3">
+            <SectionLink onClick={() => onAddExpense(a)}><Plus size={13} />Expense</SectionLink>
+            <SectionLink onClick={() => onAddRevenue(a)}><Plus size={13} />Revenue</SectionLink>
+          </div>
+        )}>
           <Cells items={moneyCells} cols={pet ? 3 : 2} />
-          {live && (
-            <div className="flex gap-2">
-              <Act icon={<Receipt size={13} />} label="Add expense" tone="danger" onClick={() => onAddExpense(a)} />
-              {!pet && <Act icon={<TrendingUp size={13} />} label="Add revenue" onClick={() => onAddRevenue(a)} />}
-            </div>
-          )}
           {money.entries.length > 0 && (
             <div className="rounded-2xl border overflow-hidden divide-y divide-[var(--c-border)]" style={card}>
               {money.entries.slice(0, 8).map(e => {
@@ -270,15 +246,7 @@ export default function AnimalDetail({
             )}
           </Section>
         )}
-
-        {live && (
-          <button onClick={() => onOffFarm(a)}
-            className="w-full py-3 rounded-xl border text-[13px] font-semibold flex items-center justify-center gap-1.5"
-            style={{ background: '#E24B4A12', borderColor: '#E24B4A35', color: '#E24B4A' }}>
-            <Archive size={14} />Off farm — sold, died, rehomed
-          </button>
-        )}
       </div>
-    </div>
+    </DetailPage>
   )
 }

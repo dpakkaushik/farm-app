@@ -2,7 +2,7 @@
 // /admin/<slug> (owner, 7 Dec), but the older /admin?tab=Plots form must keep
 // resolving — Field's Add Plot door and the opening-balances checklist use it.
 
-export const ADMIN_TABS = ['Crops', 'Cycles', 'Inventory', 'Manpower', 'Activity', 'Plots', 'Users', 'Buyers', 'Partners']
+export const ADMIN_TABS = ['Crops', 'Cycles', 'Inventory', 'Manpower', 'Activity', 'Plots', 'Users', 'Buyers', 'Vendors', 'Partners']
 
 /** @param {string|undefined} sectionSlug  the :section route param
  *  @param {string} search                 location.search */

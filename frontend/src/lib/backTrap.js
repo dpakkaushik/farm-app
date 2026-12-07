@@ -25,7 +25,7 @@ const depthOf = (state) => state?.[MARKER] || 0
 /**
  * @param {{ pushState: (state:object)=>void, getState: ()=>object|null,
  *           back: ()=>void, onPop: (fn:()=>void)=>()=>void,
- *           schedule?: (fn:()=>void)=>void }} env
+ *           schedule?: (fn:()=>void)=>void, go?: (n:number)=>void }} env
  * @returns {(onClose:()=>void) => () => void} trapBack(onClose) → dispose
  */
 export function createBackTrapper(env) {
@@ -47,13 +47,32 @@ export function createBackTrapper(env) {
   const schedule = env.schedule || ((fn) => setTimeout(fn, 0))
   let parked = null   // { depth } an entry a UI close means to spend, once idle
 
+  // Two overlays closed from the UI in ONE commit — a form saved and the detail
+  // page under it closing with it (Off farm, Sell or scrap). Only the top one
+  // sees its own entry as current; the lower one finds the form's entry still
+  // on top and, alone, would leave its own behind: a dead back press. So the
+  // lower one leaves its depth here, and the top one's spend takes it along.
+  // Either unmount order works: the list is read when the tick fires.
+  let orphans = []    // depths of entries abandoned beneath another's
+
   const spendLater = (depth) => {
     const mine = { depth }
     parked = mine
     schedule(() => {
       if (parked !== mine) return          // an overlay inherited it
       parked = null
-      if (depthOf(env.getState()) === depth) env.back()
+      if (depthOf(env.getState()) !== depth) return
+      orphans = orphans.filter(d => d < depth)
+      // Take each abandoned entry directly beneath, while no open overlay still
+      // stands on it.
+      let count = 1
+      while (orphans.includes(depth - count) && !stack.some(t => t.depth >= depth - count)) {
+        orphans = orphans.filter(d => d !== depth - count)
+        count += 1
+      }
+      if (count === 1) env.back()
+      else if (env.go) env.go(-count)
+      else for (let i = 0; i < count; i++) env.back()
     })
   }
 
@@ -61,6 +80,7 @@ export function createBackTrapper(env) {
     const token = { onClose, popped: false }
     stack.push(token)
     const depth = stack.length
+    token.depth = depth
 
     // Take over the entry a same-tick close parked for us rather than pushing a
     // second one and racing its back().
@@ -93,7 +113,12 @@ export function createBackTrapper(env) {
       // user's next back press look dead. Two cases deliberately skip this: the
       // gesture already spent it, and something navigated while we were open
       // (the marker is gone, and going back would undo that navigation).
-      if (!token.popped && depthOf(env.getState()) === depth) spendLater(depth)
+      if (token.popped) return
+      const current = depthOf(env.getState())
+      if (current === depth) spendLater(depth)
+      // Ours is buried under another overlay's entry that is closing too (or
+      // still open): leave it for that one's spend to take — see `orphans`.
+      else if (current > depth) orphans.push(depth)
     }
   }
 }

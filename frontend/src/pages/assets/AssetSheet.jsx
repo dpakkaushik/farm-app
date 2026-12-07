@@ -1,6 +1,6 @@
-import { ChevronLeft, Pencil, Camera, Trash2, Fuel, Tractor, FileText, History } from 'lucide-react'
+import { Camera, Trash2, Fuel, Tractor, FileText, History } from 'lucide-react'
 import Attachment from '../../components/Attachment'
-import useBackClose from '../../hooks/useBackClose'
+import { DetailPage, DetailSection, FigureStrip, Meter } from '../../components/DetailPage'
 import { BUCKETS } from '../../lib/attachments'
 import { CAT_EMOJI, STATUS_STYLE, StatusPill } from './vocab'
 import { sheetSubline, assetFacts, disposalFacts, isRetired, fmtINR } from './assetFacts'
@@ -8,96 +8,15 @@ import { assetDetail } from '../../lib/resourceValue'
 import { localIsoDate } from '../../lib/harvestWindow'
 import { fmtBillDate } from '../../lib/billdates'
 
-// ── The detail-page shell, shared with Inventory's item page ────────────────
-// Full screen over the register (owner, 7 Dec: "better detail page for the
-// cards"): a back arrow, the name, an optional pencil, a scrolling body and the
-// actions pinned at the foot. z-50 covers the floating nav; the forms it opens
-// render after it in the DOM, and the photo viewer (z-80) and cropper (z-70)
-// sit above. ONE back trap, here.
-export function DetailPage({ title, subtitle, onClose, onEdit, footer, children }) {
-  useBackClose(onClose)
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col animate-fade-in" style={{ background: 'var(--c-bg)' }} data-detail-page>
-      <div className="shrink-0 flex items-center gap-2 px-3 pb-2.5 border-b"
-        style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingTop: 'calc(0.6rem + env(safe-area-inset-top, 0px))' }}>
-        <button onClick={onClose} aria-label="Back"
-          className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full" style={{ color: 'var(--c-sub)' }}>
-          <ChevronLeft size={22} />
-        </button>
-        <div className="flex-1 min-w-0">
-          <p className="text-[16px] font-bold truncate leading-tight" style={{ color: 'var(--c-text)' }}>{title}</p>
-          {subtitle && <p className="text-[12px] truncate" style={{ color: 'var(--c-muted)' }}>{subtitle}</p>}
-        </div>
-        {onEdit && (
-          <button onClick={onEdit} aria-label="Edit" className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full"
-            style={{ color: 'var(--c-sub)', background: 'var(--c-ghost)' }}>
-            <Pencil size={15} />
-          </button>
-        )}
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6 space-y-3">{children}</div>
-      {footer && (
-        <div className="shrink-0 px-4 pt-3 space-y-2 border-t"
-          style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
-          {footer}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** A titled card on a detail page. */
-export function DetailSection({ title, Icon, right, children, pad = true }) {
-  return (
-    <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
-      {title && (
-        <div className="flex items-center gap-2 px-4 pt-3 pb-2">
-          {Icon && <Icon size={14} style={{ color: 'var(--c-muted)' }} />}
-          <p className="flex-1 text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{title}</p>
-          {right}
-        </div>
-      )}
-      <div className={pad ? 'px-4 pb-4' : ''}>{children}</div>
-    </div>
-  )
-}
-
-/** The fused figure strip — the house style for a breakdown inside a card. */
-export function FigureStrip({ cells }) {
-  const list = cells.filter(Boolean)
-  return (
-    <div className="grid gap-px rounded-xl overflow-hidden border"
-      style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))`, background: 'var(--c-border)', borderColor: 'var(--c-border)' }}>
-      {list.map(c => (
-        <div key={c.label} className="px-1.5 py-2 text-center min-w-0" style={{ background: 'var(--c-nav)' }}>
-          <p className="text-[10px] font-semibold uppercase tracking-wide truncate" style={{ color: 'var(--c-faint)' }}>{c.label}</p>
-          <p className="text-[14px] font-bold tabular-nums truncate" style={{ color: c.color || 'var(--c-text)' }}>{c.value}</p>
-          {c.sub && <p className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{c.sub}</p>}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** A bar with an optional tick (the minimum, a life's end). */
-export function Meter({ pct, color, tick }) {
-  return (
-    <div className="relative h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--c-ghost)' }}>
-      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
-      {tick != null && (
-        <div className="absolute top-0 bottom-0 w-0.5" style={{ left: `calc(${tick}% - 1px)`, background: 'var(--c-text)', opacity: 0.55 }} />
-      )}
-    </div>
-  )
-}
-
 const QUICK_STATUS = ['in_use', 'spare', 'under_repair']
 const QUICK_LABEL  = { in_use: 'In use', spare: 'Spare', under_repair: 'Under repair' }
 const yrs = n => `${n} ${n === 1 ? 'yr' : 'yrs'}`
 
 // The record behind a machinery or farm-asset card: the photo large at the top
 // (tap → viewer, or the picker when empty), money and age, status, the record's
-// facts, the machine's fuel and jobs, the bill, and the acts at the foot.
+// facts, the machine's fuel and jobs, the bill. The shell is components/
+// DetailPage: Edit is the head's pencil and nowhere else, Issue Diesel is the
+// bar, Sell or Scrap is the quiet danger row at the end of the scroll.
 //   usage — lib/resourceLogs machineUsage for a machine; null while loading / for assets
 export default function AssetSheet({ item, kind, vendorName, usage, onClose, onEdit, onPhoto, onStatus, onDispose, onIssueDiesel }) {
   const emoji   = CAT_EMOJI[kind === 'machinery' ? item.type : item.category] || (kind === 'machinery' ? '🔧' : '📦')
@@ -108,25 +27,14 @@ export default function AssetSheet({ item, kind, vendorName, usage, onClose, onE
   const status  = STATUS_STYLE[item.status] || STATUS_STYLE.in_use
 
   return (
-    <DetailPage title={item.name} subtitle={sheetSubline(item, kind)} onClose={onClose} onEdit={() => onEdit(item)}
-      footer={<>
-        <div className="flex gap-2">
-          {item.requiresDiesel && !retired && (
-            <button onClick={onIssueDiesel} className="flex-1 btn-secondary flex items-center justify-center gap-1.5">
-              <Fuel size={15} /> Issue diesel
-            </button>
-          )}
-          <button onClick={() => onEdit(item)} className="flex-1 btn-primary flex items-center justify-center gap-1.5">
-            <Pencil size={15} /> Edit
-          </button>
-        </div>
-        {!retired && (
-          <button onClick={() => onDispose(item)}
-            className="w-full py-1.5 text-xs font-semibold flex items-center justify-center gap-1" style={{ color: '#E24B4A' }}>
-            <Trash2 size={12} /> Sell or scrap
-          </button>
-        )}
-      </>}>
+    <DetailPage title={item.name} subtitle={sheetSubline(item, kind)} onClose={onClose}
+      onEdit={() => onEdit(item)}
+      actions={[
+        item.requiresDiesel && !retired && { label: 'Issue Diesel', Icon: Fuel, primary: true, onClick: onIssueDiesel },
+      ]}
+      danger={[
+        !retired && { label: 'Sell or Scrap', Icon: Trash2, onClick: () => onDispose(item) },
+      ]}>
 
       {/* The photo is the record's face. Tap: view (Change / Remove live there) or add. */}
       <button onClick={() => onPhoto(item)} className="relative block w-full" aria-label={item.photoUrl ? 'View photo' : 'Add a photo'}>
@@ -200,7 +108,7 @@ export default function AssetSheet({ item, kind, vendorName, usage, onClose, onE
         </div>
       )}
 
-      {/* The record's facts; a thin one taps through to Edit */}
+      {/* The record's facts; a gap reads "Not set" — the head's pencil fills it */}
       <DetailSection title="Details" right={item.displayId
         ? <span className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--c-faint)' }}>{item.displayId}</span> : null}>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -208,7 +116,7 @@ export default function AssetSheet({ item, kind, vendorName, usage, onClose, onE
             <div key={f.label} className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-faint)' }}>{f.label}</p>
               {f.missing
-                ? <button onClick={() => onEdit(item)} className="text-[13px] font-semibold underline decoration-dotted" style={{ color: 'var(--c-muted)' }}>{f.value}</button>
+                ? <p className="text-[13px] font-semibold" style={{ color: 'var(--c-faint)' }}>{f.value}</p>
                 : <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{f.value}</p>}
             </div>
           ))}

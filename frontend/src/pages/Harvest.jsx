@@ -611,13 +611,13 @@ export default function Harvest() {
             {variety && <CardChip color="#888888">{variety}</CardChip>}
           </>}>
           <ClockBar cycle={cycle} clock={clock} stage={stage} />
-          <button onClick={() => openMillModal(cycle)}
-            className="w-full flex items-center gap-2 text-left text-[12px] text-[var(--c-muted)]">
+          {/* Read-only: the card's pencil is the one door to the mill details */}
+          <div className="w-full flex items-center gap-2 text-[12px] text-[var(--c-muted)]">
             <Factory size={13} className="shrink-0 text-[var(--c-faint)]" />
             {cycle.millName
               ? <span className="truncate">{cycle.millName}{cycle.growerCode ? ` · ${cycle.growerCode}` : ''}</span>
-              : <span className="font-semibold text-[#8A9A5B]">Add mill &amp; grower code</span>}
-          </button>
+              : <span className="text-[var(--c-faint)]">No mill set</span>}
+          </div>
           {supplies.length > 0 ? (
             <>
               <Strip cells={[

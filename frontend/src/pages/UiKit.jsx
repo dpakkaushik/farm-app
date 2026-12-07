@@ -95,9 +95,9 @@ const ITEMS = [
 ]
 const PURCHASES = [
   { id: 'pu1', itemId: 'i1', qty: 40, vendor: 'Ankur Traders', totalCost: 10640, date: d(-9), entryDate: d(-9),
-    billId: 'b1', invoiceNo: '4348', billFileUrl: null, unitPrice: 266 },
+    billId: 'b1', vendorId: 'v1', invoiceNo: '4348', billFileUrl: null, unitPrice: 266 },
   { id: 'pu2', itemId: 'i2', qty: 20, vendor: 'Ankur Traders', totalCost: 27000, date: d(-9), entryDate: d(-9),
-    billId: 'b1', invoiceNo: '4348', billFileUrl: null, unitPrice: 1350 },
+    billId: 'b1', vendorId: 'v1', invoiceNo: '4348', billFileUrl: null, unitPrice: 1350 },
   { id: 'pu3', itemId: 'i4', qty: 250, vendor: 'Kisan Seeds', totalCost: 10500, date: d(-40), entryDate: d(-40),
     billId: null, invoiceNo: '77', unitPrice: 42 },
   { id: 'pu4', itemId: 'i3', qty: 50, vendor: 'Palia Fuels', totalCost: 4700, date: TODAY_STR, entryDate: TODAY_STR,
@@ -331,9 +331,18 @@ const LEDGER = {
     { labourer_id: 'w3', name: 'Harinder', sub_type: 'permanent', status: 'active', opening_balance: 3080, total_earned: 10000, total_advances: 0, total_paid: 10000, balance_due: 3080 },
   ],
   salaryAccrual: [],
-  vendorBalances: [{ vendor_id: 'v1', vendor_name: 'Ankur Traders', balance_due: 66640, opening_balance: 50000, total_purchased: 37640, total_paid: 21000 }],
+  vendorBalances: [
+    { vendor_id: 'v1', vendor_name: 'Ankur Traders', balance_due: 66640, opening_balance: 50000, total_purchased: 37640, total_paid: 21000 },
+    { vendor_id: 'v2', vendor_name: 'Palia Fuels',   balance_due: 0,     opening_balance: 0,     total_purchased: 0,     total_paid: 0 },
+    { vendor_id: 'v3', vendor_name: 'Kisan Seeds',   balance_due: 4200,  opening_balance: 4200,  total_purchased: 0,     total_paid: 0 },
+  ],
   vendorPayments: [{ id: 'vp1', vendor_id: 'v1', amount: 21000, payment_date: d(-60), payment_mode: 'bank_transfer', vendors: { name: 'Ankur Traders' } }],
-  vendorAllocations: [], capitalPurchases: [], ownerCashEntries: [], expensePayments: [], bills: [],
+  // vp1 was paid on account: it settles no bill, so the opening and bill 4348
+  // both stay open and the Pay Vendor modal has two rows to tick.
+  vendorAllocations: [{ id: 'va1', payment_id: 'vp1', target: 'on_account', bill_id: null, amount: 21000 }],
+  capitalPurchases: [], ownerCashEntries: [], expensePayments: [],
+  bills: [{ id: 'b1', vendor_id: 'v1', invoice_number: '4348', bill_date: d(-9), total_amount: 37640 }],
+  loadVendors: async () => {},
 }
 
 const FIXTURE = {
@@ -345,7 +354,7 @@ const FIXTURE = {
   harvestSessions: SESSIONS, sales: SALES,
   mediaItems: MEDIA, regularLabourers: WORKERS, permanentStaff: [],
   buyers: [
-    { id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['paddy', 'wheat'], address: 'Palia Kalan', contact: '98765 43210' },
+    { id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['paddy', 'wheat'], address: 'Palia Kalan', contact: '98765 43210', openingBalance: 12000 },
     { id: 'b2', name: 'Bajaj Hindusthan Sugar Mill', isActive: true, type: 'mill', buys: ['sugarcane'], address: 'Palia', contact: '' },
     { id: 'b3', name: 'Parag Dairy', isActive: true, type: 'dairy', buys: ['dairy'], address: 'Lakhimpur', contact: '05872 123456' },
   ],
@@ -353,7 +362,11 @@ const FIXTURE = {
   // accounts and cashBook come from LEDGER above — its per-account running
   // figures land where Partners read them (ac1 18,405 · ac2 6,000 · ac3 −2,500).
   loadAccountBalances: async () => {},
-  vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true, opening_balance: 50000, opening_balance_date: d(-130) }],
+  vendors: [
+    { id: 'v1', name: 'Ankur Traders', category: 'seed_fertilizer', phone: '98390 11223', address: 'Palia Kalan', credit_days: 30, is_active: true, opening_balance: 50000, opening_balance_date: d(-130) },
+    { id: 'v2', name: 'Palia Fuels',   category: 'fuel',            phone: '',            address: 'Palia',       credit_days: 0,  is_active: true, opening_balance: 0 },
+    { id: 'v3', name: 'Kisan Seeds',   category: 'seed_fertilizer', phone: '05872 22110', address: 'Lakhimpur',   credit_days: 15, is_active: true, opening_balance: 4200, opening_balance_date: d(-130) },
+  ],
   cropResiduals: [],
   // Today's day card: a contract job split over two plots, an advance, a
   // recovery and a salary payment — every money row the card draws.

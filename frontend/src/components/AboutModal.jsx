@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   Mail, Bug, Lightbulb, ChevronDown, LandPlot, Wheat, HardHat, Scale, Tractor, Smartphone,
-  RefreshCw, Info, Sprout,
+  RefreshCw, Info, Sprout, Truck,
 } from 'lucide-react'
 
 // Help & Support — the profile drawer's panel (12th round: "better reimagined
@@ -28,6 +28,7 @@ const HOW_TO = [
   { Icon: Wheat,    q: 'Record a harvest',      a: 'Harvest → the crop\'s card → Record harvest.' },
   { Icon: HardHat,  q: 'Pay a worker',          a: 'People → Salary → the worker\'s card → Pay.' },
   { Icon: Scale,    q: 'Enter opening balances',a: 'Menu → Masters → Opening balances.' },
+  { Icon: Truck,    q: 'Add or edit a vendor',  a: 'Menu → Masters → Vendors. Pay them in Ledger → Money Out → Vendor Khata.' },
   { Icon: Tractor,  q: 'Switch or add a farm',  a: 'Menu → tap the farm under your name.' },
   { Icon: RefreshCw,q: 'See the latest figures',a: 'Pull down at the top of any page.' },
   { Icon: Smartphone, q: 'Back swipe or vibration not working', a: 'Install the newest app build; these need it.' },

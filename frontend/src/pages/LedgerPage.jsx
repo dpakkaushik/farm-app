@@ -37,7 +37,7 @@ import {
 } from 'recharts'
 import {
   Plus, Wallet, AlertCircle, ChevronDown, ChevronRight, ChevronLeft, CheckCircle,
-  Download, Pencil, ArrowLeftRight, Sprout, MapPin, PawPrint, Landmark, Banknote,
+  Download, ArrowLeftRight, Sprout, MapPin, PawPrint, Landmark, Banknote,
 } from 'lucide-react'
 import FormSheet from '../components/FormSheet'
 
@@ -88,7 +88,7 @@ const CATEGORY_LABELS = {
 }
 
 // Seven tabs collapsed to five. Income/Buyer Khata were the same money seen
-// two ways (list vs by-party), as were Expenses/Party Ledger — presenting them
+// two ways (list vs by-party), as were Expenses/Vendor Khata — presenting them
 // as rival tabs is exactly what made "why is it in expense AND the khata?" a
 // question. Each pair is now one tab with a view toggle.
 const TABS = [
@@ -217,11 +217,17 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
     account_id: accounts.find(a => a.is_default)?.id || accounts[0]?.id || '',
   })
   const [saving, setSaving] = useState(false)
+  const [err, setErr]       = useState('')
+  const valid = parseFloat(form.amount) > 0
 
+  // A failed save used to reject with nothing on screen — the sheet just sat
+  // there. Say why, the way Move Money and Pay Vendor do.
   const save = async () => {
-    if (!form.amount || parseFloat(form.amount) <= 0) return
-    setSaving(true)
-    try { await onSave(form); onClose() } finally { setSaving(false) }
+    if (!valid) return
+    setSaving(true); setErr('')
+    try { await onSave(form); onClose() }
+    catch (e) { setErr(e.message || 'Save failed') }
+    finally { setSaving(false) }
   }
 
   return (
@@ -260,7 +266,11 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
         <input type="text" placeholder="e.g. Monthly farm funds" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
-      <button disabled={saving || !form.amount}
+      {err && (
+        <div className="text-[12px] mb-2 px-2 py-1.5 rounded-lg"
+          style={{ background: 'rgba(226,75,74,0.1)', color: '#E24B4A' }}>{err}</div>
+      )}
+      <button disabled={saving || !valid}
         onClick={save}
         className="w-full py-2.5 rounded-xl text-sm font-semibold text-white mt-1 disabled:opacity-50"
         style={{ background: '#8A9A5B' }}>
@@ -613,99 +623,6 @@ function PayExpenseModal({ row, bankName, onClose, onPay }) {
         className="w-full py-2.5 rounded-xl text-sm font-semibold text-white mt-1 disabled:opacity-50"
         style={{ background: '#8A9A5B' }}>
         {saving ? 'Paying…' : `Pay ${fmt(row.amount)}`}
-      </button>
-    </Modal>
-  )
-}
-
-// ── Vendor Modal — add a party, or edit one (incl. its opening balance) ───────
-//
-// Opening balance is the amount already owed on the day the farm started using
-// the app. Ankur's first five bills — ₹67,770 — are on the shop's khata and
-// nowhere the app can reach, and re-entering them as purchases would re-add
-// stock that was consumed months ago. So the money is carried in as one figure
-// and the goods are not. It never touches the P&L: pre-app cost belongs to the
-// crop's opening cost, and counting it here too would double the same spend.
-function VendorModal({ vendor, onClose, onSave }) {
-  const editing = !!vendor
-  // Cosmetic only — the real rule is a trigger in 0026, because the anon key
-  // ships in this bundle and anyone can call PostgREST directly. This just
-  // stops a manager discovering the rule by way of an error message.
-  const amAdmin = isAdmin(getActiveFarmRole())
-  const [form, setForm] = useState({
-    name:        vendor?.name        || '',
-    category:    vendor?.category    || 'other',
-    phone:       vendor?.phone       || '',
-    credit_days: vendor?.credit_days || 0,
-    opening_balance:      vendor?.opening_balance ? String(vendor.opening_balance) : '',
-    opening_balance_date: vendor?.opening_balance_date || '',
-  })
-  const [saving, setSaving] = useState(false)
-  const [err, setErr]       = useState('')
-  const save = async () => {
-    if (!form.name.trim()) return
-    setSaving(true); setErr('')
-    try { await onSave(form); onClose() }
-    catch (e) { setErr(e.message || 'Save failed') }
-    finally { setSaving(false) }
-  }
-  return (
-    <Modal title={editing ? `Edit ${vendor.name}` : 'Add Vendor'} onClose={onClose}>
-      <Field label="Vendor Name">
-        <input type="text" placeholder="e.g. SHARMA SEEDS STORE" className={inputCls} style={inputStyle}
-          value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-      </Field>
-      <Field label="Category">
-        <SelectField className={inputCls} style={inputStyle} value={form.category}
-          onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-          <option value="seed_fertilizer">Seeds / Fertilizer</option>
-          <option value="fuel">Fuel / Petroleum</option>
-          <option value="local_market">Local Market</option>
-          <option value="other">Other</option>
-        </SelectField>
-      </Field>
-      <Field label="Phone (optional)">
-        <input type="tel" className={inputCls} style={inputStyle}
-          value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
-      </Field>
-
-      <div className="mt-1 mb-2 pt-3" style={{ borderTop: '0.5px solid var(--c-border)' }}>
-        <div className="text-[13px] font-semibold mb-0.5" style={{ color: 'var(--c-text)' }}>
-          Opening Balance
-          {!amAdmin && (
-            <span className="ml-1.5 font-normal text-[12px]" style={{ color: '#BA7517' }}>· owner only</span>
-          )}
-        </div>
-        <div className="text-[12px] mb-2" style={{ color: 'var(--c-faint)' }}>
-          Owed to this party before the app. Set once.
-        </div>
-      </div>
-      <Field label="Amount owed (₹)">
-        <input type="number" inputMode="decimal" placeholder={amAdmin ? 'e.g. 55580' : '—'}
-          className={inputCls} style={inputStyle} disabled={!amAdmin}
-          value={form.opening_balance}
-          onChange={e => setForm(f => ({ ...f, opening_balance: e.target.value }))} />
-      </Field>
-      <Field label="As on date">
-        <input type="date" className={inputCls} style={inputStyle} disabled={!amAdmin}
-          value={form.opening_balance_date}
-          onChange={e => setForm(f => ({ ...f, opening_balance_date: e.target.value }))} />
-      </Field>
-      {amAdmin && editing && Number(vendor.opening_balance || 0) !== 0 && (
-        <div className="text-[12px] mb-2 px-2 py-1.5 rounded-lg"
-          style={{ background: 'rgba(186,117,23,0.1)', color: '#BA7517' }}>
-          Change only to correct a mistake — every change is logged against your name.
-        </div>
-      )}
-
-      {err && (
-        <div className="text-[12px] mb-2 px-2 py-1.5 rounded-lg"
-          style={{ background: 'rgba(226,75,74,0.1)', color: '#E24B4A' }}>{err}</div>
-      )}
-      <button disabled={saving || !form.name.trim()} onClick={save}
-        className="w-full py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-        style={{ background: '#8A9A5B' }}>
-        {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Vendor'}
       </button>
     </Modal>
   )
@@ -1315,9 +1232,11 @@ function StatusPill({ status }) {
   )
 }
 
-// ── Tab: Party Ledger (Vendor Khatas) ─────────────────────────────────────────
-function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVendor, onEditVendor, canPay, fy,
+// ── Tab: Vendor Khata ─────────────────────────────────────────────────────────
+// Reads and pays. Adding or editing a vendor lives in Masters → Vendors only.
+function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, canPay, fy,
                      totalDue = 0 }) {
+  const navigate = useNavigate()
   const [activeId, setActiveId] = useState(null) // null = overview list
   const [showHistory, setShowHistory] = useState(false)
   const [histRange, setHistRange] = useState({ from: '', to: '' })  // '' = no bound
@@ -1505,15 +1424,21 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
 
   const dlSuffix = localIsoDate()
 
-  const header = (
+  // Vendors are added and edited in ONE place — Masters → Vendors (owner,
+  // 7 Dec). This button is a door to it, admin-only because /admin is; the
+  // khata itself reads and pays, it never edits a vendor.
+  const amAdmin = isAdmin(getActiveFarmRole())
+  const header = (amAdmin || vendors.length > 0) && (
     <div className="flex items-center gap-2">
-      <button onClick={onAddVendor} className="btn-primary flex-1" style={{ minHeight: 42 }}>
-        <Plus size={15} /> Add Vendor
-      </button>
+      {amAdmin && (
+        <button onClick={() => navigate('/admin/vendors')} className="btn-primary flex-1" style={{ minHeight: 42 }}>
+          <Plus size={15} /> Add Vendor
+        </button>
+      )}
       {vendors.length > 0 && (
         <button title="Download every vendor's khata"
           onClick={() => downloadKhata(vendors, `Vendor-Khatas-${dlSuffix}.xlsx`)}
-          className="btn-secondary" style={{ minHeight: 42 }}>
+          className={amAdmin ? 'btn-secondary' : 'btn-secondary flex-1'} style={{ minHeight: 42 }}>
           <Download size={15} /> Excel
         </button>
       )}
@@ -1541,22 +1466,13 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
               </>} />
             <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
               {overview.map(({ vendor, purchasedFY: pFY, paidFY: yFY, balanceDue }) => (
-                <div key={vendor.id} className="flex items-center border-b last:border-b-0" style={{ borderColor: 'var(--c-border)' }}>
-                  <div className="flex-1 min-w-0">
-                    <ListRow onClick={() => setActiveId(vendor.id)}
-                      lead={<IconTile emoji={(vendor.name || '?').trim().charAt(0).toUpperCase()} color="#BA7517" size={30} />}
-                      title={vendor.name}
-                      meta={[`Bought ${fmt(pFY)}`, `Paid ${fmt(yFY)}`,
-                        openingOf(vendor) !== 0 ? `Opening ${fmt(openingOf(vendor))}` : null].filter(Boolean).join(' · ')}
-                      amount={fmt(balanceDue)}
-                      amountColor={balanceDue > 0 ? '#E24B4A' : '#8A9A5B'} />
-                  </div>
-                  <button title="Edit party / set opening balance"
-                    onClick={() => onEditVendor(vendor)}
-                    className="row-btn mr-2" style={{ background: 'transparent', color: 'var(--c-faint)', padding: 0 }}>
-                    <Pencil size={14} />
-                  </button>
-                </div>
+                <ListRow key={vendor.id} onClick={() => setActiveId(vendor.id)}
+                  lead={<IconTile emoji={(vendor.name || '?').trim().charAt(0).toUpperCase()} color="#BA7517" size={30} />}
+                  title={vendor.name}
+                  meta={[`Bought ${fmt(pFY)}`, `Paid ${fmt(yFY)}`,
+                    openingOf(vendor) !== 0 ? `Opening ${fmt(openingOf(vendor))}` : null].filter(Boolean).join(' · ')}
+                  amount={fmt(balanceDue)}
+                  amountColor={balanceDue > 0 ? '#E24B4A' : '#8A9A5B'} />
               ))}
             </div>
           </Card>
@@ -1571,9 +1487,6 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
       <div className="flex items-center gap-2">
         <button onClick={() => setActiveId(null)} className="row-btn" style={{ paddingLeft: 6 }}>
           <ChevronLeft size={15} /> All Vendors
-        </button>
-        <button onClick={() => onEditVendor(activeVendor)} className="row-btn">
-          <Pencil size={13} /> {openingOf(activeVendor) !== 0 ? 'Edit' : 'Opening Balance'}
         </button>
         <button title={`Download ${activeVendor.name}'s khata`}
           onClick={() => downloadKhata([activeVendor],
@@ -1751,8 +1664,8 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
     return [cycle.plotLabel, crop?.name].filter(Boolean).join(' — ') || null
   }
 
-  // Every registered buyer appears even with zero sales (mirrors Party
-  // Ledger, which lists every vendor regardless of purchase history).
+  // Every registered buyer appears even with zero sales (mirrors Vendor
+  // Khata, which lists every vendor regardless of purchase history).
   // Free-text buyers (e.g. "Local Market") only appear once they have a
   // sale, grouped by the typed name since they have no master record.
   // opening = what they already owed at go-live, with no sale behind it. Carried
@@ -1804,7 +1717,9 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
       - receiptsTotal(active)
     : 0
 
-  const header = (
+  // A door to Masters → Buyers, the one place a buyer is added or edited.
+  // /admin is admin-only, so a manager would be bounced to /field — hide it.
+  const header = isAdmin(getActiveFarmRole()) && (
     <button onClick={() => navigate('/admin/buyers')} className="btn-primary w-full" style={{ minHeight: 42 }}>
       <Plus size={15} /> Add Buyer
     </button>
@@ -1956,8 +1871,11 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
   })
   const [saving, setSaving] = useState(false)
   const [err, setErr]       = useState('')
+  // writeCashEntry silently skips an amount ≤ 0, so a "-500" used to close the
+  // sheet as if saved while nothing was written. Refuse it here instead.
+  const valid = parseFloat(form.amount) > 0
   const save = async () => {
-    if (!form.amount || saving) return
+    if (!valid || saving) return
     setSaving(true); setErr('')
     try { await onSave(form) }
     catch (e) { setErr(e.message || 'Save failed'); setSaving(false) }
@@ -1993,7 +1911,7 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
         <input type="text" className={inputCls} style={inputStyle}
           value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
-      <button disabled={saving || !form.amount} onClick={save}
+      <button disabled={saving || !valid} onClick={save}
         className="w-full py-2.5 rounded-xl text-sm font-semibold text-white mt-1 disabled:opacity-50"
         style={{ background: '#8A9A5B' }}>
         {saving ? 'Saving…' : 'Record Receipt'}
@@ -2004,7 +1922,7 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
 
 // ── Tab: Expense Accounts ─────────────────────────────────────────────────────
 // One rule decides where anything is paid: whoever has a khata is settled in the
-// khata (vendors → Party Ledger, staff/regular workers → Labour → Salary); only
+// khata (vendors → Vendor Khata, staff/regular workers → Labour → Salary); only
 // khata-less entries (outside labour, general expenses) are paid on the row here.
 //
 // That rule used to be written out as a sentence under every group heading, and
@@ -2013,7 +1931,7 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
 // explanation?" So the sentences are gone and the rule is expressed as the
 // button itself: one door per group, at the foot of the entries it settles.
 const GROUP_PAY_DOOR = {
-  vendor_purchase: 'Pay In Party Khata',
+  vendor_purchase: 'Pay In Vendor Khata',
   salary:          'Pay In Manpower',
 }
 
@@ -2457,7 +2375,7 @@ export default function LedgerPage() {
     harvestSessions, cropCycles, cropMaster, purchases, inventoryMaster,
     incomeLedger, expenseLedger, monthlySummary: monthlySummaryAll, livestockPnl, cropPnl,
     cropResiduals, recordResidualSale,
-    loadLedgerData, addOwnerCashEntry, addVendorPayment, addVendor, updateVendor,
+    loadLedgerData, addOwnerCashEntry, addVendorPayment,
     markLabourGroupPaid, addExpensePayment, salaryDues, salaryPayments, salaryAccrual,
     advances, labourLogs,
     accounts, recordTransfer, capitalPurchases,
@@ -2476,7 +2394,7 @@ export default function LedgerPage() {
   const [params] = useSearchParams()
   const [tab, setTab] = useState(() => TABS.some(x => x.id === params.get('tab')) ? params.get('tab') : 'summary')
   // Which face of the paired tabs is showing: the flow (sales/expenses) or the
-  // parties behind it (buyer khata / party khata).
+  // parties behind it (buyer khata / vendor khata).
   const [cashBookView, setCashBookView] = useState('entries')
   const [moneyInView,  setMoneyInView]  = useState('sales')
   const [moneyOutView, setMoneyOutView] = useState('expenses')
@@ -2496,8 +2414,6 @@ export default function LedgerPage() {
   const [showAddCash, setShowAddCash] = useState(false)
   const [showMoveMoney, setShowMoveMoney] = useState(false)
   const [showPayVendor, setShowPayVendor] = useState(false)
-  const [showAddVendor, setShowAddVendor] = useState(false)
-  const [editVendor,    setEditVendor]    = useState(null)
   const [payRow,        setPayRow]        = useState(null)   // expense row being settled
 
   useEffect(() => {
@@ -2976,15 +2892,13 @@ export default function LedgerPage() {
         {tab === 'moneyout' && moneyOutView === 'parties' && (
           <>
             <ViewToggle value={moneyOutView} onChange={setMoneyOutView}
-              options={[['expenses', 'Expenses'], ['parties', 'Party Khata']]} />
+              options={[['expenses', 'Expenses'], ['parties', 'Vendor Khata']]} />
             <VendorTab
               totalDue={totalVendorDues}
               vendors={vendors}
               selectedVendor={selectedVendor}
               setSelectedVendor={setSelectedVendor}
               onPay={() => setShowPayVendor(true)}
-              onAddVendor={() => setShowAddVendor(true)}
-              onEditVendor={setEditVendor}
               canPay={canManage}
               fy={fy}
             />
@@ -2993,7 +2907,7 @@ export default function LedgerPage() {
         {tab === 'moneyout' && moneyOutView === 'expenses' && (
           <>
           <ViewToggle value={moneyOutView} onChange={setMoneyOutView}
-            options={[['expenses', 'Expenses'], ['parties', 'Party Khata']]} />
+            options={[['expenses', 'Expenses'], ['parties', 'Vendor Khata']]} />
           <ExpensesTab
             expenseLedger={expenseLedgerFY} vendorPayments={vendorPaymentsFY}
             salaryRows={salaryRows}
@@ -3044,11 +2958,6 @@ export default function LedgerPage() {
       {showAddCash    && <AddCashModal   accounts={accounts} onClose={() => setShowAddCash(false)} onSave={addOwnerCashEntry} />}
       {showMoveMoney  && <MoveMoneyModal accounts={accounts} onClose={() => setShowMoveMoney(false)} onSave={recordTransfer} />}
       {showPayVendor  && <PayVendorModal vendors={vendors} selectedVendor={selectedVendor} onClose={() => setShowPayVendor(false)} onSave={addVendorPayment} />}
-      {showAddVendor  && <VendorModal onClose={() => setShowAddVendor(false)} onSave={addVendor} />}
-      {editVendor     && (
-        <VendorModal vendor={editVendor} onClose={() => setEditVendor(null)}
-          onSave={(form) => updateVendor(editVendor.id, form)} />
-      )}
     </div>
   )
 }

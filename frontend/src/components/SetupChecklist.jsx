@@ -92,7 +92,9 @@ export default function SetupChecklist({ sheetOnly = false }) {
   // Standing crops live in ONE place — the Cycles master (create with pre-app
   // spend, or edit it on existing cycles). This just takes the owner there.
   const goCycles  = () => { close(); navigate('/admin?tab=Cycles') }
-  const goLedger  = () => { close(); navigate('/ledger') }
+  // A shop's opening balance is set where vendors are edited — Masters → Vendors
+  // (7 Dec: one edit door). The Ledger's khata no longer edits a vendor.
+  const goLedger  = () => { close(); navigate('/admin/vendors') }
   // The opening-balance editor lives in the Manpower master, not the Labour
   // screen — Labour only displays the figure.
   const goLabour  = () => { close(); navigate('/admin?tab=Manpower') }
@@ -250,7 +252,7 @@ function MenuView({ done, goLiveDate, onPick, onCycles, onLedger, onLabour, onGo
     { key: 'cash',    Icon: Wallet,  done: done.cash,    title: 'Cash & bank',     go: () => onPick('cash') },
     { key: 'stock',   Icon: Package, done: done.stock,   title: 'Stock in store',  go: () => onPick('stock') },
     { key: 'buyers',  Icon: Truck,   done: done.buyers,  title: 'Buyers owe you',  go: () => onPick('buyers') },
-    { key: 'parties', Icon: Store,   done: done.parties, title: 'You owe shops',   where: 'Ledger',   go: onLedger },
+    { key: 'parties', Icon: Store,   done: done.parties, title: 'You owe shops',   where: 'Vendors',  go: onLedger },
     { key: 'labour',  Icon: Users,   done: done.labour,  title: 'Worker balances', where: 'Manpower', go: onLabour },
     { key: 'crops',   Icon: Sprout,  done: done.crops,   title: 'Standing crops',  where: 'Cycles',   go: onCycles },
   ]

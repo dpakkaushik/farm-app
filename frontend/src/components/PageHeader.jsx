@@ -1,7 +1,7 @@
 import {
   Package, Users, PawPrint, TreePine, Wheat, BookOpen, Sun, Images, LandPlot, Sprout, RefreshCw,
   HardHat, Boxes, ListChecks, Handshake, Landmark, UsersRound, Shield, RotateCcw, LayoutDashboard,
-  Dog, Bird, Beef, LifeBuoy,
+  Dog, Bird, Beef, LifeBuoy, Truck,
 } from 'lucide-react'
 
 // The one page heading for every page (owner, 7 Dec: "all left panel pages to
@@ -20,7 +20,7 @@ const TITLE_ICONS = {
   Resources: Package, Manpower: HardHat, People: Users, Livestock: PawPrint, Herd: Beef,
   Animals: Beef, Birds: Bird, Pets: Dog, Trees: TreePine, Harvest: Wheat, Ledger: BookOpen,
   Media: Images, Plots: LandPlot, Crops: Sprout, Cycles: RefreshCw, Inventory: Boxes,
-  Activity: ListChecks, Buyers: Handshake, Partners: Landmark, Users: UsersRound,
+  Activity: ListChecks, Buyers: Handshake, Vendors: Truck, Partners: Landmark, Users: UsersRound,
   'Super admin': Shield, 'Go-live reset': RotateCcw, Overview: LayoutDashboard,
   'Help & Support': LifeBuoy,
 }

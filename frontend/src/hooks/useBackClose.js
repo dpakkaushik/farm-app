@@ -7,6 +7,8 @@ const trapBack = createBackTrapper({
   pushState: (state) => window.history.pushState(state, ''),
   getState:  () => window.history.state,
   back:      () => window.history.back(),
+  // Two entries at once, when a form and the page under it close together.
+  go:        (n) => window.history.go(n),
   // A UI close defers its back() by a tick so an overlay opening in the same
   // React commit can inherit the parked entry instead of racing it. See
   // lib/backTrap.js — firing it inline is what made every drawer row (Manage

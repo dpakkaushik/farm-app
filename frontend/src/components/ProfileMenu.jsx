@@ -4,7 +4,7 @@ import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
   LogOut, LifeBuoy, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
   LandPlot, Handshake, Tractor, UsersRound, Check, TreePine, Pencil, Plus,
-  HardHat, Boxes, ListChecks, Landmark, Scale,
+  HardHat, Boxes, ListChecks, Landmark, Scale, Truck,
 } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
@@ -64,6 +64,7 @@ const MASTER_SECTIONS = [
   ] },
   { title: 'Money', color: '#2AB5B5', items: [
     { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
+    { group: 'vendors',   label: 'Vendors',   Icon: Truck     },
     { group: 'partners',  label: 'Partners',  Icon: Landmark  },
     { action: 'opening',  label: 'Opening Balances', Icon: Scale },
   ] },
@@ -248,8 +249,8 @@ export default function ProfileMenu() {
   return (
     <div ref={ref}>
       <button onClick={() => (open ? close() : setOpen(true))} aria-label="Open menu"
-        className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden"
-        style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
+        className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-base shrink-0 overflow-hidden"
+        style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', boxShadow: '0 0 0 2px rgba(255,255,255,0.35)' }}>
         {profile?.avatar_url
           ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
           : initial}

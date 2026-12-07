@@ -26,7 +26,9 @@ import {
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
 const THUMB = 68
 
-export default function AnimalsTab({ animals, closed, face, onEdit, onCount, onPhoto, onAdd, onOpen, onLogVisit }) {
+// No pencil on these cards: an animal has a detail page, and its head's pencil
+// is the one place it is edited.
+export default function AnimalsTab({ animals, closed, face, onCount, onPhoto, onAdd, onOpen, onLogVisit }) {
   const { farmExpenses, livestockHealthLogs } = useAppStore(s => ({
     farmExpenses:        s.farmExpenses,
     livestockHealthLogs: s.livestockHealthLogs,
@@ -81,7 +83,6 @@ export default function AnimalsTab({ animals, closed, face, onEdit, onCount, onP
       <RegisterCard key={l.id} id={`ls-${l.id}`}
         thumb={thumb(l)}
         title={l.name || l.tagId}
-        onEdit={() => onEdit(l)}
         onClick={() => onOpen(l)}
         borderColor={borderFor(l)}
         subline={[cap(l.species || 'Buffalo'), l.breed, cap(l.gender)].filter(Boolean).join(' · ')}
@@ -100,7 +101,6 @@ export default function AnimalsTab({ animals, closed, face, onEdit, onCount, onP
     <RegisterCard key={l.id} id={`ls-${l.id}`}
       thumb={thumb(l)}
       title={l.name || 'Flock'}
-      onEdit={() => onEdit(l)}
       onClick={() => onOpen(l)}
       borderColor={borderFor(l)}
       subline={cap(l.species || 'Poultry')}

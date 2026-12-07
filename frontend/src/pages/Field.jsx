@@ -895,7 +895,7 @@ function PlotDetailPanel({ plot, trees, stock, onClose }) {
             style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}><X size={17}/></button>
         </div>
 
-        <div className="overflow-y-auto px-4 pt-3.5 pb-5 space-y-3">
+        <div className="min-h-0 overflow-y-auto px-4 pt-3.5 pb-4 space-y-3">
           {cycles.length === 0 ? (
             <div className="flex items-center gap-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
               <span className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--c-ghost)' }}>
@@ -930,18 +930,21 @@ function PlotDetailPanel({ plot, trees, stock, onClose }) {
             </Section>
           )}
 
-          {/* Photos and, when the plot says it is due, Harvest. Log Work and Issue
-              Inputs stay GONE (his 27 Aug ask) — this sheet is for reading. */}
-          <div className="flex gap-2 pt-1">
-            <button onClick={() => navigate(`/media?plot=${plot.id}`)} className="flex-1 btn-secondary flex items-center justify-center gap-2">
-              <Images size={16}/> Photos
+        </div>
+
+        {/* Photos and, when the plot says it is due, Harvest — pinned at the foot
+            like every detail page's bar, so they never scroll away. Log Work and
+            Issue Inputs stay GONE (his 27 Aug ask) — this sheet is for reading. */}
+        <div className="shrink-0 flex gap-2 px-4 pt-3 border-t" data-plot-actions
+          style={{ borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
+          <button onClick={() => navigate(`/media?plot=${plot.id}`)} className={`flex-1 ${isReady ? 'btn-secondary' : 'btn-primary'}`}>
+            <Images size={16}/> Photos
+          </button>
+          {isReady && (
+            <button onClick={() => navigate('/harvest')} className="flex-1 btn-primary">
+              <Wheat size={16}/> Harvest
             </button>
-            {isReady && (
-              <button onClick={() => navigate('/harvest')} className="flex-1 btn-primary flex items-center justify-center gap-2">
-                <Wheat size={16}/> Harvest
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </>

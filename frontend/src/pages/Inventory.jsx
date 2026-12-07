@@ -13,7 +13,7 @@ import {
   inventoryFacts, groupBills, groupByPeriod, logTotals, periodBounds, inBounds,
   LOG_PERIODS, ISSUE_STAGE_QUICK, PURCHASE_CAT_QUICK, monthLabel, monthOf, itemDetail,
 } from '../lib/resourceLogs'
-import { DetailPage, DetailSection, FigureStrip, Meter } from './assets/AssetSheet'
+import { DetailPage, DetailSection, FigureStrip, Meter } from '../components/DetailPage'
 import { localIsoDate } from '../lib/harvestWindow'
 import AddButton from '../components/AddButton'
 import StatGrid from '../components/StatGrid'
@@ -426,7 +426,7 @@ export default function Inventory() {
                     <input className="finput mt-1.5" placeholder="Shop name"
                       value={billMeta.vendor} onChange={e => bm('vendor', e.target.value)} />
                     <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--c-faint)' }}>
-                      Added to your parties, so this bill shows as money owed to them.
+                      Added to your vendors, so this bill shows as money owed to them.
                     </p>
                   </>
                 )}
@@ -680,7 +680,7 @@ export default function Inventory() {
 
       {/* ── EDIT ITEM (from its page) — the same fields as Masters → Inventory ── */}
       {editItem && (
-        <FormSheet title="Edit item" subtitle={editItem.name} onClose={() => { if (!saving) setEditItem(null) }}>
+        <FormSheet title="Edit Item" subtitle={editItem.name} onClose={() => { if (!saving) setEditItem(null) }}>
           <FRow label="Name">
             <input className="finput" value={editItem.name || ''} onChange={e => setEditItem(p => ({ ...p, name: e.target.value }))} />
           </FRow>
@@ -745,12 +745,10 @@ function ItemPage({ item, purchases, issues, plots, onClose, onIssue, onBuy, onE
 
   return (
     <DetailPage title={item.name} subtitle={`${CAT_LABEL[item.category] || 'Other'} · per ${unit}`} onClose={onClose} onEdit={onEdit}
-      footer={
-        <div className="flex gap-2">
-          <button onClick={onBuy} className="flex-1 btn-secondary"><ShoppingCart size={15} /> Buy</button>
-          <button onClick={onIssue} disabled={lv.stock <= 0} className="flex-[1.6] btn-primary"><ArrowRightLeft size={15} /> Issue to plot</button>
-        </div>
-      }>
+      actions={[
+        { label: 'Buy', Icon: ShoppingCart, onClick: onBuy },
+        { label: 'Issue To Plot', Icon: ArrowRightLeft, primary: true, onClick: onIssue, disabled: lv.stock <= 0 },
+      ]}>
 
       {/* The shelf, large, against its minimum */}
       <div className="rounded-2xl border p-4" style={{ background: 'var(--c-nav)', borderColor: lv.state === 'ok' ? 'var(--c-border)' : `${tone}59` }}>

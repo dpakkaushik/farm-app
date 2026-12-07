@@ -142,9 +142,12 @@ export default function App() {
 
       {/* Top bar — the profile drawer on the left, the light/dark switch on
           the right (owner, 7 Dec). Everything else lives in the drawer. */}
-      <div className="shrink-0 flex items-center justify-between px-3 py-1.5 border-b"
-        style={{ background: '#8A9A5B', borderColor: 'rgba(255,255,255,0.15)',
-                 paddingTop: 'calc(0.375rem + env(safe-area-inset-top, 0px))' }}>
+      {/* Taller, with squircle corners curving in from the sides at its foot
+          (owner, 7 Dec). `corner-shape: squircle` smooths the curve where the
+          WebView supports it; elsewhere it is a plain 28px round. */}
+      <div className="top-bar shrink-0 relative z-10 flex items-center justify-between px-4 pb-2.5"
+        style={{ background: '#8A9A5B',
+                 paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))' }}>
         <ProfileMenu />
         <ThemeToggle />
       </div>

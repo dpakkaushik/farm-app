@@ -178,4 +178,44 @@ describe('createBackTrapper', () => {
     expect(b.exited()).toBe(false)        // the gesture closed the modal, not the app
     expect(b.depth()).toBe(1)
   })
+
+  // ── A form and the page under it, closed in one commit ────────────────────
+  // Off farm on an animal's page saves the form AND closes the page. The page
+  // found the form's entry on top, so it used to leave its own behind — the
+  // next back press did nothing.
+  for (const order of ['page first', 'form first']) {
+    it(`spends both entries when a form and its page close together (${order})`, () => {
+      const b = fakeBrowser()
+      const trap = createBackTrapper(b.env)
+      const disposePage = trap(() => {})
+      const disposeForm = trap(() => {})
+      expect(b.depth()).toBe(3)
+
+      if (order === 'page first') { disposePage(); disposeForm() }
+      else                        { disposeForm(); disposePage() }
+      b.runTimers()
+
+      expect(b.depth()).toBe(1)
+      expect(b.backs()).toBe(2)
+      b.press()
+      expect(b.exited()).toBe(true)        // the next press leaves — no dead press
+    })
+  }
+
+  it('does not spend an open overlay when the one beneath it closes', () => {
+    const b = fakeBrowser()
+    const trap = createBackTrapper(b.env)
+    let topClosed = 0
+    const disposePage = trap(() => {})
+    const disposeTop  = trap(() => { topClosed += 1 })
+
+    disposePage()                           // the page goes, the viewer stays
+    b.runTimers()
+    expect(b.backs()).toBe(0)
+    expect(topClosed).toBe(0)
+
+    disposeTop()                            // then the viewer: both entries go
+    b.runTimers()
+    expect(b.depth()).toBe(1)
+  })
 })

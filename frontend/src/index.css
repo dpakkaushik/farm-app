@@ -272,3 +272,13 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
    <button> itself: whole cards and list rows are buttons too, and their
    descriptions ("2 bags @ ₹266") must stay as written. */
 .btn-primary, .btn-secondary, .head-btn, .row-btn, .card-act { text-transform: capitalize; }
+/* The app's top bar: taller, bottom corners a squircle that curves in from the
+   sides (owner, 7 Dec). corner-shape is progressive — a WebView without it
+   draws the same 28px as a plain round corner. */
+.top-bar {
+  border-bottom-left-radius: 28px;
+  border-bottom-right-radius: 28px;
+  corner-shape: squircle;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+  min-height: 60px;
+}

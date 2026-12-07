@@ -2850,6 +2850,7 @@ const useAppStore = create((set, get) => ({
       name:        patch.name.trim(),
       category:    patch.category || 'other',
       phone:       patch.phone || null,
+      address:     patch.address || null,
       credit_days: parseInt(patch.credit_days) || 0,
       opening_balance:      parseFloat(patch.opening_balance) || 0,
       opening_balance_date: patch.opening_balance_date || null,
@@ -2862,6 +2863,35 @@ const useAppStore = create((set, get) => ({
       vendorBalances: balances || s.vendorBalances,
     }))
     return data
+  },
+
+  // The Vendors master needs the parties and what each is owed without the
+  // whole Ledger load behind it. Balances are kept to this farm's vendors.
+  loadVendors: async () => {
+    const farmId = getFarmId()
+    if (!farmId) return
+    const [{ data: list, error }, { data: balances }] = await Promise.all([
+      supabase.from('vendors').select('*').eq('farm_id', farmId).order('name'),
+      supabase.from('v_vendor_balances').select('*'),
+    ])
+    if (error || !list) return
+    const ids = new Set(list.map(v => v.id))
+    set({ vendors: list, vendorBalances: (balances || []).filter(b => ids.has(b.vendor_id)) })
+  },
+
+  // Only a vendor nothing points at can go: bills and payments reference it
+  // (vendor_payments is ON DELETE RESTRICT), and deleting the party would
+  // orphan the money owed. Postgres refuses with 23503 — said in words here.
+  deleteVendor: async (id) => {
+    const { error } = await supabase.from('vendors').delete().eq('id', id)
+    if (error) {
+      if (error.code === '23503') throw new Error('This vendor has bills or payments — it cannot be deleted')
+      throw error
+    }
+    set(s => ({
+      vendors:        s.vendors.filter(v => v.id !== id),
+      vendorBalances: s.vendorBalances.filter(b => b.vendor_id !== id),
+    }))
   },
 
   addOwnerCashEntry: async (entry) => {

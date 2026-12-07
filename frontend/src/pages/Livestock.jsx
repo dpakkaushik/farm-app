@@ -171,6 +171,9 @@ export default function Livestock() {
       }
       showToast(`${animalLabel(closeModal)} marked off farm`)
       setCloseModal(null)
+      // Its page would go on showing a working animal's acts and health — the
+      // record is closed, so the page closes with it.
+      if (detailId === closeModal.id) setDetailId(null)
     } catch (e) { showToast('Failed: ' + e.message, 'error') }
     setSaving(false)
   }
@@ -269,7 +272,6 @@ export default function Livestock() {
             animals={groupActive}
             closed={groupClosed}
             face={face}
-            onEdit={setEditModal}
             onCount={(animal, changeType) => setCountModal({ animal, changeType })}
             onPhoto={handlePhotoClick}
             onAdd={() => setAddModal(true)}
