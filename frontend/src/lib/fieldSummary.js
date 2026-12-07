@@ -64,3 +64,50 @@ export function divideGroups(groups = []) {
     growing: groups.filter(g => g.stage === 'growing'),
   }
 }
+
+// ── Trees on one plot (owner, 7 Dec: "clicking on plot should show tree details
+// properly with icons and position") ─────────────────────────────────────────
+//
+// One row per species: its icon, its count, and WHERE on the plot — inside it,
+// or along which boundary sides. A boundary planting with several sides spreads
+// its count over them evenly only for the diagram; the row's count is the
+// planting's own, never invented per side.
+
+export const TREE_SIDES = ['north', 'east', 'south', 'west']
+
+export function treesOnPlot(plantings = [], species = [], plotId, iconOf = () => '🌳') {
+  const byId = Object.fromEntries(species.map(s => [s.id, s]))
+  const rows = {}
+  for (const p of plantings) {
+    if (p.plotId !== plotId || !(p.count > 0)) continue
+    const sp = byId[p.speciesId]
+    const r = rows[p.speciesId] || (rows[p.speciesId] = {
+      id: p.speciesId,
+      name: sp?.nameEn || sp?.nameLocal || 'Tree',
+      local: sp?.nameEn && sp?.nameLocal && sp.nameLocal !== sp.nameEn ? sp.nameLocal : null,
+      emoji: iconOf(sp || {}),
+      purpose: sp?.purpose === 'timber' ? 'timber' : 'fruit',
+      count: 0, inside: 0, sides: [], plantedOn: null,
+    })
+    r.count += p.count
+    const sides = (p.boundarySides || []).filter(s => TREE_SIDES.includes(s))
+    if (p.locationType === 'boundary' && sides.length) {
+      for (const s of sides) if (!r.sides.includes(s)) r.sides.push(s)
+    } else {
+      r.inside += p.count
+    }
+    if (p.plantedOn && (!r.plantedOn || p.plantedOn < r.plantedOn)) r.plantedOn = p.plantedOn
+  }
+  return Object.values(rows)
+    .map(r => ({ ...r, sides: TREE_SIDES.filter(s => r.sides.includes(s)) }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+/** "Inside" · "North & east edge" · "Inside · west edge" */
+export function treePosition(row) {
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1)
+  const edge = row.sides.length === 4 ? 'All edges'
+    : row.sides.length ? `${row.sides.map((s, i) => i ? s : cap(s)).join(' & ')} edge` : ''
+  if (row.inside > 0 && edge) return `Inside · ${edge.toLowerCase()}`
+  return edge || 'Inside'
+}

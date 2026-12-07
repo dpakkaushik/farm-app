@@ -49,10 +49,11 @@ const sq = (lng, lat, w = 0.0012, h = 0.0009) => ({
   point_c_lng: lng + w, point_c_lat: lat, point_d_lng: lng, point_d_lat: lat,
 })
 const PLOTS = [
-  { id: 'p1', name: 'Plot E1', area_acres: 4.5, ...sq(80.4840, 28.5070) },
-  { id: 'p2', name: 'Plot F',  area_acres: 6,   ...sq(80.4855, 28.5070) },
-  { id: 'p3', name: 'Back field', area_acres: 3.2, ...sq(80.4840, 28.5058) },
-  { id: 'p4', name: 'Plot K',  area_acres: 2.4, ...sq(80.4855, 28.5058) },
+  { id: 'p1', name: 'Plot E1', area_acres: 4.5, soil_type: 'loamy', water_source: 'borewell', ...sq(80.4840, 28.5070) },
+  { id: 'p2', name: 'Plot F',  area_acres: 6,   soil_type: 'clay',  water_source: 'canal',    ...sq(80.4855, 28.5070, 0.0016, 0.0011) },
+  { id: 'p3', name: 'Back field', area_acres: 3.2, soil_type: 'sandy', water_source: 'borewell', ...sq(80.4840, 28.5058) },
+  { id: 'p4', name: 'Plot K',  area_acres: 2.4, soil_type: 'loamy', water_source: 'rainfed',  ...sq(80.4855, 28.5058) },
+  { id: 'p5', name: 'New corner', area_acres: 1.5, soil_type: 'loamy', water_source: 'borewell' },
 ]
 
 const CROPS = [
@@ -114,11 +115,12 @@ const ASSETS = [
 ]
 
 const ACTIVITY_TYPES = [
-  { id: 'at1', name: 'irrigation', label: 'Irrigation',  emoji: '💧' },
-  { id: 'at2', name: 'weeding',    label: 'Weeding',     emoji: '🌿' },
-  { id: 'at3', name: 'fertilizer', label: 'Fertilizer',  emoji: '🧪' },
-  { id: 'at4', name: 'ploughing',  label: 'Ploughing',   emoji: '🚜' },
-  { id: 'at5', name: 'events',     label: 'Events',      emoji: '📅' },
+  { id: 'at1', name: 'irrigation', label: 'Irrigation',  emoji: '💧', isSystem: true },
+  { id: 'at2', name: 'weeding',    label: 'Weeding',     emoji: '🌿', isSystem: true },
+  { id: 'at3', name: 'fertilizer', label: 'Fertilizer',  emoji: '🧪', isSystem: true },
+  { id: 'at4', name: 'ploughing',  label: 'Ploughing',   emoji: '🚜', isSystem: true },
+  { id: 'at5', name: 'events',     label: 'Events',      emoji: '📅', isSystem: true },
+  { id: 'at6', name: 'levelling',  label: 'Land levelling', emoji: '🪣', isSystem: false },
 ]
 const ACTIVITIES = [
   { id: 'ac1', plotId: 'p1', plotLabel: 'Plot E1', type: 'irrigation', date: TODAY_STR, notes: '',
@@ -165,11 +167,15 @@ const TREES = {
     { id: 'ts1', nameLocal: 'Aam', nameEn: 'Mango', purpose: 'fruit', notes: '', photoPath: null, photoUrl: null },
     { id: 'ts2', nameLocal: 'Amrood', nameEn: 'Guava', purpose: 'fruit', notes: '', photoPath: null, photoUrl: null },
     { id: 'ts3', nameLocal: 'Sheesham', nameEn: 'Indian rosewood', purpose: 'timber', notes: '', photoPath: null, photoUrl: null },
+    { id: 'ts4', nameLocal: 'सफेदा', nameEn: 'Safeda', purpose: 'timber', notes: '', photoPath: null, photoUrl: null },
+    { id: 'ts5', nameLocal: 'Nimbu', nameEn: 'Lemon', purpose: 'fruit', notes: '', photoPath: null, photoUrl: null },
   ],
   plantings: [
     { id: 'tp1', speciesId: 'ts1', plantedOn: '2019-07-01', locationType: 'plot', plotId: 'p1', plotName: 'Plot E1', boundarySides: [], geoPoints: null, count: 42, notes: '' },
     { id: 'tp2', speciesId: 'ts2', plantedOn: null, locationType: 'boundary', plotId: 'p2', plotName: 'Plot F', boundarySides: ['north', 'east'], geoPoints: null, count: 18, notes: '' },
     { id: 'tp3', speciesId: 'ts3', plantedOn: null, locationType: 'boundary', plotId: 'p3', plotName: 'Back field', boundarySides: ['west'], geoPoints: null, count: 25, notes: '' },
+    { id: 'tp4', speciesId: 'ts4', plantedOn: '2021-02-10', locationType: 'boundary', plotId: 'p1', plotName: 'Plot E1', boundarySides: ['north', 'west'], geoPoints: null, count: 120, notes: '' },
+    { id: 'tp5', speciesId: 'ts5', plantedOn: null, locationType: 'plot', plotId: 'p1', plotName: 'Plot E1', boundarySides: [], geoPoints: null, count: 8, notes: '' },
   ],
   countLogs: [],
   revenue: [
@@ -187,8 +193,24 @@ const FIXTURE = {
   machineryMaster: MACHINERY, farmAssets: ASSETS,
   harvestSessions: SESSIONS, sales: SALES,
   mediaItems: MEDIA, regularLabourers: WORKERS, permanentStaff: [],
-  buyers: [{ id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['crop'] }],
-  partners: [], vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
+  buyers: [
+    { id: 'b1', name: 'Ankur Traders', isActive: true, type: 'trader', buys: ['paddy', 'wheat'], address: 'Palia Kalan', contact: '98765 43210' },
+    { id: 'b2', name: 'Bajaj Hindusthan Sugar Mill', isActive: true, type: 'mill', buys: ['sugarcane'], address: 'Palia', contact: '' },
+    { id: 'b3', name: 'Parag Dairy', isActive: true, type: 'dairy', buys: ['dairy'], address: 'Lakhimpur', contact: '05872 123456' },
+  ],
+  partners: [{ id: 'pa1', name: 'Vipul Nanda' }, { id: 'pa2', name: 'Puneet Nanda' }, { id: 'pa3', name: 'Sai Kiran Nanda' }],
+  accounts: [
+    { id: 'ac1', name: 'Punjab & Sind — Vipul Nanda', partner_id: 'pa1', type: 'bank' },
+    { id: 'ac2', name: 'UP Gramin (joint)', partner_id: 'pa1', type: 'bank' },
+    { id: 'ac3', name: 'SBI — Puneet Nanda', partner_id: 'pa2', type: 'bank' },
+  ],
+  cashBook: [
+    { account_id: 'ac1', account_running_balance: 18405 },
+    { account_id: 'ac2', account_running_balance: 6000 },
+    { account_id: 'ac3', account_running_balance: -2500 },
+  ],
+  loadAccountBalances: async () => {},
+  vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
   cropResiduals: [], labourLogs: [], advances: [], salaryPayments: [],
   livestockMaster: LIVESTOCK, livestockCountLogs: [],
   livestockHealthLogs: [{ id: 'h1', livestockId: LIVESTOCK[0].id, date: d(-20), healthStatus: 'healthy', symptoms: 'Annual vaccination', treatment: 'FMD + HS', vetName: 'Dr. Ramesh', nextCheckup: d(5), notes: '' }],

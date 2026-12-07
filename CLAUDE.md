@@ -11,7 +11,7 @@
 > every session; the `docs/HANDOFF-*.md` files do not. So the state that must never be lost
 > lives here, and the long reasoning lives in the handoff this section points at.
 
-**Last updated:** 2026-12-07, 10th round (**the Field map rebuilt — head, tools, Add plot, weather sheet, plot sheet, Active Crops panel; Masters holds all of farm setup; bigger nav**) · 9th round (**farms live in the drawer's switcher, Team & Roles rebuilt, Go-live folded into Opening balances, quick filters on every register, profile panel redesigned**) · 8th round: one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
+**Last updated:** 2026-12-07, 11th round (**Masters is a tile panel in the drawer; every master page uses RegisterCard; Plots show a satellite cutout; the plot sheet shows where each tree stands; the map key replaces the legend and MapLibre's scale**) · 10th round (**the Field map rebuilt — head, tools, Add plot, weather sheet, plot sheet, Active Crops panel; Masters holds all of farm setup; bigger nav**) · 9th round (**farms live in the drawer's switcher, Team & Roles rebuilt, Go-live folded into Opening balances, quick filters on every register, profile panel redesigned**) · 8th round: one card for Resources/Livestock/Trees, totals on every tab, no page subheadings, Trees its own page again, Resources book value fixed · same day earlier: smaller nav, haptics, the drawer rebuilt, Today's feed is a month · 2026-12-03 (test push from a new machine) · earlier 2026-10-21 (**a harvest can be recorded before its window, and the window counts from the cycle's own date**) · earlier 2026-09-21 (**Pallia's map centre was silently overwritten by a deleted farm and is restored**; the map's four tool buttons are one expandable icon, the field map has an Add Plot door, and the bottom nav lost its end gaps**; **Add Plot is two steps — details, then a full-screen satellite map you tap four corners on**; a typed area is never overwritten by the shape; `updatePlot` stopped sending `''` to numeric columns) · earlier 2026-09-18: place suggestions as you type and the lat/long boxes back; the town you type moves the map; every profile-drawer row that opens a window was dead; the unused `backend/` tree deleted and CLAUDE.md rewritten to the architecture this app actually has · 2026-09-03: Money Out stopped explaining and started doing; the P&L tab stopped calling a standing crop a loss; every dropdown became the app's own sheet · 2 Sep: the back swipe works — `@capacitor/app` was never installed, and **the owner must install the rebuilt APK once** · **detail:** [`docs/PLAN-add-plot-drawing.md`](docs/PLAN-add-plot-drawing.md) ← **now marked BUILT, with the two deviations and why** · [`docs/CODEBASE-AUDIT.md`](docs/CODEBASE-AUDIT.md) ← **its problems #2 and #3 still stand** · [`docs/HANDOFF-back-gesture.md`](docs/HANDOFF-back-gesture.md) ← **premise corrected 2 Sep, read before touching back-gesture code** · [`docs/SPEC-salary-month-settlement.md`](docs/SPEC-salary-month-settlement.md) · [`docs/SPEC-bill-wise-vendor-settlement.md`](docs/SPEC-bill-wise-vendor-settlement.md) · [`docs/DECISION-fy-and-opening-costs.md`](docs/DECISION-fy-and-opening-costs.md) ← **read before reopening any FY/opening-cost question** · [figures](supabase/data-fixes/2026-08-13-owner-stated-figures.md) · [plan](docs/PLAN-fresh-install-standard.md)
 
 **Just done (7 Dec) — four asks in one message.** (1) **Bottom nav smaller**: 32px pills in a
 40px bar, 16px icons, 12px label, and the bar is capped at **300px and centred**, not phone-wide.
@@ -127,6 +127,40 @@ their colour. (4) **Dark `--c-input` is graphite `#232833`, was navy `#313d5e`**
 form looked like another app. Verified at 360px over `/uikit`, which gained Ledger, Masters
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
+
+**11th round — masters, plot cutouts, tree positions, map key.** His asks: *"masters options open
+and placed differently in the left panel … clicking on plot should show tree details properly with
+icons and position … reimagined bottom left section which has map markings and 100 m … plots —
+proper cutout of the plot with photo on map … better cards for crops and cycles, inventory,
+activity, buyers, partners … reduce text … better icons."* (1) **Masters is a drawer PANEL now,
+not a dropdown**: `MASTER_SECTIONS` in ProfileMenu, four coloured sections of 3-column icon tiles
+(Team & Roles → panel, Opening balances → its sheet, everything else → `/admin/<slug>`).
+`?panel=masters` opens it (admin only). Back from Team & Roles returns to the drawer's root, not to
+Masters. (2) **Every master page draws its rows with `RegisterCard`**, which gained `stats` (a fused
+breakdown strip), `CardThumb tint/icon`, icon-only actions, and an optional figure. **Delete moved
+off the cards into the foot of each edit sheet** (`DeleteRow`) for Crops, Inventory and Plots. Plots,
+Cycles, Inventory and Partners open with a StatGrid. Inventory and Buyers use QuickFilters
+(category chips + search) in place of FilterSelect. Activity is a tile grid: yours first, built-in
+tiles with a lock. Buyers have type icons and a Call button. Partners show initials, a total and
+their account rows. (3) **Cycles now use `cycleClock`**: the master list read the crop's CURRENT
+duration live, which the 21-Oct rule forbids. (4) **Plot cutout:** [`lib/plotThumb.js`](frontend/src/lib/plotThumb.js)
+does the Web Mercator maths, the deepest zoom that fits, which Esri tiles cover the frame, the
+corners in frame pixels, `plotLayout` (sides, length × width, perimeter in metres) and `scaleBar`.
+[`PlotThumb`](frontend/src/components/PlotThumb.jsx) is pure SVG: the neighbourhood dimmed, the
+field clipped to its corners, outlined in its crop's colour. No canvas and no map instance. A
+plot without corners gets an amber "No boundary" tile and a **Draw boundary** button that opens
+step 2 directly. (5) **Plot sheet trees:** `treesOnPlot`/`treePosition` in `lib/fieldSummary.js`
+(10 specs with plotThumb, **507 green**) give one row per species with its `treeEmoji`, its count,
+and **inside or which edges**. A compass square draws each planted edge in its trees' colour with
+their icon on it. (6) **Map key:** MapLibre's `ScaleControl` is gone. `MapKey` is one glass pill
+(crop dots + our own scale bar) that grows upward into crops with acres, fallow, trees and the
+farm edge; it goes z-30 when open so it covers the crops edge tab. Form text trimmed: the crop
+Title Case warning is replaced by `titleCase()` on save, and the residual, emoji and colour
+helper lines are deleted. The buyer, plot and inventory forms are shorter too. **Checked at 360px
+over `/uikit`** (fixtures gained soil/water, a plot with no corners, system/custom activity types,
+three buyers, partners with accounts, Safeda on Plot E1's north and west edges): every master,
+the Masters panel, the map key open and closed, the plot sheet dark and light, the crop form —
+**zero page errors**.
 
 **10th round — the Field map, rebuilt.** His list: *"teams and roles, opening balances also in
 masters … divide the sections into right parts … hi jishnu farms should be removed, z.15.0 thing

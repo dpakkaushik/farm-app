@@ -21,11 +21,13 @@ const TONES = {
 
 /** The 44px tile on the left of a card: a photo when there is one, else an emoji.
  *  Pass onClick to make it a button (photo pick / view). */
-export function CardThumb({ photoUrl, emoji, onClick, alt = '' }) {
+export function CardThumb({ photoUrl, emoji, icon, tint, onClick, alt = '' }) {
+  // `tint` paints the tile in a colour of its own (a crop's map colour, a
+  // category's hue); `icon` is a lucide node drawn in that colour instead of an emoji.
   const body = photoUrl
     ? <img src={photoUrl} alt={alt} className="w-11 h-11 rounded-xl object-cover" />
     : <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl"
-        style={{ background: 'var(--c-ghost)' }}>{emoji}</div>
+        style={{ background: tint ? `${tint}24` : 'var(--c-ghost)', color: tint || 'var(--c-sub)' }}>{icon || emoji}</div>
   return onClick
     ? <button onClick={e => { e.stopPropagation(); onClick() }} className="shrink-0" aria-label="Photo">{body}</button>
     : <div className="shrink-0">{body}</div>
@@ -41,6 +43,7 @@ export default function RegisterCard({
   figureColor,      // colour for that number; defaults to text colour
   figureLabel,      // small line under the figure ("ltr", "Qty")
   status,           // optional { text, color } — one coloured line under the label
+  stats,            // optional [{ label, value, color }] — a fused breakdown strip
   action,           // one button: { label, onClick, disabled, tone }
   actions,          // or several, side by side — same shape; falsy entries skipped
   onClick,          // tapping the card body (buttons inside stop propagation)
@@ -50,12 +53,13 @@ export default function RegisterCard({
   children,         // an expanded panel under the actions
 }) {
   const acts = (actions || (action ? [action] : [])).filter(Boolean)
+  const cells = (stats || []).filter(Boolean)
   return (
     <div id={id} onClick={onClick}
       className={`rounded-2xl border overflow-hidden transition-colors ${onClick ? 'cursor-pointer active:bg-[var(--c-ghost)]' : ''}`}
       style={{ background: 'var(--c-nav)', borderColor: borderColor || 'var(--c-border)', opacity: dimmed ? 0.6 : 1 }}>
       <div className="p-4">
-        <div className={`flex items-start justify-between gap-3 ${acts.length ? 'mb-3' : ''}`}>
+        <div className={`flex items-start justify-between gap-3 ${acts.length || cells.length ? 'mb-3' : ''}`}>
           <div className="flex items-center gap-3 min-w-0">
             {thumb}
             <div className="min-w-0">
@@ -72,16 +76,29 @@ export default function RegisterCard({
               {chips && <div className="flex items-center gap-1 flex-wrap mt-1">{chips}</div>}
             </div>
           </div>
-          <div className="text-right shrink-0">
-            <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: figureColor || 'var(--c-text)' }}>{figure}</p>
+          {(figure != null || figureLabel || status) && <div className="text-right shrink-0">
+            {figure != null && <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: figureColor || 'var(--c-text)' }}>{figure}</p>}
             {figureLabel && <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>{figureLabel}</p>}
             {status && <p className="text-[12px] font-semibold" style={{ color: status.color }}>{status.text}</p>}
-          </div>
+          </div>}
         </div>
+        {cells.length > 0 && (
+          // The house style for a breakdown INSIDE a card: fused cells, 1px seams.
+          <div className={`grid gap-px rounded-xl overflow-hidden border ${acts.length ? 'mb-3' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`, background: 'var(--c-border)', borderColor: 'var(--c-border)' }}>
+            {cells.map(s => (
+              <div key={s.label} className="px-1.5 py-1.5 text-center min-w-0" style={{ background: 'var(--c-nav)' }}>
+                <p className="text-[10px] font-semibold uppercase tracking-wide truncate" style={{ color: 'var(--c-faint)' }}>{s.label}</p>
+                <p className="text-[13px] font-bold tabular-nums truncate" style={{ color: s.color || 'var(--c-text)' }}>{s.value}</p>
+              </div>
+            ))}
+          </div>
+        )}
         {acts.length > 0 && (
           <div className="flex gap-2">
             {acts.map(a => (
-              <button key={a.label} onClick={e => { e.stopPropagation(); a.onClick() }} disabled={a.disabled}
+              <button key={a.key || a.label} onClick={e => { e.stopPropagation(); a.onClick() }} disabled={a.disabled}
+                aria-label={a.aria || a.label}
                 className={`${a.grow === false ? 'px-3' : 'flex-1'} py-2 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1 disabled:opacity-30`}
                 style={TONES[a.tone] || TONES.primary}>
                 {a.icon}{a.label}

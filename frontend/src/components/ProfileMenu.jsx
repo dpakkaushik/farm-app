@@ -2,8 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   X, Database, Shield, Package, Users, PawPrint, Dog, Bird, Beef, Wheat,
-  LogOut, Info, ClipboardList, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
-  LandPlot, Activity, Handshake, Briefcase, Tractor, UsersRound, Check, TreePine, Pencil, Plus,
+  LogOut, Info, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Sprout, RefreshCw,
+  LandPlot, Handshake, Tractor, UsersRound, Check, TreePine, Pencil, Plus,
+  HardHat, Boxes, ListChecks, Landmark, Scale,
 } from 'lucide-react'
 import { useAuthStore, isAdmin, isManager } from '../store/auth'
 import { useAppStore } from '../store'
@@ -45,29 +46,65 @@ const WORK_ITEMS = [
   { to: '/harvest',    label: 'Harvest',   Icon: Wheat      },
 ]
 
-// Masters is ALL of farm setup now (owner, 7 Dec: "teams and roles, opening
-// balances also in masters … open the category completely under farm setup,
-// divide the sections into right parts"). One row expands to four sections;
-// a child with `panel`/`action` opens in place instead of a page.
-const MASTERS_ITEM = {
-  to: '/admin', label: 'Masters', Icon: Database, param: 'tab', defaultGroup: 'crops', children: [
-    { section: 'Land & crops' },
+// Masters is ALL of farm setup (owner, 7 Dec: "teams and roles, opening balances
+// also in masters … divide the sections into right parts"). Since the 11th round
+// it is not a long dropdown any more but a PANEL of its own ("masters options
+// open and placed differently in the left panel"): four coloured sections, a
+// grid of icon tiles in each. A tile with `panel`/`action` opens in place.
+const MASTER_SECTIONS = [
+  { title: 'Land & crops', color: '#8A9A5B', items: [
     { group: 'plots',     label: 'Plots',     Icon: LandPlot  },
     { group: 'crops',     label: 'Crops',     Icon: Sprout    },
     { group: 'cycles',    label: 'Cycles',    Icon: RefreshCw },
-    { section: 'People' },
+  ] },
+  { title: 'People', color: '#4169E1', items: [
     { panel: 'team',      label: 'Team & Roles', Icon: UsersRound },
-    { group: 'manpower',  label: 'Manpower',  Icon: Users     },
-    { section: 'Stock & work' },
-    { group: 'inventory', label: 'Inventory', Icon: Package   },
-    { group: 'activity',  label: 'Activity',  Icon: Activity  },
-    { section: 'Money' },
+    { group: 'manpower',  label: 'Manpower',  Icon: HardHat   },
+  ] },
+  { title: 'Stock & work', color: '#BA7517', items: [
+    { group: 'inventory', label: 'Inventory', Icon: Boxes      },
+    { group: 'activity',  label: 'Activity',  Icon: ListChecks },
+  ] },
+  { title: 'Money', color: '#2AB5B5', items: [
     { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
-    { group: 'partners',  label: 'Partners',  Icon: Briefcase },
-    { action: 'opening',  label: 'Opening balances', Icon: ClipboardList },
-  ],
-}
+    { group: 'partners',  label: 'Partners',  Icon: Landmark  },
+    { action: 'opening',  label: 'Opening balances', Icon: Scale },
+  ] },
+]
 
+function MastersPanel({ current, onPage, onPanel, onOpening }) {
+  return (
+    <div className="space-y-5">
+      {MASTER_SECTIONS.map(sec => (
+        <div key={sec.title}>
+          <p className="flex items-center gap-2 px-1 pb-2 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--c-muted)' }}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: sec.color }} />{sec.title}
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {sec.items.map(it => {
+              const on = it.group && current === it.group
+              const act = it.group ? () => onPage(it.group) : it.panel ? () => onPanel(it.panel) : onOpening
+              return (
+                <button key={it.label} onClick={act}
+                  className="relative rounded-2xl border px-1.5 pt-3 pb-2.5 flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+                  style={{ background: on ? `${sec.color}1F` : 'var(--c-card)', borderColor: on ? sec.color : 'var(--c-border)' }}>
+                  <span className="w-10 h-10 rounded-xl flex items-center justify-center"
+                    style={{ background: `${sec.color}24`, color: sec.color }}>
+                    <it.Icon size={20} strokeWidth={2} />
+                  </span>
+                  <span className="text-[12px] font-semibold text-center leading-tight" style={{ color: on ? sec.color : 'var(--c-text)' }}>
+                    {it.label}
+                  </span>
+                  {!it.group && <ChevronRight size={12} className="absolute top-2 right-2" style={{ color: 'var(--c-faint)' }} />}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 // Harvest is a read-only view the owner needs — everything else in WORK_ITEMS is
 // a manager-only workflow. (Reports became the Ledger's Overview tab on 7 Dec;
 // Trees was a Resources tab for one round and came back here the same day.)
@@ -77,7 +114,7 @@ const VIEWER_PATHS = new Set(['/harvest'])
 // the drawer mounts a sheet-only copy so Opening balances opens in place.
 const CHECKLIST_PAGES = new Set(['/field'])
 
-const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'About & help' }
+const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'About & help', masters: 'Masters' }
 
 // One line per row — the label is the door (owner, 7 Dec: "reduce text").
 // The current page wears a soft sage pill. A row that opens a panel ends in ›.
@@ -159,7 +196,7 @@ export default function ProfileMenu() {
     navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
     // 'farm' has no panel any more — it opens the drawer on the farm list.
     if (want === 'farm') { setOpen(true); setFarmsOpen(true); return }
-    if (!PANEL_TITLES[want] || (want === 'team' && !admin)) return
+    if (!PANEL_TITLES[want] || ((want === 'team' || want === 'masters') && !admin)) return
     setOpen(true); setPanel(want)
   }, [location.search])
   const go = (path) => { navigate(path); close() }
@@ -192,19 +229,7 @@ export default function ProfileMenu() {
         <Row icon={Icon} label={label} onClick={() => toggleNav(to)}
           active={onPath(to)}
           trailing={<Chevron size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />} />
-        {expanded && children.map((child, i) => {
-          if (child.section) return (
-            <p key={`s${i}`} className="pl-[2.6rem] pr-4 pt-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider"
-              style={{ color: 'var(--c-faint)' }}>{child.section}</p>
-          )
-          if (child.panel) return (
-            <Row key={child.panel} indent icon={child.Icon} label={child.label}
-              onClick={() => setPanel(child.panel)} trailing={<Opens />} />
-          )
-          if (child.action === 'opening') return (
-            <Row key="opening" indent icon={child.Icon} label={child.label}
-              onClick={openOpening} active={location.pathname === '/go-live'} />
-          )
+        {expanded && children.map(child => {
           return (
             <Row key={child.group} indent icon={child.Icon} label={child.label}
               onClick={() => go(`${to}/${child.group}`)}
@@ -273,6 +298,14 @@ export default function ProfileMenu() {
               {panel === 'profile' && <Profile embedded />}
               {panel === 'team' && <TeamRoles />}
               {panel === 'about' && <AboutContent />}
+              {panel === 'masters' && (
+                <MastersPanel
+                  current={location.pathname.startsWith('/admin/') ? location.pathname.slice(7)
+                    : location.pathname === '/admin' ? (new URLSearchParams(location.search).get('tab') || 'crops').toLowerCase() : null}
+                  onPage={g => go(`/admin/${g}`)}
+                  onPanel={setPanel}
+                  onOpening={openOpening} />
+              )}
             </div>
           </>
         ) : (
@@ -365,7 +398,8 @@ export default function ProfileMenu() {
               {admin && (
                 <>
                   <SectionLabel>Farm setup</SectionLabel>
-                  {renderItem(MASTERS_ITEM)}
+                  <Row icon={Database} label="Masters" onClick={() => setPanel('masters')}
+                    active={onPath('/admin') || location.pathname === '/go-live'} trailing={<Opens />} />
                   {profile?.is_super_admin && (
                     <Row icon={Shield} label="Super admin"
                       onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />

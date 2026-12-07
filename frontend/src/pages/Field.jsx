@@ -10,7 +10,9 @@ import useWeather from '../hooks/useWeather'
 import useBackClose from '../hooks/useBackClose'
 import { weatherEmoji } from '../lib/weather'
 import { cycleClock } from '../lib/harvestWindow'
-import { cropGroups, farmTotals, divideGroups } from '../lib/fieldSummary'
+import { cropGroups, farmTotals, divideGroups, treesOnPlot, treePosition, TREE_SIDES } from '../lib/fieldSummary'
+import { treeEmoji } from '../lib/treeIcon'
+import { scaleBar } from '../lib/plotThumb'
 import WeatherSheet from '../components/WeatherSheet'
 import { isActive, speciesEmoji, animalLabel } from './livestock/ui'
 import {
@@ -19,6 +21,7 @@ import {
   Sprout, ChevronRight, Camera,
   SlidersHorizontal, Plus, Minus, ChevronLeft,
   CalendarClock, Timer, Wallet, Wheat, IndianRupee, TreePine, PawPrint, Images, LandPlot, Users,
+  MapPin, ChevronUp, ChevronDown,
 } from 'lucide-react'
 
 // ── Farm infrastructure (boundary outline + internal channel) ─────────────────
@@ -152,6 +155,8 @@ export default function Field() {
   const [overlayVisible, setOverlayVisible]     = useState(true)
   const [uploading, setUploading]               = useState(false)
   const [currentZoom, setCurrentZoom]           = useState(zoom)
+  const [centreLat, setCentreLat]               = useState(null)   // for our own scale bar
+  const [keyOpen, setKeyOpen]                   = useState(false)  // the bottom-left map key
   // Shared with the Today header — one fetch, one set of code→emoji maps.
   const { current: weather, daily: forecast, hourly } = useWeather()
   const [weatherOpen, setWeatherOpen] = useState(false)
@@ -338,8 +343,10 @@ export default function Field() {
     const initZoom   = savedMS?.zoom   || zoom
     map.current = new maplibregl.Map({ container: mapContainer.current, style: STYLE, center: initCenter, zoom: initZoom, bearing, pitch, attributionControl: false })
     map.current.addControl(new maplibregl.AttributionControl({ compact:true }), 'bottom-right')
-    map.current.addControl(new maplibregl.ScaleControl(), 'bottom-left')
+    // No MapLibre ScaleControl: its white "300 km" box was the odd one out among
+    // the map's glass chrome. The map key draws the scale itself (lib/plotThumb).
     map.current.on('load', () => {
+      setCurrentZoom(map.current.getZoom()); setCentreLat(map.current.getCenter().lat)
       addPlotLayers()
       if (overlay) addOverlayLayer(overlay)
       // Fly to farm's saved location on first load
@@ -349,6 +356,7 @@ export default function Field() {
     map.current.on('moveend', () => {
       const z = map.current.getZoom(), c = map.current.getCenter()
       setCurrentZoom(Math.round(z * 10) / 10)
+      setCentreLat(c.lat)
       const state = { zoom:z, center:[c.lng,c.lat], bearing:map.current.getBearing(), pitch:map.current.getPitch() }
       setMapState(state)
       // Bind the position to the farm it was captured on. Read now, not in the
@@ -746,40 +754,14 @@ export default function Field() {
         </div>
       )}
 
-      {/* Legend */}
-      {/* Legend sits above the floating nav pill, which overlays the map. */}
-      <div className="absolute left-3 map-glass rounded-2xl p-3 text-xs space-y-1.5"
-        style={{ bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))' }}>
-        <p className="text-white/40 text-[12px] uppercase tracking-wide mb-1.5">Crop</p>
-        {stageLegend.map(({ label, color, isMixed }) => (
-          <div key={label} className="flex items-center gap-2">
-            {isMixed ? (
-              <span className="w-3 h-3 rounded-sm inline-block border border-white/30 shrink-0"
-                style={{ background: 'repeating-linear-gradient(-45deg,rgba(255,255,255,0.35),rgba(255,255,255,0.35) 1.5px,rgba(255,255,255,0.08) 1.5px,rgba(255,255,255,0.08) 5px)' }}/>
-            ) : (
-              <span className="w-3 h-3 rounded-sm inline-block border border-white/20 shrink-0" style={{ background: color }}/>
-            )}
-            <span className="text-white/80">{label}</span>
-          </div>
-        ))}
-
-        {treeTotals.total > 0 && (
-          <div className="pt-2 mt-1 border-t border-white/10 space-y-1.5">
-            <p className="text-white/40 text-[12px] uppercase tracking-wide">
-              Trees · {treeTotals.total.toLocaleString('en-IN')}
-            </p>
-            <div className="flex items-center gap-2">
-              <span className="shrink-0" dangerouslySetInnerHTML={{ __html: FRUIT_ICON }}/>
-              <span className="text-white/80">Fruit · {treeTotals.fruit.toLocaleString('en-IN')}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="shrink-0" dangerouslySetInnerHTML={{ __html: TIMBER_ICON }}/>
-              <span className="text-white/80">Timber · {treeTotals.timber.toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-        )}
-      </div>
-
+      {/* Map key — bottom-left, above the floating nav (owner, 7 Dec: "reimagined
+          bottom left section which has map markings and 100 m"). Closed it is one
+          glass pill: the crop colours as dots and the scale bar. Open, the same
+          card grows upward into the full key: crops with their acres, mixed,
+          fallow, trees, the farm edge. The scale stays at its foot either way. */}
+      <MapKey open={keyOpen} onToggle={() => setKeyOpen(o => !o)}
+        items={stageLegend} groups={cropSummary} fallowAcres={totals.fallowAcres}
+        trees={treeTotals} scale={scaleBar(centreLat, currentZoom, 64)} />
       {weatherOpen && (
         <WeatherSheet current={weather} daily={forecast} hourly={hourly}
           place={activeFarm?.farm_location || activeFarm?.farm_name} onClose={() => setWeatherOpen(false)} />
@@ -788,7 +770,7 @@ export default function Field() {
       {selectedPlot && (
         <PlotDetailPanel
           plot={selectedPlot}
-          trees={treeByPlot[selectedPlot.id]}
+          trees={treesOnPlot(treePlantings, treeSpecies, selectedPlot.id, treeEmoji)}
           stock={livestockByPlot[selectedPlot.id]}
           onClose={() => setSelectedPlotId(null)} />
       )}
@@ -1037,17 +1019,75 @@ function MoneyStrip({ cost, yieldQtl, revenue }) {
   )
 }
 
-function TreeBlock({ trees }) {
-  if (!trees?.total) return null
+// Trees on this plot (owner, 7 Dec: "should show tree details properly with icons
+// and position"). A compass square shows WHERE — each planted edge drawn in its
+// trees' colour with their icon on it, trees inside the field in the middle —
+// then one row per species: icon, name, where, how many. lib/fieldSummary
+// treesOnPlot does the grouping.
+const TREE_TONE = { fruit: '#8A9A5B', timber: '#BA7517' }
+
+function TreeBlock({ trees: rows }) {
+  if (!rows?.length) return null
+  const total  = rows.reduce((s, r) => s + r.count, 0)
+  const fruit  = rows.filter(r => r.purpose === 'fruit').reduce((s, r) => s + r.count, 0)
+  const bySide = Object.fromEntries(TREE_SIDES.map(s => [s, rows.find(r => r.sides.includes(s))]))
+  const inside = rows.find(r => r.inside > 0)
+  // The square: 20..76 in a 96 box, sides as separate lines so each takes a colour.
+  const SEG = { north: [20, 20, 76, 20], east: [76, 20, 76, 76], south: [76, 76, 20, 76], west: [20, 76, 20, 20] }
+  const MID = { north: [48, 20], east: [76, 48], south: [48, 76], west: [20, 48] }
+  const LBL = { north: [48, 9], east: [89, 51], south: [48, 92], west: [7, 51] }
   return (
-    <Section Icon={TreePine} title="Trees" right={`${trees.total.toLocaleString('en-IN')}`}>
-      <div className="flex flex-wrap gap-1.5">
-        {trees.fruit  > 0 && <Chip color="#8A9A5B">Fruit {trees.fruit.toLocaleString('en-IN')}</Chip>}
-        {trees.timber > 0 && <Chip color="#BA7517">Timber {trees.timber.toLocaleString('en-IN')}</Chip>}
+    <Section Icon={TreePine} title="Trees" right={total.toLocaleString('en-IN')}>
+      <div className="flex items-center gap-3">
+        <svg viewBox="0 0 96 96" width="96" height="96" className="shrink-0" aria-hidden="true">
+          <rect x="20" y="20" width="56" height="56" rx="4" fill="var(--c-ghost)" />
+          {TREE_SIDES.map(s => {
+            const r = bySide[s]; const [x1, y1, x2, y2] = SEG[s]
+            return r
+              ? <line key={s} x1={x1} y1={y1} x2={x2} y2={y2} stroke={TREE_TONE[r.purpose]} strokeWidth="5" strokeLinecap="round" />
+              : <line key={s} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--c-border-md)" strokeWidth="1.5" strokeDasharray="3 3" />
+          })}
+          {TREE_SIDES.map(s => bySide[s] && (
+            <text key={s + 'e'} x={MID[s][0]} y={MID[s][1] + 5} textAnchor="middle" fontSize="14">{bySide[s].emoji}</text>
+          ))}
+          {inside && <text x="48" y="55" textAnchor="middle" fontSize="20">{inside.emoji}</text>}
+          {TREE_SIDES.map(s => (
+            <text key={s + 'l'} x={LBL[s][0]} y={LBL[s][1]} textAnchor="middle" fontSize="9" fontWeight="700"
+              fill={bySide[s] ? TREE_TONE[bySide[s].purpose] : 'var(--c-faint)'}>{s[0].toUpperCase()}</text>
+          ))}
+        </svg>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {fruit > 0 && <Chip color="#8A9A5B">Fruit {fruit.toLocaleString('en-IN')}</Chip>}
+            {total - fruit > 0 && <Chip color="#BA7517">Timber {(total - fruit).toLocaleString('en-IN')}</Chip>}
+          </div>
+          <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>
+            {rows.length} {rows.length === 1 ? 'kind' : 'kinds'}
+            {TREE_SIDES.some(s => bySide[s]) && ` · ${TREE_SIDES.filter(s => bySide[s]).length} of 4 edges`}
+          </p>
+        </div>
       </div>
-      {trees.names?.length > 0 && (
-        <p className="text-[12px] leading-relaxed mt-2" style={{ color: 'var(--c-muted)' }}>{trees.names.join(' · ')}</p>
-      )}
+
+      <div className="mt-3 space-y-1.5">
+        {rows.map(r => (
+          <div key={r.id} className="flex items-center gap-2.5 rounded-xl px-2.5 py-2" style={{ background: 'var(--c-ghost)' }}>
+            <span className="w-9 h-9 rounded-xl flex items-center justify-center text-[20px] shrink-0"
+              style={{ background: `${TREE_TONE[r.purpose]}24` }}>{r.emoji}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>
+                {r.name}{r.local && <span className="font-normal" style={{ color: 'var(--c-faint)' }}> · {r.local}</span>}
+              </p>
+              <p className="text-[11px] flex items-center gap-1 truncate" style={{ color: 'var(--c-muted)' }}>
+                <MapPin size={11} className="shrink-0" style={{ color: TREE_TONE[r.purpose] }} />
+                {treePosition(r)}{r.plantedOn && ` · since ${r.plantedOn.slice(0, 4)}`}
+              </p>
+            </div>
+            <span className="text-[16px] font-bold tabular-nums shrink-0" style={{ color: TREE_TONE[r.purpose] }}>
+              {r.count.toLocaleString('en-IN')}
+            </span>
+          </div>
+        ))}
+      </div>
     </Section>
   )
 }
@@ -1230,6 +1270,73 @@ function CropGroupCard({ g, onPlot }) {
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+function MapKey({ open, onToggle, items, groups, fallowAcres, trees, scale }) {
+  const acresOf = label => groups.find(g => g.crop === label)?.acres
+  const r1 = n => Math.round((Number(n) || 0) * 10) / 10
+  const dots = items.filter(i => !i.isMixed).slice(0, 4)
+  const swatch = (it) => it.isMixed
+    ? <span className="w-3.5 h-3.5 rounded inline-block border border-white/30 shrink-0"
+        style={{ background: 'repeating-linear-gradient(-45deg,rgba(255,255,255,0.4),rgba(255,255,255,0.4) 1.5px,rgba(255,255,255,0.08) 1.5px,rgba(255,255,255,0.08) 5px)' }} />
+    : <span className="w-3.5 h-3.5 rounded inline-block border border-white/25 shrink-0" style={{ background: it.color }} />
+  return (
+    <div className={`absolute left-3 map-glass rounded-2xl overflow-hidden ${open ? 'z-30' : 'z-10'}`} data-no-ptr
+      style={{ bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))', width: open ? 208 : undefined }}>
+      {open && (
+        <div className="px-3 pt-3 pb-1 space-y-2.5 drawer-panel-in">
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-white/45">Crops</p>
+            {items.map(it => {
+              const ac = it.isMixed ? null : it.label.startsWith('Fallow') ? fallowAcres : acresOf(it.label)
+              return (
+                <div key={it.label} className="flex items-center gap-2 text-[12px]">
+                  {swatch(it)}
+                  <span className="flex-1 min-w-0 truncate text-white/85">{it.label.replace(' / Empty', '')}</span>
+                  {ac > 0 && <span className="text-white/50 tabular-nums">{r1(ac)} ac</span>}
+                </div>
+              )
+            })}
+          </div>
+          {trees.total > 0 && (
+            <div className="space-y-1.5 pt-2 border-t border-white/10">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-white/45">Trees</p>
+              <div className="flex items-center gap-2 text-[12px]">
+                <span className="shrink-0" dangerouslySetInnerHTML={{ __html: FRUIT_ICON }} />
+                <span className="flex-1 text-white/85">Fruit</span>
+                <span className="text-white/50 tabular-nums">{trees.fruit.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[12px]">
+                <span className="shrink-0" dangerouslySetInnerHTML={{ __html: TIMBER_ICON }} />
+                <span className="flex-1 text-white/85">Timber</span>
+                <span className="text-white/50 tabular-nums">{trees.timber.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          )}
+          <div className="pt-2 border-t border-white/10 flex items-center gap-2 text-[12px]">
+            <span className="w-3.5 shrink-0 border-t-2 border-dashed border-white/60" />
+            <span className="text-white/85">Farm edge</span>
+          </div>
+        </div>
+      )}
+      <button onClick={onToggle} aria-label={open ? 'Hide map key' : 'Show map key'}
+        className={`flex items-center gap-2.5 h-10 px-3 w-full ${open ? 'border-t border-white/10' : ''}`}>
+        {!open && (
+          <span className="flex -space-x-1">
+            {dots.map(d => <span key={d.label} className="w-3 h-3 rounded-full border border-black/40" style={{ background: d.color }} />)}
+          </span>
+        )}
+        {scale && (
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="text-[10px] font-semibold leading-none text-white/85 tabular-nums">{scale.label}</span>
+            <span className="h-1.5 border-x-2 border-b-2 border-white/85 rounded-b-[1px]" style={{ width: scale.px }} />
+          </span>
+        )}
+        <span className="flex-1" />
+        {open ? <ChevronDown size={15} className="text-white/70" /> : <ChevronUp size={15} className="text-white/70" />}
+      </button>
     </div>
   )
 }

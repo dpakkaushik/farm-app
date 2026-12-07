@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
-import { Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet } from 'lucide-react'
-import FilterSelect from '../components/FilterSelect'
+import {
+  Plus, Trash2, AlertTriangle, CheckCircle2, X, UserPlus, Pencil, Wallet,
+  Sprout, FlaskConical, SprayCan, Fuel, Package, Factory, Store, Building2, Milk,
+  Warehouse, User, Handshake, Phone, Landmark, Lock, Layers, Droplets, Map as MapIcon, Flag,
+} from 'lucide-react'
+import RegisterCard, { CardThumb, CardChip } from '../components/RegisterCard'
+import StatGrid from '../components/StatGrid'
+import QuickFilters from '../components/QuickFilters'
+import PlotThumb from '../components/PlotThumb'
+import { applyQuick, matchesQuery } from '../lib/quickFilters'
+import { plotLayout } from '../lib/plotThumb'
+import { cycleClock } from '../lib/harvestWindow'
 import AddButton from '../components/AddButton'
 import FilePicker from '../components/FilePicker'
 import OpeningCostBreakup from '../components/OpeningCostBreakup'
@@ -42,6 +52,54 @@ const CROP_NAME_LIST = [
   'Barley', 'Banana', 'Mango', 'Guava', 'Turmeric', 'Ginger',
   'Cauliflower', 'Cabbage', 'Brinjal', 'Bitter Gourd', 'Bottle Gourd',
 ]
+
+// ── Shared bits for the master cards (7 Dec, 11th round: "better cards … in line
+// with the theme and details properly placed"). Every master now draws its rows
+// with RegisterCard — the register card the rest of the app uses — and deleting
+// moved off the card into the foot of its edit sheet, where it is a deliberate act.
+const sign = v => (v < 0 ? '−' : '')
+const inr  = n => { const v = Number(n) || 0; return `${sign(v)}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}` }
+const inrK = n => {
+  const v = Number(n) || 0, a = Math.abs(v), trim = s => s.replace(/\.0$/, '')
+  if (a >= 100000) return `${sign(v)}₹${trim((a / 100000).toFixed(a >= 1000000 ? 0 : 1))}L`
+  if (a >= 1000)   return `${sign(v)}₹${trim((a / 1000).toFixed(a < 10000 ? 1 : 0))}k`
+  return `${sign(v)}₹${Math.round(a)}`
+}
+const shortDate = iso => {
+  if (!iso) return '—'
+  const d = new Date(iso + 'T00:00:00')
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
+}
+const titleCase = s => String(s || '').trim().replace(/\s+/g, ' ')
+  .replace(/(^|[\s(])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
+const SEASON_LABEL = { rabi: 'Rabi · winter', kharif: 'Kharif · monsoon', zaid: 'Zaid · summer' }
+
+const INV_CATS = ['seed', 'fertilizer', 'chemical', 'fuel', 'other']
+const INV_META = {
+  seed:       { label: 'Seed',       Icon: Sprout,       color: '#8A9A5B' },
+  fertilizer: { label: 'Fertilizer', Icon: FlaskConical, color: '#4169E1' },
+  chemical:   { label: 'Chemical',   Icon: SprayCan,     color: '#BA7517' },
+  fuel:       { label: 'Fuel',       Icon: Fuel,         color: '#E8742A' },
+  other:      { label: 'Other',      Icon: Package,      color: '#888888' },
+}
+
+function DeleteRow({ label, onClick }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="w-full flex items-center justify-center gap-1.5 h-10 rounded-xl text-[13px] font-semibold"
+      style={{ color: '#E24B4A', background: '#E24B4A10' }}>
+      <Trash2 size={14} /> {label}
+    </button>
+  )
+}
+
+function GroupHead({ children, count }) {
+  return (
+    <p className="text-[12px] font-bold uppercase tracking-wide px-1 pt-1" style={{ color: 'var(--c-muted)' }}>
+      {children}{count != null && <span style={{ color: 'var(--c-faint)' }}> · {count}</span>}
+    </p>
+  )
+}
 
 // Each master is its own page now — /admin/crops, /admin/plots … — reached from
 // the profile drawer's Masters dropdown, exactly as Livestock's Pets/Birds/
@@ -89,13 +147,16 @@ function CropsMaster() {
   const save = async () => {
     if (!form.name || !form.duration_days) return
     setSaving(true)
+    // A crop's name is matched exactly across the app, so a typed name is put in
+    // Title Case here rather than asking the owner to remember to.
+    const row = enterCustom ? { ...form, name: titleCase(form.name) } : form
     try {
       if (form.id) {
-        await updateCrop(form.id, form)
+        await updateCrop(form.id, row)
         showToast('Crop updated ✓')
       } else {
-        await addCrop(form)
-        showToast('Crop saved to database ✓')
+        await addCrop(row)
+        showToast('Crop saved ✓')
       }
       setForm(null)
     } catch (e) {
@@ -136,7 +197,7 @@ function CropsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add Crop to Master</AddButton>
+      <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add crop</AddButton>
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit crop' : 'New crop'} onClose={() => { if (!saving) setForm(null) }}>
@@ -156,21 +217,18 @@ function CropsMaster() {
               }}>
               <option value="">Select crop…</option>
               {CROP_NAME_LIST.map(n => <option key={n} value={n} style={{ background: 'var(--c-surface)' }}>{n}</option>)}
-              <option value="__custom__" style={{ background: 'var(--c-surface)' }}>＋ Not in list — add name below</option>
+              <option value="__custom__" style={{ background: 'var(--c-surface)' }}>＋ Another crop</option>
             </SelectField>
             {enterCustom && (
               <input
                 className="finput mt-1.5"
-                placeholder="Type exact crop name (e.g. Bajra)"
+                placeholder="Crop name"
                 value={form.name || ''}
                 onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
               />
             )}
-            <p className="text-[11px] text-[#BA7517] mt-1">
-              Names are case-sensitive and must use Title Case — "Wheat" not "wheat" or "WHEAT". Custom names must match exactly throughout the app.
-            </p>
           </FRow>
-          <FRow label="Crop Icon">
+          <FRow label="Icon">
             <div className="flex flex-wrap gap-1.5 mt-0.5">
               {FARM_EMOJIS.map(emoji => {
                 const isUsed = usedEmojis.has(emoji)
@@ -185,7 +243,7 @@ function CropsMaster() {
                 )
               })}
             </div>
-            {form.emoji && <p className="text-[12px] text-[var(--c-muted)] mt-1">Selected: {form.emoji}</p>}
+
           </FRow>
           <FRow label="Season">
             <SelectField className="finput" value={form.season_type || ''} onChange={e => setForm(p => ({ ...p, season_type: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
@@ -198,7 +256,7 @@ function CropsMaster() {
               <input type="number" className="finput" placeholder="120"
                 value={form.duration_days || ''} onChange={e => setForm(p => ({ ...p, duration_days: e.target.value }))} />
             </FRow>
-            <FRow label="Harvest window (days)">
+            <FRow label="Harvest window">
               <input type="number" className="finput" placeholder="14"
                 value={form.harvest_window_days || ''} onChange={e => setForm(p => ({ ...p, harvest_window_days: e.target.value }))} />
             </FRow>
@@ -239,28 +297,22 @@ function CropsMaster() {
                 )
               })}
             </div>
-            {form.color && (
-              <div className="flex items-center gap-2 mt-1.5">
-                <div className="w-3 h-3 rounded" style={{ background: form.color }} />
-                <span className="text-[12px] text-[var(--c-muted)]">{form.color}</span>
-              </div>
-            )}
+
           </FRow>
           {/* Residuals section */}
           <div className="border-t border-[var(--c-border)] pt-3 space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-[13px] font-semibold text-[var(--c-text)]">By-products / Residuals</p>
+              <p className="text-[13px] font-semibold text-[var(--c-text)]">By-products</p>
               <button type="button"
                 onClick={() => setForm(p => ({ ...p, residuals: [...(p.residuals || []), { name: '', unit: 'quintal', qty_per_acre: '', expected_rate: '' }] }))}
                 className="text-[12px] text-[#8A9A5B] border border-[#8A9A5B]/40 px-2 py-0.5 rounded-lg hover:bg-[#8A9A5B]/10">
-                + Add Residual
+                + Add
               </button>
             </div>
-            <p className="text-[11px] text-[var(--c-faint)]">e.g. Bhoosa from Wheat, Husk from Rice — tracked automatically when harvest is recorded</p>
             {(form.residuals || []).map((r, i) => (
               <div key={i} className="bg-[var(--c-surface)] rounded-xl border border-[var(--c-border)] p-2.5 space-y-1.5">
                 <div className="flex gap-1.5 items-center">
-                  <input className="finput flex-1" placeholder="Name (e.g. Bhoosa)"
+                  <input className="finput flex-1" placeholder="Bhoosa, husk…"
                     value={r.name} onChange={e => setForm(p => ({ ...p, residuals: p.residuals.map((x, j) => j === i ? { ...x, name: e.target.value } : x) }))} />
                   <button type="button" onClick={() => setForm(p => ({ ...p, residuals: p.residuals.filter((_, j) => j !== i) }))}
                     className="text-[var(--c-faint)] hover:text-[#E24B4A] shrink-0">✕</button>
@@ -277,50 +329,47 @@ function CropsMaster() {
                 </div>
               </div>
             ))}
-            {(form.residuals || []).length > 0 && (
-              <p className="text-[11px] text-[var(--c-faint)]">Qty/ac × plot acres = auto quantity at harvest time</p>
-            )}
+
           </div>
 
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
               className="flex-1 btn-primary">
-              {saving ? 'Saving…' : form.id ? 'Update Crop' : 'Save'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
             <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
+          {form.id && <DeleteRow label="Delete this crop" onClick={() => { const f = form; setForm(null); handleDelete(f.id, f.name) }} />}
         </FormSheet>
       )}
 
       {cropMaster.map(c => {
-        const activeCycles = cropCycles.filter(cc => cc.cropId === c.id && cc.status === 'active').length
+        const standing = cropCycles.filter(cc => cc.cropId === c.id && cc.status === 'active')
+        const acres    = standing.reduce((s, cc) => s + (cc.acres || 0), 0)
+        const perAcre  = (Number(c.yieldPerAcre) || 0) * (Number(c.pricePerQtl) || 0)
+        const tint     = c.color || '#8A9A5B'
         return (
-          <div key={c.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 flex items-center gap-3">
-            {/* The crop's colour as a tint behind its emoji — the bare colour
-                square left an empty-looking gap whenever a crop had none. */}
-            <div className="relative w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xl overflow-hidden">
-              <span className="absolute inset-0" style={{ background: c.color || '#8A9A5B', opacity: 0.2 }} />
-              <span className="relative">{c.emoji || '🌱'}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[var(--c-text)]">{c.name}</p>
-              <p className="text-[12px] text-[var(--c-muted)]">{c.duration_days}d · {c.yieldPerAcre} qtl/ac · ₹{c.pricePerQtl}/qtl</p>
-              {activeCycles > 0 && <p className="text-[12px] text-[#8A9A5B] mt-0.5">{activeCycles} active cycle{activeCycles > 1 ? 's' : ''}</p>}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => {
-                  setEnterCustom(!CROP_NAME_LIST.includes(c.name))
-                  setForm({ id: c.id, name: c.name, emoji: c.emoji, color: c.color, duration_days: c.duration_days, harvest_window_days: c.harvest_window_days, season_type: c.season_type, yieldPerAcre: c.yieldPerAcre, pricePerQtl: c.pricePerQtl, varietyCategory: c.varietyCategory || null, residuals: c.residuals || [] })
-                }}
-                className="row-btn">
-                Edit
-              </button>
-              <button onClick={() => handleDelete(c.id, c.name)} className="row-btn row-btn-danger">
-                <Trash2 size={15} />
-              </button>
-            </div>
-          </div>
+          <RegisterCard key={c.id}
+            thumb={<CardThumb emoji={c.emoji || '🌱'} tint={tint} />}
+            title={c.name}
+            onEdit={() => {
+              setEnterCustom(!CROP_NAME_LIST.includes(c.name))
+              setForm({ id: c.id, name: c.name, emoji: c.emoji, color: c.color, duration_days: c.duration_days, harvest_window_days: c.harvest_window_days, season_type: c.season_type, yieldPerAcre: c.yieldPerAcre, pricePerQtl: c.pricePerQtl, varietyCategory: c.varietyCategory || null, residuals: c.residuals || [] })
+            }}
+            subline={SEASON_LABEL[c.season_type] || 'Any season'}
+            chips={<>
+              {standing.length > 0 && <CardChip color="#8A9A5B">{standing.length} growing · {Math.round(acres * 10) / 10} ac</CardChip>}
+              {(c.residuals || []).filter(r => r.name).map(r => <CardChip key={r.name} color="#BA7517">+ {r.name}</CardChip>)}
+            </>}
+            figure={perAcre ? inrK(perAcre) : '—'} figureColor={perAcre ? tint : 'var(--c-faint)'} figureLabel="per acre"
+            borderColor={standing.length ? `${tint}55` : undefined}
+            stats={[
+              { label: 'Grows',  value: c.duration_days ? `${c.duration_days}d` : '—' },
+              { label: 'Window', value: c.harvest_window_days ? `${c.harvest_window_days}d` : '—' },
+              { label: 'Yield',  value: c.yieldPerAcre ? `${c.yieldPerAcre} q/ac` : '—' },
+              { label: 'Rate',   value: c.pricePerQtl ? `${inr(c.pricePerQtl)}/q` : '—' },
+            ]}
+          />
         )
       })}
 
@@ -339,14 +388,22 @@ function InventoryMaster() {
   const [toast, setToast]   = useState(null)
   const [toastType, setToastType] = useState('success')
   const [confirm, setConfirm] = useState(null)
+  const [quick, setQuick]   = useState('all')
+  const [query, setQuery]   = useState('')
 
   const showToast = (m, type = 'success') => {
     setToast(m); setToastType(type)
     setTimeout(() => setToast(null), 3000)
   }
 
-  const CATS = ['seed', 'fertilizer', 'chemical', 'fuel', 'other']
-  const CAT_LABEL = { seed: 'Seed', fertilizer: 'Fertilizer', chemical: 'Chemical', fuel: 'Fuel', other: 'Other' }
+  const CATS = INV_CATS
+  const CAT_LABEL = Object.fromEntries(INV_CATS.map(c => [c, INV_META[c].label]))
+  const catDefs = INV_CATS.map(c => ({ key: c, label: INV_META[c].label, color: INV_META[c].color, test: i => (i.category || 'other') === c }))
+  const shown = applyQuick(inventoryMaster, catDefs, quick).filter(i => matchesQuery(i, query, ['name']))
+  const num = v => Number(v) || 0
+  const low = inventoryMaster.filter(i => num(i.currentStock) > 0 && num(i.minThreshold) > 0 && num(i.currentStock) < num(i.minThreshold)).length
+  const out = inventoryMaster.filter(i => num(i.currentStock) <= 0).length
+  const worth = inventoryMaster.reduce((s, i) => s + Math.max(0, num(i.currentStock)) * num(i.costPerUnit), 0)
 
   const save = async () => {
     if (!form.name || !form.category || !form.unit) return
@@ -357,7 +414,7 @@ function InventoryMaster() {
         showToast('Item updated ✓')
       } else {
         await addInventoryItem(form)
-        showToast('Item saved to database ✓')
+        showToast('Item saved ✓')
       }
       setForm(null)
     } catch (e) {
@@ -389,7 +446,19 @@ function InventoryMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => setForm({ category: 'fertilizer' })}>Add Inventory Item</AddButton>
+      <AddButton onClick={() => setForm({ category: 'fertilizer' })}>Add item</AddButton>
+
+      {inventoryMaster.length > 0 && (
+        <StatGrid items={[
+          { label: 'Items', value: inventoryMaster.length },
+          { label: 'Low', value: low, color: '#BA7517' },
+          { label: 'Out', value: out, color: '#E24B4A' },
+          { label: 'On shelf', value: inrK(worth), color: '#4169E1' },
+        ]} />
+      )}
+
+      <QuickFilters items={inventoryMaster} defs={catDefs} value={quick} onChange={setQuick}
+        query={query} onQuery={setQuery} placeholder="Search items" />
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit item' : 'New inventory item'} onClose={() => { if (!saving) setForm(null) }}>
@@ -398,55 +467,72 @@ function InventoryMaster() {
               value={form.name || ''} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
           </FRow>
           <FRow label="Category">
-            <SelectField className="finput" value={form.category || ''} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
-              {CATS.map(c => <option key={c} value={c} style={{ background: 'var(--c-surface)' }}>{CAT_LABEL[c]}</option>)}
-            </SelectField>
+            <div className="grid grid-cols-5 gap-1.5">
+              {CATS.map(c => {
+                const { Icon, color, label } = INV_META[c]
+                const on = form.category === c
+                return (
+                  <button key={c} type="button" onClick={() => setForm(p => ({ ...p, category: c }))}
+                    className="flex flex-col items-center gap-1 py-2 rounded-xl border text-[11px] font-semibold"
+                    style={on ? { background: `${color}22`, borderColor: color, color }
+                              : { background: 'var(--c-card)', borderColor: 'var(--c-border)', color: 'var(--c-muted)' }}>
+                    <Icon size={18} />{label}
+                  </button>
+                )
+              })}
+            </div>
           </FRow>
           <div className="grid grid-cols-2 gap-2">
             <FRow label="Unit">
               <input className="finput" placeholder="kg / litre / bag"
                 value={form.unit || ''} onChange={e => setForm(p => ({ ...p, unit: e.target.value }))} />
             </FRow>
-            <FRow label="Cost/unit (₹)">
+            <FRow label="₹ per unit">
               <input type="number" className="finput"
                 value={form.costPerUnit || ''} onChange={e => setForm(p => ({ ...p, costPerUnit: e.target.value }))} />
             </FRow>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <FRow label="Min stock alert">
-              <input type="number" className="finput" placeholder="0"
-                value={form.minThreshold || ''} onChange={e => setForm(p => ({ ...p, minThreshold: e.target.value }))} />
-            </FRow>
-          </div>
+          <FRow label="Warn below">
+            <input type="number" className="finput" placeholder="0"
+              value={form.minThreshold || ''} onChange={e => setForm(p => ({ ...p, minThreshold: e.target.value }))} />
+          </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
               className="flex-1 btn-primary">
-              {saving ? 'Saving…' : form.id ? 'Update Item' : 'Save'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
             <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
+          {form.id && <DeleteRow label="Delete this item" onClick={() => { const f = form; setForm(null); handleDelete(f.id, f.name) }} />}
         </FormSheet>
       )}
 
-      {inventoryMaster.map(i => (
-        <div key={i.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 flex items-center justify-between">
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-[var(--c-text)]">{i.name}</p>
-            <p className="text-[12px] text-[var(--c-muted)]">{CAT_LABEL[i.category]} · {i.unit} · ₹{i.costPerUnit}/unit · min {i.minThreshold}</p>
-            <p className="text-[12px] text-[#8A9A5B] mt-0.5">Stock: {i.currentStock} {i.unit}</p>
-          </div>
-          <div className="flex items-center gap-2 ml-3 shrink-0">
-            <button
-              onClick={() => setForm({ id: i.id, name: i.name, category: i.category, unit: i.unit, costPerUnit: i.costPerUnit, minThreshold: i.minThreshold })}
-              className="row-btn">
-              Edit
-            </button>
-            <button onClick={() => handleDelete(i.id, i.name)} className="row-btn row-btn-danger">
-              <Trash2 size={15} />
-            </button>
-          </div>
-        </div>
-      ))}
+      {shown.map(i => {
+        const meta  = INV_META[i.category] || INV_META.other
+        const stock = num(i.currentStock)
+        const state = stock <= 0 ? { text: 'Out', color: '#E24B4A' }
+          : num(i.minThreshold) > 0 && stock < num(i.minThreshold) ? { text: 'Low', color: '#BA7517' } : null
+        return (
+          <RegisterCard key={i.id}
+            thumb={<CardThumb icon={<meta.Icon size={20} />} tint={meta.color} />}
+            title={i.name}
+            onEdit={() => setForm({ id: i.id, name: i.name, category: i.category, unit: i.unit, costPerUnit: i.costPerUnit, minThreshold: i.minThreshold })}
+            subline={meta.label}
+            figure={stock.toLocaleString('en-IN')} figureLabel={i.unit}
+            figureColor={state?.color}
+            status={state}
+            borderColor={state ? `${state.color}55` : undefined}
+            stats={[
+              { label: 'Rate',  value: num(i.costPerUnit) ? `${inr(i.costPerUnit)}/${i.unit || 'unit'}` : '—' },
+              { label: 'Warn below', value: num(i.minThreshold) ? `${i.minThreshold} ${i.unit || ''}` : '—' },
+              { label: 'Worth', value: inrK(Math.max(0, stock) * num(i.costPerUnit)) },
+            ]}
+          />
+        )
+      })}
+      {shown.length === 0 && inventoryMaster.length > 0 && (
+        <p className="text-xs text-[var(--c-faint)] text-center py-6">Nothing matches.</p>
+      )}
 
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast} type={toastType} />}
@@ -476,7 +562,7 @@ function ActivityTypesMaster() {
   }
 
   const del = (id, label) => setConfirm({
-    title: `Remove "${label}"?`, message: 'Existing logged activities keep their type name. Only removed from future dropdowns.',
+    title: `Remove "${label}"?`, message: 'Past logs keep this name.',
     onConfirm: async () => { setConfirm(null); try { await deleteActivityType(id); showToast('Removed') } catch (e) { showToast(e.message, 'warn') } },
   })
 
@@ -488,24 +574,23 @@ function ActivityTypesMaster() {
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
 
-      <AddButton onClick={() => setForm({ label: '', emoji: '📋' })}>Add Custom Activity Type</AddButton>
+      <AddButton onClick={() => setForm({ label: '', emoji: '📋' })}>Add activity</AddButton>
 
-      <p className="text-[13px] text-[var(--c-faint)] px-1">System types cannot be removed.</p>
+      {/* Yours first — they are the ones you can change. A tile with a lock is
+          built in; the lock says "cannot be removed" without a sentence. */}
+      <GroupHead count={customTypes.length}>Yours</GroupHead>
+      {customTypes.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2">
+          {customTypes.map(a => <ActivityTile key={a.id} a={a} onDelete={() => del(a.id, a.label)} />)}
+        </div>
+      ) : !form && (
+        <p className="text-xs text-[var(--c-faint)] px-1">None yet.</p>
+      )}
 
-
-      {/* System types — display only */}
-      <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide">System (built-in)</p>
-      <div className="flex flex-wrap gap-2">
-        {systemTypes.map(a => (
-          <span key={a.id} className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border"
-            style={{ background: 'var(--c-card)', borderColor: 'var(--c-border-md)', color: 'var(--c-sub)' }}>
-            {a.emoji} {a.label}
-          </span>
-        ))}
+      <GroupHead count={systemTypes.length}>Built in</GroupHead>
+      <div className="grid grid-cols-3 gap-2">
+        {systemTypes.map(a => <ActivityTile key={a.id} a={a} />)}
       </div>
-
-      {/* Custom types */}
-      <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mt-2">Custom</p>
 
       {form !== null && (
         <FormSheet title="New activity type" onClose={() => { if (!saving) setForm(null) }}>
@@ -534,16 +619,25 @@ function ActivityTypesMaster() {
         </FormSheet>
       )}
 
-      {customTypes.map(a => (
-        <div key={a.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] px-4 py-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-[var(--c-text)]">{a.emoji} {a.label}</p>
-          <button onClick={() => del(a.id, a.label)} className="row-btn row-btn-danger">
-            <Trash2 size={15} />
-          </button>
-        </div>
-      ))}
-      {customTypes.length === 0 && !form && (
-        <p className="text-xs text-[var(--c-faint)] text-center py-2">No custom types yet.</p>
+    </div>
+  )
+}
+
+function ActivityTile({ a, onDelete }) {
+  return (
+    <div className="relative rounded-2xl border px-2 pt-3 pb-2.5 flex flex-col items-center gap-1 min-w-0"
+      style={{ background: 'var(--c-nav)', borderColor: onDelete ? '#8A9A5B40' : 'var(--c-border)' }}>
+      <span className="w-10 h-10 rounded-xl flex items-center justify-center text-[22px]"
+        style={{ background: onDelete ? '#8A9A5B1F' : 'var(--c-ghost)' }}>{a.emoji || '📋'}</span>
+      <span className="text-[12px] font-semibold text-center leading-tight w-full line-clamp-2" style={{ color: 'var(--c-text)' }}>{a.label}</span>
+      {onDelete ? (
+        <button onClick={onDelete} aria-label={`Remove ${a.label}`}
+          className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center"
+          style={{ background: '#E24B4A14', color: '#E24B4A' }}>
+          <X size={12} />
+        </button>
+      ) : (
+        <Lock size={11} className="absolute top-2 right-2" style={{ color: 'var(--c-faint)' }} />
       )}
     </div>
   )
@@ -1341,8 +1435,18 @@ const EMPTY_PLOT   = { name:'', area_acres:'', soil_type:'loamy', water_source:'
 // hand over, and it matches every other overlay in the app.
 const STEPS = { DETAILS: 'details', DRAW: 'draw' }
 
+// The edit draft of a saved plot: strings throughout, the way the form holds them.
+const plotDraft = plot => ({
+  id: plot.id, name: plot.name, area_acres: String(plot.area_acres || ''),
+  soil_type: plot.soil_type || 'loamy', water_source: plot.water_source || 'borewell',
+  point_a_lat: String(plot.point_a_lat || ''), point_a_lng: String(plot.point_a_lng || ''),
+  point_b_lat: String(plot.point_b_lat || ''), point_b_lng: String(plot.point_b_lng || ''),
+  point_c_lat: String(plot.point_c_lat || ''), point_c_lng: String(plot.point_c_lng || ''),
+  point_d_lat: String(plot.point_d_lat || ''), point_d_lng: String(plot.point_d_lng || ''),
+})
+
 function PlotsMaster() {
-  const { plots, cropCycles, addPlot, updatePlot, deletePlot } = useAppStore()
+  const { plots, cropCycles, cropMaster, addPlot, updatePlot, deletePlot } = useAppStore()
   const [form,    setForm]    = useState(null)
   const [step,    setStep]    = useState(STEPS.DETAILS)
   const [saving,  setSaving]  = useState(false)
@@ -1434,7 +1538,22 @@ function PlotsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => openForm({ ...EMPTY_PLOT })}>Add New Plot</AddButton>
+      <AddButton onClick={() => openForm({ ...EMPTY_PLOT })}>Add plot</AddButton>
+
+      {plots.length > 0 && (() => {
+        const total   = plots.reduce((s, pl) => s + (Number(pl.area_acres) || 0), 0)
+        const cropped = plots.filter(pl => cropCycles.some(c => c.plotId === pl.id && c.status === 'active'))
+          .reduce((s, pl) => s + (Number(pl.area_acres) || 0), 0)
+        const r = n => Math.round(n * 10) / 10
+        return (
+          <StatGrid items={[
+            { label: 'Plots',   value: plots.length },
+            { label: 'Acres',   value: r(total), color: '#4169E1' },
+            { label: 'Cropped', value: r(cropped) },
+            { label: 'Fallow',  value: r(total - cropped), color: '#888888' },
+          ]} />
+        )
+      })()}
 
       {form !== null && step === STEPS.DETAILS && (
         <FormSheet title={form.id ? 'Edit plot' : 'New plot'} subtitle="Step 1 of 2 · details"
@@ -1464,22 +1583,16 @@ function PlotsMaster() {
             </FRow>
           </div>
 
-          {/* The boundary is the next step, on a map the size of the screen —
-              not a 240px box at the bottom of this form. Area is optional here
-              because the shape can supply it. */}
-          <p className="text-[12px] text-[var(--c-muted)]">
-            {corners.length === 4
-              ? `Boundary set · ≈ ${drawnAcres.toFixed(2)} acres from the shape`
-              : 'Next: tap the four corners on the satellite map.'}
-          </p>
-
+          {/* The boundary is the next step, on a map the size of the screen.
+              Area is optional here because the shape can supply it. */}
           <div className="flex gap-2">
             <button onClick={next}
               className="flex-1 btn-primary">
-              {corners.length === 4 ? 'Next — check the boundary →' : 'Next — draw the boundary →'}
+              {corners.length === 4 ? 'Next · boundary →' : 'Next · draw boundary →'}
             </button>
             <button onClick={closeForm} className="btn-secondary">Cancel</button>
           </div>
+          {form.id && <DeleteRow label="Delete this plot" onClick={() => { const f = form; closeForm(); handleDelete(f.id, f.name) }} />}
         </FormSheet>
       )}
 
@@ -1498,52 +1611,36 @@ function PlotsMaster() {
       )}
 
       {plots.map(plot => {
-        const hasPoints = plot.point_a_lat && plot.point_a_lng
-        const activeCycles = cropCycles.filter(c => c.plotId === plot.id && c.status === 'active').length
+        const pts      = cornersFromPlot(plot)
+        const layout   = plotLayout(pts)
+        const crops    = cropCycles.filter(c => c.plotId === plot.id && c.status === 'active')
+          .map(c => cropMaster.find(cr => cr.id === c.cropId)).filter(Boolean)
+        const color    = crops[0]?.color || '#8A9A5B'
+        const cap      = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '—'
+        const drawn    = pts.length >= 3
         return (
-          <div key={plot.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-[var(--c-text)]">{plot.name}</p>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
-                  <span className="text-[12px] text-[var(--c-muted)]">{plot.area_acres} acres</span>
-                  {plot.soil_type   && <span className="text-[12px] text-[var(--c-faint)]">{plot.soil_type}</span>}
-                  {plot.water_source && <span className="text-[12px] text-[var(--c-faint)]">{plot.water_source}</span>}
-                </div>
-                {hasPoints ? (
-                  <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5">
-                    {[['A', plot.point_a_lat, plot.point_a_lng], ['B', plot.point_b_lat, plot.point_b_lng],
-                      ['C', plot.point_c_lat, plot.point_c_lng], ['D', plot.point_d_lat, plot.point_d_lng]].map(([lbl, lat, lng]) => (
-                      <span key={lbl} className="text-[11px] text-[#8A9A5B]/70 font-mono">
-                        {lbl}: {Number(lat).toFixed(5)}, {Number(lng).toFixed(5)}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[12px] text-[#BA7517]/70 mt-0.5">No boundary set</p>
-                )}
-                {activeCycles > 0 && <p className="text-[12px] text-[#8A9A5B] mt-0.5">{activeCycles} active cycle{activeCycles > 1 ? 's' : ''}</p>}
-              </div>
-              <div className="flex items-center gap-2 ml-3 shrink-0">
-                <button onClick={() => openForm({
-                  id: plot.id, name: plot.name, area_acres: String(plot.area_acres || ''),
-                  soil_type: plot.soil_type || 'loamy', water_source: plot.water_source || 'borewell',
-                  point_a_lat: String(plot.point_a_lat || ''), point_a_lng: String(plot.point_a_lng || ''),
-                  point_b_lat: String(plot.point_b_lat || ''), point_b_lng: String(plot.point_b_lng || ''),
-                  point_c_lat: String(plot.point_c_lat || ''), point_c_lng: String(plot.point_c_lng || ''),
-                  point_d_lat: String(plot.point_d_lat || ''), point_d_lng: String(plot.point_d_lng || ''),
-                })} className="row-btn">
-                  Edit
-                </button>
-                <button onClick={() => handleDelete(plot.id, plot.name)} className="row-btn row-btn-danger">
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          </div>
+          <RegisterCard key={plot.id}
+            thumb={<PlotThumb points={pts} color={color} size={76} emptyLabel="No boundary" />}
+            title={plot.name}
+            onEdit={() => openForm(plotDraft(plot))}
+            subline={layout?.length ? `≈ ${layout.length} × ${layout.width} m` : drawn ? `${pts.length} corners` : 'Not on the map'}
+            chips={crops.length
+              ? crops.map((cr, i) => <CardChip key={cr.id + i} color={cr.color || '#8A9A5B'}>{cr.emoji} {cr.name}</CardChip>)
+              : <CardChip color="#888888">Fallow</CardChip>}
+            figure={Number(plot.area_acres) || '—'} figureLabel="acres"
+            stats={[
+              { label: 'Soil',  value: cap(plot.soil_type) },
+              { label: 'Water', value: cap(plot.water_source) },
+              { label: 'Edge',  value: layout ? `${layout.perimeter.toLocaleString('en-IN')} m` : '—' },
+            ]}
+            actions={[{
+              label: drawn ? 'Redraw boundary' : 'Draw boundary', icon: <MapIcon size={14} />,
+              tone: drawn ? 'neutral' : 'warn',
+              onClick: () => { setForm(plotDraft(plot)); setStep(STEPS.DRAW) },
+            }]}
+          />
         )
       })}
-
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
       <Style />
@@ -1974,6 +2071,16 @@ const BUYER_CATEGORIES = [
   { key: 'general',    label: 'General',       emoji: '🏪' },
 ]
 
+const BUYER_META = {
+  mill:        { short: 'Mill',    Icon: Factory,   color: '#BA7517' },
+  trader:      { short: 'Trader',  Icon: Store,     color: '#4169E1' },
+  cooperative: { short: 'Co-op',   Icon: Building2, color: '#8A9A5B' },
+  dairy:       { short: 'Dairy',   Icon: Milk,      color: '#2AB5B5' },
+  mandi:       { short: 'Mandi',   Icon: Warehouse, color: '#7B2D8B' },
+  direct:      { short: 'Direct',  Icon: User,      color: '#E84393' },
+  other:       { short: 'Other',   Icon: Handshake, color: '#888888' },
+}
+
 const BUYER_ENTITY_TYPES = [
   { value: 'mill',        label: 'Sugar / Oil Mill' },
   { value: 'trader',      label: 'Trader / Arhatiya' },
@@ -1988,6 +2095,7 @@ function BuyersMaster() {
   const { buyers, addBuyer, updateBuyer } = useAppStore()
   const [form,      setForm]      = useState(null)
   const [filter,    setFilter]    = useState('all')
+  const [query,     setQuery]     = useState('')
   const [saving,    setSaving]    = useState(false)
   const [toast,     setToast]     = useState(null)
 
@@ -2017,16 +2125,15 @@ function BuyersMaster() {
     setSaving(false)
   }
 
-  const visible = filter === 'all'
-    ? buyers
-    : buyers.filter(b => b.buys.includes(filter))
+  const buyDefs = BUYER_CATEGORIES.map(cat => ({ key: cat.key, label: `${cat.emoji} ${cat.label}`, test: b => (b.buys || []).includes(cat.key) }))
+  const visible = applyQuick(buyers, buyDefs, filter).filter(b => matchesQuery(b, query, ['name', 'address', 'contact']))
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => setForm(blank())}>Add Buyer</AddButton>
+      <AddButton onClick={() => setForm(blank())}>Add buyer</AddButton>
 
-      <FilterSelect value={filter} onChange={setFilter} title="Buyer type"
-        options={[['all', 'All buyers'], ...BUYER_CATEGORIES.map(cat => [cat.key, `${cat.emoji} ${cat.label}`])]} />
+      <QuickFilters items={buyers} defs={buyDefs} value={filter} onChange={setFilter}
+        query={query} onQuery={setQuery} placeholder="Search buyers" />
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit buyer' : 'New buyer'} onClose={() => { if (!saving) setForm(null) }}>
@@ -2039,17 +2146,17 @@ function BuyersMaster() {
               <input className="finput" placeholder="Phone"
                 value={form.contact} onChange={e => setForm(p => ({ ...p, contact: e.target.value }))} />
             </FRow>
-            <FRow label="Entity type">
+            <FRow label="Type">
               <SelectField className="finput" value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} style={{ background: 'var(--c-surface)' }}>
                 {BUYER_ENTITY_TYPES.map(t => <option key={t.value} value={t.value} style={{ background: 'var(--c-surface)' }}>{t.label}</option>)}
               </SelectField>
             </FRow>
           </div>
           <FRow label="Address">
-            <input className="finput" placeholder="Location / village"
+            <input className="finput" placeholder="Village / town"
               value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} />
           </FRow>
-          <FRow label="Buys (what they purchase)">
+          <FRow label="Buys">
             <div className="flex flex-wrap gap-1.5 mt-0.5">
               {BUYER_CATEGORIES.map(cat => {
                 const sel = form.buys.includes(cat.key)
@@ -2061,12 +2168,12 @@ function BuyersMaster() {
                 )
               })}
             </div>
-            {!form.buys.length && <p className="text-[11px] text-[#BA7517] mt-1">Select at least one product category</p>}
+
           </FRow>
           <div className="flex gap-2">
             <button onClick={save} disabled={saving}
               className="flex-1 btn-primary">
-              {saving ? 'Saving…' : form.id ? 'Update Buyer' : 'Add Buyer'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
             <button onClick={() => setForm(null)} className="btn-secondary">Cancel</button>
           </div>
@@ -2074,35 +2181,25 @@ function BuyersMaster() {
       )}
 
       {visible.map(b => {
-        const cats = BUYER_CATEGORIES.filter(c => b.buys.includes(c.key))
-        const entityLabel = BUYER_ENTITY_TYPES.find(t => t.value === b.type)?.label || b.type
+        const cats = BUYER_CATEGORIES.filter(c => (b.buys || []).includes(c.key))
+        const meta = BUYER_META[b.type] || BUYER_META.other
         return (
-          <div key={b.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 flex items-start justify-between gap-3">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[var(--c-text)]">{b.name}</p>
-              <p className="text-[12px] text-[var(--c-muted)] mt-0.5">{entityLabel}{b.address ? ` · ${b.address}` : ''}</p>
-              {b.contact && <p className="text-[12px] text-[var(--c-faint)]">{b.contact}</p>}
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {cats.length ? cats.map(c => (
-                  <span key={c.key} className="text-[11px] px-1.5 py-0.5 rounded-full border border-[#8A9A5B]/30 text-[#8A9A5B] bg-[#8A9A5B]/08">
-                    {c.emoji} {c.label}
-                  </span>
-                )) : (
-                  <span className="text-[11px] text-[var(--c-faint)]">No categories set</span>
-                )}
-              </div>
-            </div>
-            <button onClick={() => setForm({ id: b.id, name: b.name, address: b.address, contact: b.contact, type: b.type, buys: b.buys })}
-              className="row-btn">
-              Edit
-            </button>
-          </div>
+          <RegisterCard key={b.id}
+            thumb={<CardThumb icon={<meta.Icon size={20} />} tint={meta.color} />}
+            title={b.name}
+            onEdit={() => setForm({ id: b.id, name: b.name, address: b.address, contact: b.contact, type: b.type, buys: b.buys })}
+            subline={[meta.short, b.address].filter(Boolean).join(' · ')}
+            chips={cats.map(c => <CardChip key={c.key} color="#8A9A5B">{c.emoji} {c.label}</CardChip>)}
+            actions={b.contact ? [{
+              label: b.contact, icon: <Phone size={13} />, tone: 'neutral', aria: `Call ${b.name}`,
+              onClick: () => { window.location.href = `tel:${String(b.contact).replace(/[^\d+]/g, '')}` },
+            }] : undefined}
+          />
         )
       })}
-
       {visible.length === 0 && (
         <p className="text-xs text-[var(--c-faint)] text-center py-6">
-          {filter === 'all' ? 'No buyers yet.' : `No buyers tagged as "${BUYER_CATEGORIES.find(c => c.key === filter)?.label}".`}
+          {buyers.length === 0 ? 'No buyers yet.' : 'Nothing matches.'}
         </p>
       )}
       {toast && <Toast msg={toast.m} type={toast.type} />}
@@ -2146,35 +2243,46 @@ function PartnersMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <p className="text-xs text-[var(--c-muted)] bg-[var(--c-card)] rounded-xl px-3 py-2">
-        Partners are pre-seeded family members. You can edit names but not add or remove.
-        A partner's bank account is shown with its balance — cane payments credit the
-        account of the partner on the parchi.
-      </p>
+      {partners.length > 0 && (() => {
+        const linked = partners.flatMap(p => accountsOf(p.id))
+        const total  = linked.reduce((s, a) => s + balanceOf(a.id), 0)
+        return (
+          <StatGrid items={[
+            { label: 'Partners', value: partners.length },
+            { label: 'Accounts', value: linked.length, color: '#4169E1' },
+            { label: 'In bank',  value: inrK(total), color: total >= 0 ? '#8A9A5B' : '#E24B4A' },
+          ]} />
+        )
+      })()}
 
-      {partners.map(p => (
-        <div key={p.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4">
-          <div>
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-[var(--c-text)]">{p.name}</p>
-                <button onClick={() => setEditRow({ id: p.id, name: p.name })}
-                  className="row-btn">
-                  Edit
-                </button>
+      {partners.map(p => {
+        const accts = accountsOf(p.id)
+        const total = accts.reduce((s, a) => s + balanceOf(a.id), 0)
+        const initials = String(p.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
+        return (
+          <RegisterCard key={p.id}
+            thumb={<CardThumb icon={<span className="text-[15px] font-bold">{initials}</span>} tint="#8A9A5B" />}
+            title={p.name}
+            onEdit={() => setEditRow({ id: p.id, name: p.name })}
+            subline={accts.length ? `${accts.length} bank account${accts.length > 1 ? 's' : ''}` : 'No bank account'}
+            figure={accts.length ? inrK(total) : null}
+            figureColor={total >= 0 ? '#8A9A5B' : '#E24B4A'}
+            figureLabel={accts.length ? 'in bank' : undefined}>
+            {accts.length > 0 && (
+              <div>
+                {accts.map((a, i) => (
+                  <div key={a.id} className={`flex items-center gap-2.5 px-4 py-2.5 ${i ? 'border-t' : ''}`} style={{ borderColor: 'var(--c-border)' }}>
+                    <Landmark size={14} className="shrink-0" style={{ color: 'var(--c-faint)' }} />
+                    <span className="flex-1 min-w-0 truncate text-[13px]" style={{ color: 'var(--c-sub)' }}>{a.name}</span>
+                    <span className="text-[13px] font-semibold tabular-nums"
+                      style={{ color: balanceOf(a.id) >= 0 ? '#8A9A5B' : '#E24B4A' }}>{inr(balanceOf(a.id))}</span>
+                  </div>
+                ))}
               </div>
-              {accountsOf(p.id).map(a => (
-                <div key={a.id} className="flex items-center justify-between mt-1.5 pt-1.5"
-                  style={{ borderTop: '0.5px solid var(--c-border)' }}>
-                  <span className="text-[13px] text-[var(--c-muted)]">🏦 {a.name}</span>
-                  <span className="text-[13px] font-semibold"
-                    style={{ color: balanceOf(a.id) >= 0 ? '#8A9A5B' : '#E24B4A' }}>
-                    ₹{balanceOf(a.id).toLocaleString('en-IN')}
-                  </span>
-                </div>
-              ))}
-            </div>
-        </div>
-      ))}
+            )}
+          </RegisterCard>
+        )
+      })}
 
       {editRow && (
         <FormSheet title="Edit partner" onClose={() => { if (!saving) setEditRow(null) }}>
@@ -2241,7 +2349,7 @@ function CyclesMaster() {
     const crop = cropMaster.find(cr => cr.id === c.cropId)
     setConfirm({
       title: `End cycle for ${c.plotLabel}?`,
-      message: `This will mark the ${crop?.name || 'crop'} cycle as harvested. This action cannot be undone.`,
+      message: `Marks the ${crop?.name || 'crop'} cycle harvested. This cannot be undone.`,
       confirmLabel: 'End Cycle',
       onConfirm: async () => {
         setConfirm(null)
@@ -2260,61 +2368,67 @@ function CyclesMaster() {
     <div className="p-4 space-y-3 pb-6">
       {/* One form starts a cycle, and it is Harvest's (7 Dec) — this used to be a
           second, slightly different copy. This list keeps End and pre-app spend. */}
-      <AddButton onClick={() => navigate('/harvest?new=1')}>Start New Crop Cycle</AddButton>
+      <AddButton onClick={() => navigate('/harvest?new=1')}>New cycle</AddButton>
 
-      {activeCycles.length > 0 && (
-        <div>
-          <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mb-2">Active Cycles ({activeCycles.length})</p>
-          {activeCycles.map(c => {
-            const crop = cropMaster.find(cr => cr.id === c.cropId)
-            const now  = new Date(); now.setHours(0,0,0,0)
-            const sow  = new Date(c.sowDate)
-            const days = Math.floor((now - sow) / 86400000)
-            const left = Math.max(0, (crop?.duration_days || 120) - days)
-            return (
-              <div key={c.id} className="bg-[var(--c-nav)] rounded-2xl border border-[var(--c-border)] p-4 mb-2 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-base"
-                  style={{ background: crop?.color || '#8A9A5B20' }}>
-                  {crop?.emoji || '🌱'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-[var(--c-text)]">{c.plotLabel} — {crop?.name || 'Unknown'}</p>
-                  <p className="text-[12px] text-[var(--c-muted)]">Sown {c.sowDate} · Day {days} · {left}d left</p>
-                  <p className="text-[12px] text-[var(--c-faint)]">{c.season}</p>
-                  {/* Cycles sown before the farm joined can carry pre-app spend
-                      (crop_cycles.opening_cost) — editable right here. */}
-                  {farmJoined && c.sowDate < farmJoined.slice(0, 10) && (
-                    <button onClick={() => openCostEditor(c)}
-                      className="mt-1 text-[12px] font-semibold" style={{ color: '#BA7517' }}>
-                      Spent before app: {c.openingCost != null ? `₹${Number(c.openingCost).toLocaleString('en-IN')}` : 'not set'} · edit
-                    </button>
-                  )}
-                </div>
-                <button onClick={() => handleEndCycle(c)}
-                  className="shrink-0 px-2 py-1.5 text-[12px] font-semibold border border-[#BA7517]/40 text-[#BA7517] rounded-lg hover:bg-[#BA7517]/10 transition-colors">
-                  End
-                </button>
-              </div>
-            )
-          })}
-        </div>
+      {cropCycles.length > 0 && (
+        <StatGrid items={[
+          { label: 'Standing', value: activeCycles.length },
+          { label: 'Ready',    value: activeCycles.filter(c => cycleClock(c, cropMaster.find(cr => cr.id === c.cropId)).isReady).length, color: '#BA7517' },
+          { label: 'Acres',    value: Math.round(activeCycles.reduce((s, c) => s + (c.acres || 0), 0) * 10) / 10, color: '#4169E1' },
+          { label: 'Past',     value: inactiveCycles.length, color: '#888888' },
+        ]} />
       )}
 
-      {inactiveCycles.length > 0 && (
-        <div>
-          <p className="text-[12px] font-bold text-[var(--c-muted)] uppercase tracking-wide mb-2">Past Cycles ({inactiveCycles.length})</p>
-          {inactiveCycles.map(c => {
-            const crop = cropMaster.find(cr => cr.id === c.cropId)
-            return (
-              <div key={c.id} className="bg-[var(--c-nav)]/60 rounded-2xl border border-[var(--c-border)] p-3 mb-1.5 opacity-60">
-                <p className="text-xs font-semibold text-[var(--c-text)]">{c.plotLabel} — {crop?.name || 'Unknown'}</p>
-                <p className="text-[12px] text-[var(--c-muted)]">{c.sowDate} · {c.status} · {c.season}</p>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      {activeCycles.length > 0 && <GroupHead count={activeCycles.length}>Standing</GroupHead>}
+      {activeCycles.map(c => {
+        const crop  = cropMaster.find(cr => cr.id === c.cropId)
+        // The cycle's OWN expected date, not the crop's current duration — an
+        // Admin edit to the crop must not move a standing crop (21 Oct).
+        const clock = cycleClock(c, crop)
+        const tint  = crop?.color || '#8A9A5B'
+        const preApp = farmJoined && c.sowDate < farmJoined.slice(0, 10)
+        return (
+          <RegisterCard key={c.id}
+            thumb={<CardThumb emoji={crop?.emoji || '🌱'} tint={tint} />}
+            title={crop?.name || 'Unknown crop'}
+            subline={[c.plotLabel, c.acres ? `${c.acres} ac` : null, c.season].filter(Boolean).join(' · ')}
+            chips={<>
+              <span className="w-20 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--c-ghost)' }}>
+                <span className="block h-full rounded-full" style={{ width: `${clock.pct}%`, background: tint }} />
+              </span>
+              <span className="text-[11px] font-semibold tabular-nums" style={{ color: 'var(--c-muted)' }}>{clock.pct}%</span>
+            </>}
+            figure={clock.isReady ? 'Ready' : `${clock.daysToWindow}d`}
+            figureColor={clock.isReady ? '#BA7517' : clock.isNear ? '#BA7517' : 'var(--c-text)'}
+            figureLabel={clock.isReady ? 'to harvest' : 'to window'}
+            borderColor={clock.isReady ? '#BA751755' : undefined}
+            stats={[
+              { label: 'Sown',     value: shortDate(c.sowDate) },
+              { label: 'Day',      value: `${clock.daysSown} / ${clock.totalDays}` },
+              preApp
+                ? { label: 'Pre-app', value: c.openingCost != null ? inrK(c.openingCost) : 'Not set', color: c.openingCost != null ? undefined : '#BA7517' }
+                : { label: 'Harvest', value: shortDate(c.harvestDate) },
+            ]}
+            actions={[
+              preApp && { label: 'Pre-app spend', icon: <Wallet size={13} />, tone: 'warn', onClick: () => openCostEditor(c) },
+              { label: 'End cycle', icon: <Flag size={13} />, tone: 'neutral', onClick: () => handleEndCycle(c) },
+            ]}
+          />
+        )
+      })}
 
+      {inactiveCycles.length > 0 && <GroupHead count={inactiveCycles.length}>Past</GroupHead>}
+      {inactiveCycles.map(c => {
+        const crop = cropMaster.find(cr => cr.id === c.cropId)
+        return (
+          <RegisterCard key={c.id} dimmed
+            thumb={<CardThumb emoji={crop?.emoji || '🌱'} tint={crop?.color || '#888888'} />}
+            title={crop?.name || 'Unknown crop'}
+            subline={[c.plotLabel, `${shortDate(c.sowDate)} → ${shortDate(c.actualHarvestDate || c.harvestDate)}`].filter(Boolean).join(' · ')}
+            chips={<CardChip color="#888888">{c.status}</CardChip>}
+          />
+        )
+      })}
       {editCost && (() => {
         const ec    = cropCycles.find(c => c.id === editCost.cycleId)
         const eCrop = ec && cropMaster.find(cr => cr.id === ec.cropId)
