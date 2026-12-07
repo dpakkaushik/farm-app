@@ -39,7 +39,7 @@ export function CardThumb({ photoUrl, emoji, icon, tint, onClick, alt = '', size
 export default function RegisterCard({
   thumb,            // optional node on the left of the title (use CardThumb)
   title,
-  onEdit,           // optional — a small pencil beside the title
+  onEdit,           // optional — a round pencil button, top-right corner of the card
   subline,          // optional muted line under the title
   chips,            // optional node under the subline (health, due, notes)
   figure,           // the big number on the right
@@ -66,15 +66,7 @@ export default function RegisterCard({
           <div className="flex items-center gap-3 min-w-0">
             {thumb}
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <p className="text-sm font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</p>
-                {onEdit && (
-                  <button onClick={e => { e.stopPropagation(); onEdit() }} aria-label="Edit details"
-                    className="p-1 -m-1 shrink-0" style={{ color: 'var(--c-muted)' }}>
-                    <Pencil size={12} />
-                  </button>
-                )}
-              </div>
+              <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</p>
               {subline && <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--c-muted)' }}>{subline}</p>}
               {chips && <div className="flex items-center gap-1 flex-wrap mt-1">{chips}</div>}
             </div>
@@ -84,6 +76,9 @@ export default function RegisterCard({
             {figureLabel && <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>{figureLabel}</p>}
             {status && <p className="text-[12px] font-semibold" style={{ color: status.color }}>{status.text}</p>}
           </div>}
+          {/* Edit lives in ONE place on every card in the app (owner, 7 Dec: "edit
+              buttons … placed properly on the card"): the top-right corner. */}
+          {onEdit && <EditButton onClick={onEdit} />}
         </div>
         {cells.length > 0 && (
           // The house style for a breakdown INSIDE a card: fused cells, 1px seams.
@@ -102,7 +97,7 @@ export default function RegisterCard({
             {acts.map(a => (
               <button key={a.key || a.label} onClick={e => { e.stopPropagation(); a.onClick() }} disabled={a.disabled}
                 aria-label={a.aria || a.label}
-                className={`${a.grow === false ? 'px-3' : 'flex-1'} py-2 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1 disabled:opacity-30`}
+                className={`card-act ${a.grow === false ? 'px-3' : 'flex-1'} py-2 text-xs font-semibold rounded-xl border flex items-center justify-center gap-1 disabled:opacity-30`}
                 style={TONES[a.tone] || TONES.primary}>
                 {a.icon}{a.label}
               </button>
@@ -116,6 +111,18 @@ export default function RegisterCard({
         </div>
       )}
     </div>
+  )
+}
+
+/** The card's edit door — a 32px round pencil, top-right. Exported so cards that
+ *  are not RegisterCards (Harvest, detail pages) put theirs in the same place. */
+export function EditButton({ onClick, label = 'Edit' }) {
+  return (
+    <button onClick={e => { e.stopPropagation(); onClick() }} aria-label={label} title={label}
+      className="w-8 h-8 -mt-1 -mr-1 rounded-full border flex items-center justify-center shrink-0"
+      style={{ background: 'var(--c-ghost)', borderColor: 'var(--c-border)', color: 'var(--c-sub)' }}>
+      <Pencil size={14} />
+    </button>
   )
 }
 

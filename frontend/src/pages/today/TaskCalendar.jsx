@@ -1,239 +1,178 @@
 import React, { useState, useMemo } from 'react'
-import { format, parseISO } from 'date-fns'
-import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react'
-import FilterSelect from '../../components/FilterSelect'
+import { ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, ClipboardList } from 'lucide-react'
 import { ScheduledCard, BundleSections } from './DayCard'
 import {
   buildMonthGrid, monthOf, monthLabel, prevMonth, nextMonth,
-  cropColorMap, groupTasksByDate, dateDots, filterByCrop, partitionTasks,
-  OVERDUE_RED,
+  cropColorMap, groupTasksByDate, dateDots, filterByCrop,
+  overdueTasks, tasksOn, taskStatus, cropChips, dayHeading, OVERDUE_RED,
 } from '../../lib/taskCalendar'
 
-// The blue the Today board already uses for "Logged" — history, not schedule.
-const RECORD_BLUE = '#3b82f6'
+const RECORD_BLUE = '#4169E1'
+const SAGE = '#8A9A5B'
 
-// The calendar behind the header's calendar button. Restructured to the owner's
-// 27-Aug spec: a CROP FILTER on top of the grid, and beneath it four TABS —
-//   Overdue   (default) — the nag list: everything missed plus due today, with
-//               one-tap Done. This replaced the day card's Tasks Due block, so
-//               losing Done here would lose it everywhere (design rule #5).
-//   Recorded  — what actually happened on the tapped date, rendered from the
-//               same day bundle the feed uses, with a link to open the full day.
-//   Scheduled — what the crop templates put on the tapped date.
-//   Upcoming  — tomorrow through one month out.
-// Tapping a date selects it and jumps to Scheduled — his words: "clicking on a
-// date if past date the Scheduled on that date … should open in that tab".
+// The Farm Calendar (owner, 7 Dec: "calender to complicated … fix options and
+// details fix look and make it better"). The four tabs, the dropdown filter and
+// the legend row are gone. What is left:
+//
+//   a red Overdue strip — only when something was missed; opens to Mark Done rows
+//   crop chips          — only when more than one crop has tasks
+//   one month grid      — a dot per crop's task (red if missed), blue if recorded
+//   the tapped day      — its tasks (Mark Done on today's) and what was recorded,
+//                         with Open In Feed for the full day
 //
 //   historyDates: Set of 'YYYY-MM-DD' that have records
-//   bundleFor:    (dateStr) => day bundle, for the Recorded tab. Reads the live
-//                 store slices, so recovered advances on old dates may be
-//                 missing — the "Open in feed" link does the full fetch.
-//   onOpenDay:    (dateStr) => void — the History filter with a one-day range
+//   bundleFor:    (dateStr) => day bundle from the live store slices
+//   onOpenDay:    (dateStr) => void — the feed filtered to that one day
 export default function TaskCalendar({ tasks, todayStr, onMarkDone, historyDates, bundleFor, onOpenDay }) {
   const [ym, setYm]             = useState(monthOf(todayStr))
   const [selected, setSelected] = useState(todayStr)
   const [crop, setCrop]         = useState('all')
-  const [tab, setTab]           = useState('due')
+  const [showLate, setShowLate] = useState(false)
 
-  // Colours come from ALL tasks so a crop keeps its colour while filtered out.
   const colorMap = useMemo(() => cropColorMap(tasks.map(t => t.cropName)), [tasks])
-  const cropNames = useMemo(() => [...new Set(tasks.map(t => t.cropName))].sort(), [tasks])
+  const chips    = useMemo(() => cropChips(tasks), [tasks])
+  const shown    = useMemo(() => filterByCrop(tasks, crop), [tasks, crop])
+  const byDate   = useMemo(() => groupTasksByDate(shown), [shown])
+  const grid     = useMemo(() => buildMonthGrid(ym), [ym])
+  const late     = useMemo(() => overdueTasks(shown, todayStr), [shown, todayStr])
+  const dayTasks = useMemo(() => tasksOn(shown, selected), [shown, selected])
+  const bundle   = useMemo(() => (bundleFor ? bundleFor(selected) : null), [bundleFor, selected])
+  const recorded = !!bundle && !bundle.isEmpty
 
-  const shown  = useMemo(() => filterByCrop(tasks, crop), [tasks, crop])
-  const byDate = useMemo(() => groupTasksByDate(shown), [shown])
-  const grid   = useMemo(() => buildMonthGrid(ym), [ym])
-  const parts  = useMemo(() => partitionTasks(shown, todayStr, selected), [shown, todayStr, selected])
-
-  const monthHasRecords = useMemo(
-    () => grid.flat().some(c => c.inMonth && historyDates?.has(c.dateStr)),
-    [grid, historyDates])
-  const hasOverdue = shown.some(t => t.dateStr < todayStr)
-
-  const selectedHasRecord = !!historyDates?.has(selected)
-  const selectedBundle    = useMemo(
-    () => (tab === 'recorded' && bundleFor ? bundleFor(selected) : null),
-    [tab, bundleFor, selected])
-
-  const statusFor = dateStr =>
-    dateStr < todayStr ? 'overdue' : dateStr === todayStr ? 'today' : 'future'
-
-  const pickDate = (dateStr) => {
-    setSelected(dateStr)
-    setTab('scheduled')
-  }
-
-  const TABS = [
-    ['due',       `Overdue${parts.due.length ? ` (${parts.due.length})` : ''}`],
-    ['recorded',  'Recorded'],
-    ['scheduled', 'Scheduled'],
-    ['upcoming',  'Upcoming'],
-  ]
-  // Recorded and Scheduled describe the tapped date; the other two ignore it.
-  const dateLine = format(parseISO(selected), 'EEEE, d MMMM')
+  const goToday = () => { setYm(monthOf(todayStr)); setSelected(todayStr) }
+  const awayFromToday = ym !== monthOf(todayStr) || selected !== todayStr
 
   return (
     <div className="space-y-3">
 
-      {/* Crop filter — on top of the grid, not a legend row at the bottom */}
-      {cropNames.length > 1 && (
-        <FilterSelect value={crop} onChange={setCrop} title="Crop"
-          options={[['all', 'All crops'], ...cropNames.map(n => [n, n])]} />
-      )}
-
-      {/* Month header */}
-      <div className="flex items-center justify-between">
-        <button onClick={() => setYm(prevMonth(ym))} aria-label="Previous month"
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--c-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-ghost)] transition-colors">
-          <ChevronLeft size={15} />
-        </button>
-        <p className="text-xs font-bold text-[var(--c-text)]">{monthLabel(ym)}</p>
-        <button onClick={() => setYm(nextMonth(ym))} aria-label="Next month"
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--c-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-ghost)] transition-colors">
-          <ChevronRight size={15} />
-        </button>
-      </div>
-
-      {/* Weekday letters */}
-      <div className="grid grid-cols-7 gap-1">
-        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-          <p key={i} className="text-center text-[11px] font-bold text-[var(--c-faint)]">{d}</p>
-        ))}
-      </div>
-
-      {/* The grid */}
-      <div className="space-y-1">
-        {grid.map((week, wi) => (
-          <div key={wi} className="grid grid-cols-7 gap-1">
-            {week.map(cell => {
-              const dots       = dateDots(byDate[cell.dateStr], cell.dateStr, todayStr, colorMap)
-              // Task dates read as boxes, the way today does — the owner's ask
-              // (dots alone were too quiet on a phone). The box takes the
-              // date's lead colour: red for a missed date, the first crop's
-              // colour otherwise. Selecting deepens the fill instead of adding
-              // a second competing outline.
-              const boxColor   = dots[0] || null
-              const isToday    = cell.dateStr === todayStr
-              const isSelected = cell.dateStr === selected
-              const hasRecord  = !!historyDates?.has(cell.dateStr)
-              return (
-                <button key={cell.dateStr} onClick={() => pickDate(cell.dateStr)}
-                  className="relative h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-colors"
-                  style={{
-                    background:  boxColor ? boxColor + (isSelected ? '30' : '14')
-                               : isSelected ? 'var(--c-ghost)' : 'transparent',
-                    borderColor: isToday ? '#8A9A5B'
-                               : boxColor ? boxColor + (isSelected ? 'ff' : '55')
-                               : isSelected ? 'var(--c-border-md)' : 'transparent',
-                    opacity:     cell.inMonth ? 1 : 0.3,
-                  }}>
-                  {/* A day with something recorded gets a corner dot in the
-                      Logged blue. It sits in the corner, not under the number:
-                      most past dates carry BOTH a task and a record, and an
-                      underline landed on top of the task dot. */}
-                  {hasRecord && (
-                    <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
-                      style={{ background: RECORD_BLUE }} />
-                  )}
-                  <span className="text-[13px] font-bold leading-none"
-                    style={{ color: isToday ? '#8A9A5B' : boxColor || 'var(--c-sub)' }}>
-                    {Number(cell.dateStr.slice(8))}
-                  </span>
-                  <span className="flex gap-0.5 h-1">
-                    {dots.map((color, i) => (
-                      <span key={i} className="w-1 h-1 rounded-full" style={{ background: color }} />
-                    ))}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        ))}
-      </div>
-
-      {/* Legend — what the dot colours MEAN. The crop filter above is the
-          control; this only explains the grid, and only for what it shows. */}
-      {(monthHasRecords || hasOverdue) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
-          {monthHasRecords && (
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: RECORD_BLUE }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: RECORD_BLUE }} />
-              Recorded
+      {/* Missed tasks — a strip, not a tab */}
+      {late.length > 0 && (
+        <div className="rounded-2xl border overflow-hidden" style={{ background: OVERDUE_RED + '12', borderColor: OVERDUE_RED + '40' }}>
+          <button onClick={() => setShowLate(o => !o)} className="w-full flex items-center gap-2 px-3 h-11 text-left">
+            <AlertTriangle size={16} style={{ color: OVERDUE_RED }} />
+            <span className="flex-1 text-[14px] font-bold" style={{ color: OVERDUE_RED }}>
+              {late.length} Overdue {late.length === 1 ? 'Task' : 'Tasks'}
             </span>
-          )}
-          {cropNames.map(name => (crop === 'all' || crop === name) && (
-            <span key={name} className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--c-muted)]">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: colorMap[name] }} />
-              {name}
-            </span>
-          ))}
-          {hasOverdue && (
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: OVERDUE_RED }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: OVERDUE_RED }} />
-              Overdue
-            </span>
+            <ChevronDown size={16} style={{ color: OVERDUE_RED, transform: showLate ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+          </button>
+          {showLate && (
+            <div className="px-3 pb-1 divide-y" style={{ borderTop: `1px solid ${OVERDUE_RED}30` }}>
+              {late.map(t => (
+                <div key={t.id} style={{ borderColor: 'var(--c-border)' }}>
+                  <ScheduledCard task={t} status="overdue" onDone={onMarkDone ? () => onMarkDone(t) : undefined} />
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
 
-      {/* The four tabs */}
-      <div className="flex gap-1 pt-2" style={{ borderTop: '0.5px solid var(--c-border)' }}>
-        {TABS.map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)}
-            className="flex-1 py-1.5 rounded-lg text-[12px] font-bold transition-colors"
-            style={tab === key
-              ? { background: '#8A9A5B', color: '#fff' }
-              : { background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-            {label}
+      {/* Crop chips */}
+      {chips.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4" data-no-ptr>
+          {[{ name: 'all', label: 'All Crops', color: SAGE }, ...chips.map(c => ({ ...c, label: c.name }))].map(c => {
+            const on = crop === c.name
+            return (
+              <button key={c.name} onClick={() => setCrop(c.name)}
+                className="shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-semibold"
+                style={on
+                  ? { background: c.color + '24', borderColor: c.color, color: 'var(--c-text)' }
+                  : { background: 'transparent', borderColor: 'var(--c-border-md)', color: 'var(--c-muted)' }}>
+                {c.name !== 'all' && <span className="w-2 h-2 rounded-full" style={{ background: c.color }} />}
+                {c.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Month */}
+      <div className="rounded-2xl border p-3" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+        <div className="flex items-center gap-1 mb-2">
+          <p className="flex-1 text-[15px] font-bold pl-1" style={{ color: 'var(--c-text)' }}>{monthLabel(ym)}</p>
+          {awayFromToday && (
+            <button onClick={goToday} className="h-8 px-3 rounded-full text-[12px] font-semibold mr-1"
+              style={{ background: SAGE + '1F', color: SAGE }}>Today</button>
+          )}
+          <button onClick={() => setYm(prevMonth(ym))} aria-label="Previous month"
+            className="w-8 h-8 flex items-center justify-center rounded-full" style={{ background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+            <ChevronLeft size={16} />
           </button>
-        ))}
+          <button onClick={() => setYm(nextMonth(ym))} aria-label="Next month"
+            className="w-8 h-8 flex items-center justify-center rounded-full" style={{ background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-7">
+          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+            <p key={i} className="text-center text-[11px] font-bold py-1" style={{ color: 'var(--c-faint)' }}>{d}</p>
+          ))}
+          {grid.flat().map(cell => {
+            const dots       = dateDots(byDate[cell.dateStr], cell.dateStr, todayStr, colorMap).slice(0, 2)
+            const isToday    = cell.dateStr === todayStr
+            const isSelected = cell.dateStr === selected
+            const hasRecord  = !!historyDates?.has(cell.dateStr)
+            return (
+              <button key={cell.dateStr} onClick={() => setSelected(cell.dateStr)}
+                className="h-11 flex flex-col items-center justify-center gap-[3px]"
+                style={{ opacity: cell.inMonth ? 1 : 0.3 }}>
+                <span className="w-8 h-8 rounded-full flex items-center justify-center text-[13.5px] font-semibold tabular-nums"
+                  style={isToday
+                    ? { background: SAGE, color: '#fff', fontWeight: 700 }
+                    : isSelected
+                      ? { boxShadow: `inset 0 0 0 2px ${SAGE}`, color: 'var(--c-text)', fontWeight: 700 }
+                      : { color: 'var(--c-sub)' }}>
+                  {Number(cell.dateStr.slice(8))}
+                </span>
+                <span className="flex gap-[3px] h-[5px]">
+                  {dots.map((c, i) => <span key={i} className="w-[5px] h-[5px] rounded-full" style={{ background: c }} />)}
+                  {hasRecord && <span className="w-[5px] h-[5px] rounded-full" style={{ background: RECORD_BLUE }} />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center justify-center gap-4 pt-2 mt-1 border-t text-[11px] font-semibold"
+          style={{ borderColor: 'var(--c-border)', color: 'var(--c-faint)' }}>
+          <span className="flex items-center gap-1.5"><span className="w-[6px] h-[6px] rounded-full" style={{ background: SAGE }} />Task</span>
+          <span className="flex items-center gap-1.5"><span className="w-[6px] h-[6px] rounded-full" style={{ background: OVERDUE_RED }} />Missed</span>
+          <span className="flex items-center gap-1.5"><span className="w-[6px] h-[6px] rounded-full" style={{ background: RECORD_BLUE }} />Recorded</span>
+        </div>
       </div>
 
-      <div className="space-y-2">
-        {(tab === 'recorded' || tab === 'scheduled') && (
-          <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--c-faint)]">{dateLine}</p>
+      {/* The tapped day */}
+      <div className="rounded-2xl border px-3.5 pt-3 pb-2 space-y-2" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+        <p className="text-[15px] font-bold" style={{ color: 'var(--c-text)' }}>{dayHeading(selected, todayStr)}</p>
+
+        {dayTasks.length > 0 && (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
+              Tasks · {dayTasks.length}
+            </p>
+            <div className="divide-y">
+              {dayTasks.map(t => (
+                <div key={t.id} style={{ borderColor: 'var(--c-border)' }}>
+                  <ScheduledCard task={t} status={taskStatus(t.dateStr, todayStr)}
+                    onDone={onMarkDone ? () => onMarkDone(t) : undefined} />
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
-        {tab === 'due' && (
-          parts.due.length === 0
-            ? <p className="text-xs text-[var(--c-faint)] italic text-center py-3">Nothing overdue — all caught up</p>
-            : parts.due.map(t => (
-                <ScheduledCard key={t.id} task={t} status={statusFor(t.dateStr)}
-                  onDone={onMarkDone ? () => onMarkDone(t) : undefined} />
-              ))
+        {recorded && <BundleSections bundle={bundle} />}
+
+        {dayTasks.length === 0 && !recorded && (
+          <p className="text-[13px] py-3 text-center" style={{ color: 'var(--c-faint)' }}>Nothing on this day</p>
         )}
 
-        {tab === 'recorded' && (
-          selectedHasRecord && selectedBundle && !selectedBundle.isEmpty ? (
-            <>
-              <BundleSections bundle={selectedBundle} />
-              {onOpenDay && (
-                <button onClick={() => onOpenDay(selected)}
-                  className="w-full py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5"
-                  style={{ background: `${RECORD_BLUE}14`, borderColor: `${RECORD_BLUE}55`, color: RECORD_BLUE }}>
-                  <ClipboardList size={13} /> Open this day in the feed <span aria-hidden>→</span>
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="text-xs text-[var(--c-faint)] italic text-center py-3">Nothing recorded on this date</p>
-          )
-        )}
-
-        {tab === 'scheduled' && (
-          parts.scheduled.length === 0
-            ? <p className="text-xs text-[var(--c-faint)] italic text-center py-3">Nothing scheduled on this date</p>
-            : parts.scheduled.map(t => (
-                <ScheduledCard key={t.id} task={t} status={statusFor(t.dateStr)}
-                  onDone={onMarkDone ? () => onMarkDone(t) : undefined} />
-              ))
-        )}
-
-        {tab === 'upcoming' && (
-          parts.upcoming.length === 0
-            ? <p className="text-xs text-[var(--c-faint)] italic text-center py-3">Nothing scheduled in the next month</p>
-            : parts.upcoming.map(t => (
-                <ScheduledCard key={t.id} task={t} status="future" />
-              ))
+        {recorded && onOpenDay && (
+          <button onClick={() => onOpenDay(selected)} className="row-btn w-full mb-1.5"
+            style={{ background: RECORD_BLUE + '14', color: RECORD_BLUE }}>
+            <ClipboardList size={14} /> Open In Feed
+          </button>
         )}
       </div>
     </div>

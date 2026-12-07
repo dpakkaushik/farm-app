@@ -381,13 +381,13 @@ export default function FarmOnboarding() {
                 body="Your cash is stated; the opening-balances checklist opens next for stock, party balances, labour dues and standing crops — with what each crop has cost so far, so profit is honest from day one." />
             </div>
 
-            <button onClick={finish} style={primaryBtn(false)}>Go to my farm →</button>
+            <button onClick={finish} style={primaryBtn(false)}>Go To My Farm →</button>
           </>
         )}
 
         <div style={footer}>
           <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#9ca3af' }}>Signed in as {user?.email}</p>
-          <button onClick={logout} style={linkBtn}>Sign out</button>
+          <button onClick={logout} style={linkBtn}>Sign Out</button>
         </div>
       </div>
     </div>

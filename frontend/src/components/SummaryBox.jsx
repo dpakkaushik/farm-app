@@ -1,4 +1,5 @@
 import React from 'react'
+import { TOTAL_LABEL, TOTAL_VALUE } from './StatGrid'
 
 // The one summary container for a register or a log: what the list adds up to,
 // with the list's own icon actions (filter, download) INSIDE the box rather than
@@ -33,10 +34,10 @@ export default function SummaryBox({
       style={{ background: `${tone}1A`, borderColor: `${tone}33` }}>
 
       <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>
+        <p className={TOTAL_LABEL} style={{ color: 'var(--c-muted)' }}>
           {label}
         </p>
-        <p className="text-xl font-bold leading-tight tabular-nums truncate" style={{ color: tone }}>
+        <p className={`${TOTAL_VALUE} text-[22px] mt-0.5`} style={{ color: tone }}>
           {value}
         </p>
         {facts.map((m, i) => (

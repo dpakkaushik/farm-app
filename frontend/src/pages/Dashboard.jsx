@@ -4,7 +4,10 @@ import { format, differenceInDays } from 'date-fns'
 import { useAuthStore } from '../store/auth'
 import { useAppStore } from '../store'
 import { supabase } from '../lib/supabase'
-import { summarizeCropPnl, cycleExpected } from '../lib/farmOverview'
+import { summarizeCropPnl } from '../lib/farmOverview'
+import { cropSheet, plotSheet, livestockSheet, labourSheet, stockSheet } from '../lib/overviewSheet'
+import { isPet } from './livestock/ui'
+import StatGrid from '../components/StatGrid'
 import Attachment from '../components/Attachment'
 import SetupChecklist from '../components/SetupChecklist'
 import PageHeader from '../components/PageHeader'
@@ -202,6 +205,80 @@ function CaneMillLedger({ harvestSessions, sales, buyers }) {
   )
 }
 
+// ── The overview sheet: one table per kind, real column heads, a totals row ──
+// Columns are fixed-width figures beside a name column that truncates, so a
+// six-column table still fits a 360px phone (owner, 7 Dec: "better overview
+// sheet with proper columns for all kinds of overviews").
+//   cols  [{ label, w, align? }]   first column is the name (w ignored → 1fr)
+//   rows  [{ key, cells: [node…], sub?, onClick?, expanded? }]
+//   total [node…]
+function SheetTable({ emoji, color = '#8A9A5B', title, meta, cols, rows, total, empty }) {
+  const template = ['minmax(0,1fr)', ...cols.slice(1).map(c => `${c.w}px`)].join(' ')
+  const cellCls = (i) => `min-w-0 ${i === 0 ? 'text-left' : 'text-right'} tabular-nums`
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--c-card)', border: '0.5px solid var(--c-border)' }}>
+      <div className="flex items-center gap-2.5 px-3 pt-3 pb-2.5">
+        <span className="shrink-0 w-[30px] h-[30px] rounded-xl flex items-center justify-center text-[15px]"
+          style={{ background: `${color}1F` }}>{emoji}</span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] font-bold truncate" style={{ color: 'var(--c-text)' }}>{title}</div>
+          {meta && <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{meta}</div>}
+        </div>
+      </div>
+      <div className="grid gap-x-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide"
+        style={{ gridTemplateColumns: template, background: 'var(--c-ghost)', color: 'var(--c-muted)',
+                 borderTop: '0.5px solid var(--c-border)', borderBottom: '0.5px solid var(--c-border)' }}>
+        {cols.map((c, i) => <span key={c.label} className={`${cellCls(i)} truncate`}>{c.label}</span>)}
+      </div>
+      {rows.length === 0 && (
+        <p className="text-xs text-center py-4" style={{ color: 'var(--c-faint)' }}>{empty || 'Nothing yet'}</p>
+      )}
+      {rows.map(r => (
+        <React.Fragment key={r.key}>
+          <div onClick={r.onClick}
+            className={`grid gap-x-1.5 items-center px-2.5 py-2 border-b ${r.onClick ? 'cursor-pointer active:opacity-70' : ''}`}
+            style={{ gridTemplateColumns: template, borderColor: 'var(--c-border)' }}>
+            {r.cells.map((cell, i) => (
+              <div key={i} className={cellCls(i)}>
+                {i === 0 ? (
+                  <>
+                    <div className="text-[12px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{cell}</div>
+                    {r.sub && <div className="text-[10px] truncate" style={{ color: 'var(--c-faint)' }}>{r.sub}</div>}
+                  </>
+                ) : (
+                  <span className="text-[11px] font-semibold whitespace-nowrap">{cell}</span>
+                )}
+              </div>
+            ))}
+          </div>
+          {r.expanded}
+        </React.Fragment>
+      ))}
+      {total && rows.length > 0 && (
+        <div className="grid gap-x-1.5 items-center px-2.5 py-2"
+          style={{ gridTemplateColumns: template, background: 'var(--c-ghost)' }}>
+          {total.map((cell, i) => (
+            <div key={i} className={cellCls(i)}>
+              <span className={`${i === 0 ? 'text-[11px] uppercase tracking-wide' : 'text-[11px]'} font-bold whitespace-nowrap`}
+                style={i === 0 ? { color: 'var(--c-sub)' } : undefined}>{cell}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// A figure in a sheet cell, coloured. `signed` adds + / − for a margin.
+const Fig = ({ v, color, signed: sg = false, dashZero = true }) => {
+  const n = Number(v || 0)
+  if (dashZero && !n) return <span style={{ color: 'var(--c-faint)' }}>—</span>
+  const text = sg ? `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}` : fmt(n)
+  return <span style={{ color: color || 'var(--c-text)' }}>{text}</span>
+}
+const tone = (n) => (n >= 0 ? '#8A9A5B' : '#E24B4A')
+const titleWord = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+
 // ── Main Dashboard ─────────────────────────────────────────────────────────────
 
 // embedded: the Ledger's Overview tab (7 Dec — Reports and the Ledger were two
@@ -215,7 +292,7 @@ export default function Dashboard({ embedded = false }) {
     harvestSessions, sales, buyers, partners,
     issues, labourLogs, inventoryMaster,
     livestockMaster, todayAttendance,
-    cropPnl, loadCropPnl,
+    cropPnl, loadCropPnl, livestockPnl = [], salaryDues = [],
   } = useAppStore()
 
   const [expandedPartnerId, setExpandedPartnerId] = useState(null)
@@ -236,27 +313,30 @@ export default function Dashboard({ embedded = false }) {
   // ── Farm-wide money picture — whole crop cycles, no financial year ──
   // Spent / billed / expected all come from v_crop_pnl: the same rows the
   // Ledger's crop tables render, so the two screens agree by construction.
-  // This retired three page-local derivations that each disagreed with the
-  // Ledger in a different way — an expected-revenue formula that mixed billed
-  // cane with estimates, a net position that set cane-only receipts against
-  // all-crop cost, and an opening-cost sum over the crop_cycles lump that
-  // drifted from the view's itemised breakups.
   const overview = summarizeCropPnl(cropPnl)
-  const cropPnlByCycle = new Map(cropPnl.map(r => [r.cycle_id, r]))
 
   // Paid vs pending stays on the sales rows — the view's revenue is billed
   // net, and does not know what has actually been received.
   const revPaid    = sales.filter(s => s.paymentStatus === 'paid').reduce((n, s) => n + s.netAmount, 0)
   const revPending = sales.filter(s => s.paymentStatus !== 'paid').reduce((n, s) => n + s.grossAmount, 0)
 
+  // ── The sheets (lib/overviewSheet.js — grouping only, same sources) ──
+  const crops     = cropSheet(cropPnl, { sales, harvestSessions })
+  const plotRows  = plotSheet(cropPnl, { sales, harvestSessions })
+  const stock     = livestockSheet(livestockPnl, isPet, livestockMaster)
+  const labour    = labourSheet(salaryDues)
+  const inventory = stockSheet(inventoryMaster)
+  const cropEmoji = (name) => cropMaster.find(c => c.name === name)?.emoji || '🌱'
+
   // ── Diesel item IDs (category = 'fuel') ──
   const dieselItemIds = new Set(
     inventoryMaster.filter(i => i.category === 'fuel').map(i => i.id)
   )
 
-  // Per-cycle expense breakdown for the expanded card. Diesel/inventory/labour
-  // need the raw rows (the view has no fuel split); opening cost comes from the
-  // view so an itemised breakup supersedes the crop_cycles lump here too.
+  // Per-cycle expense breakdown for an expanded plot row. Diesel/inventory/
+  // labour need the raw rows (the view has no fuel split); opening cost comes
+  // from the view so an itemised breakup supersedes the crop_cycles lump.
+  const cropPnlByCycle = new Map(cropPnl.map(r => [r.cycle_id, r]))
   const getCycleExp = (cycleId) => {
     const ci = issues.filter(i => i.cropCycleId === cycleId
       && i.purpose !== 'stock_correction' && i.purpose !== 'historical_correction')
@@ -274,15 +354,6 @@ export default function Dashboard({ embedded = false }) {
     if (b.name.toLowerCase().includes('vipul')) return 1
     return a.name.localeCompare(b.name)
   })
-
-  // ── Livestock grouping ──
-  const isCattle  = l => ['cattle', 'cow', 'buffalo', 'bull', 'ox', 'calf'].some(s => l.species?.toLowerCase().includes(s))
-  const isPoultry = l => ['poultry', 'chicken', 'hen', 'duck', 'bird'].some(s => l.species?.toLowerCase().includes(s))
-  const getCount  = animals => animals.reduce((n, l) =>
-    n + (l.trackingMode === 'count' ? (l.currentCount || 0) : 1), 0)
-  const active        = livestockMaster.filter(l => l.isActive)
-  const cattleCount   = getCount(active.filter(isCattle))
-  const poultryCount  = getCount(active.filter(isPoultry))
 
   // ── Upcoming harvests ──
   const upcoming = activeCycles
@@ -310,10 +381,21 @@ export default function Dashboard({ embedded = false }) {
         </button>
   )
 
+  const CROP_COLS = [
+    { label: 'Crop' }, { label: 'Ac', w: 26 }, { label: 'Spent', w: 46 },
+    { label: 'Exp.', w: 46 }, { label: 'Recd', w: 40 }, { label: 'Margin', w: 52 },
+  ]
+  const moneyCells = (r) => [
+    (r.acres || 0).toFixed(1),
+    <Fig v={r.spent} color="#E24B4A" />,
+    <Fig v={r.expected} />,
+    <Fig v={r.received} color="#8A9A5B" />,
+    <Fig v={r.net} color={tone(r.net)} signed dashZero={false} />,
+  ]
+
   return (
     <div className={embedded ? '' : 'h-full overflow-y-auto pb-10'} style={embedded ? undefined : { background: 'var(--c-bg)' }}>
 
-      {/* ── Sticky header ── */}
       {/* The shared page head, held sticky by this wrapper because the whole
           page scrolls (PageHeader itself carries no background). */}
       {!embedded && <div className="sticky top-0 z-10" style={{ background: 'var(--c-bg)' }}>
@@ -324,64 +406,156 @@ export default function Dashboard({ embedded = false }) {
         actions={liveBtn} />
       </div>}
 
-      <div className={embedded ? 'space-y-4' : 'px-4 pt-4 space-y-4'}>
+      <div className={embedded ? 'space-y-3 pt-3' : 'px-4 pt-4 space-y-3'}>
 
-        {/* Mid-year onboarding — shows only while the farm looks un-set-up */}
         {/* Embedded, the drawer's sheet-only checklist serves; the setup card is Field's */}
-        {embedded ? <div className="flex justify-end">{liveBtn}</div> : <SetupChecklist />}
+        {embedded ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--c-faint)' }}>
+              Whole Cycles · Sowing To Sale
+            </span>
+            {liveBtn}
+          </div>
+        ) : <SetupChecklist />}
 
-        {/* ── Row 1: 3 revenue KPIs — whole cycles, sowing to sale, no FY ── */}
-        <div className="grid grid-cols-3 gap-2">
-          <KpiCard
-            label="Expected"
-            value={fmt(overview.expected)}
-            sub="At harvest, all crops"
-            color="var(--c-text)"
-          />
-          <KpiCard
-            label="Received"
-            value={fmt(revPaid)}
-            sub="Payments in"
-            color="#8A9A5B"
-          />
-          <KpiCard
-            label="Pending"
-            value={fmt(revPending)}
-            sub={`${sales.filter(s => s.paymentStatus !== 'paid').length} invoices`}
-            color={revPending > 0 ? '#BA7517' : '#8A9A5B'}
-          />
-        </div>
+        {/* ── Head figures — whole cycles, sowing to sale, no FY ── */}
+        <StatGrid items={[
+          { label: 'Expected', value: fmt(overview.expected), color: '#4169E1' },
+          { label: 'Received', value: fmt(revPaid), color: '#8A9A5B' },
+          { label: 'Pending',  value: fmt(revPending), color: revPending > 0 ? '#BA7517' : '#8A9A5B',
+            sub: `${sales.filter(s => s.paymentStatus !== 'paid').length} invoices` },
+        ]} />
+        <StatGrid items={[
+          /* Same rupees as the Ledger's crop tables (both read v_crop_pnl). */
+          { label: 'Spent On Crops', value: fmt(overview.spent), color: '#E24B4A',
+            sub: overview.openingCost > 0 ? `incl. ${fmt(overview.openingCost)} pre-app` : undefined },
+          /* Forward-looking on purpose: expected − spent. */
+          { label: 'Net If Sold', value: `${overview.net < 0 ? '−' : ''}${fmt(Math.abs(overview.net))}`,
+            color: overview.net >= 0 ? '#8A9A5B' : '#E24B4A' },
+        ]} />
 
-        {/* ── Row 2: Expense + Net ── */}
-        <div className="grid grid-cols-2 gap-2">
-          <KpiCard
-            label="Spent on Crops"
-            value={fmt(overview.spent)}
-            /* "Labour + inputs" named the two things this figure may not contain.
-               On a farm that went live mid-season the opening cost dominates —
-               on Pallia today it IS the whole number, with labour and inputs at
-               ₹0 — so the label has to follow the composition, not assume it.
-               Same rupees as the Ledger's crop tables (both read v_crop_pnl). */
-            sub={overview.openingCost > 0
-              ? `incl. ${fmt(overview.openingCost)} spent before the app`
-              : 'Labour + inputs'}
-            color="#E24B4A"
-          />
-          <KpiCard
-            label="Net Position"
-            /* Forward-looking on purpose: expected − spent. Cash in hand today
-               is negative until harvest by design — a standing crop is money
-               in the field — so the useful number is where the farm lands if
-               the crops sell at the Admin → Crops rates. */
-            value={fmt(Math.abs(overview.net))}
-            sub={overview.net >= 0 ? 'Ahead, if crops sell as expected' : 'Short, even if crops sell as expected'}
-            color={overview.net >= 0 ? '#8A9A5B' : '#E24B4A'}
-          />
-        </div>
+        {/* ── Crops ── */}
+        <SheetTable emoji="🌾" color="#8A9A5B" title="Crops"
+          meta={`${crops.rows.length} crops · ${overview.cycles} cycles`}
+          cols={CROP_COLS}
+          rows={crops.rows.map(r => ({
+            key: r.name,
+            cells: [r.name, ...moneyCells(r)],
+            sub: `${cropEmoji(r.name)} ${r.cycles} ${r.cycles === 1 ? 'plot' : 'plots'}`,
+          }))}
+          total={['Total', ...moneyCells(crops.total)]}
+          empty="No crop cycles yet" />
+
+        {/* ── Plots — tap a row for its cost breakup ── */}
+        <SheetTable emoji="📍" color="#BA7517" title="Plots"
+          meta="Tap a plot for its cost split"
+          cols={[{ label: 'Plot' }, ...CROP_COLS.slice(1)]}
+          rows={plotRows.rows.map(r => {
+            const open = expandedCycleId === r.cycleId
+            const exp  = open ? getCycleExp(r.cycleId) : null
+            return {
+              key: r.cycleId || `${r.name}-${r.crop}`,
+              cells: [r.name, ...moneyCells(r)],
+              sub: [r.crop, r.status && r.status !== 'active' ? titleWord(r.status) : null].filter(Boolean).join(' · '),
+              onClick: () => setExpandedCycleId(open ? null : r.cycleId),
+              expanded: open && (
+                <div className="grid gap-px border-b" style={{
+                  background: 'var(--c-border)', borderColor: 'var(--c-border)',
+                  gridTemplateColumns: `repeat(${exp.opening > 0 ? 4 : 3}, minmax(0,1fr))` }}>
+                  {[
+                    { label: 'Labour',    value: exp.labour,    color: '#BA7517' },
+                    { label: 'Inputs',    value: exp.inventory, color: '#E24B4A' },
+                    { label: 'Diesel',    value: exp.diesel,    color: '#6B5B3E' },
+                    ...(exp.opening > 0 ? [{ label: 'Pre-App', value: exp.opening, color: '#64748B' }] : []),
+                  ].map(({ label, value, color }) => (
+                    <div key={label} className="px-2 py-2 text-center" style={{ background: 'var(--c-ghost)' }}>
+                      <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--c-faint)' }}>{label}</p>
+                      <p className="text-[12px] font-bold tabular-nums" style={{ color: value > 0 ? color : 'var(--c-muted)' }}>
+                        {fmt(value)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ),
+            }
+          })}
+          total={['Total', ...moneyCells(plotRows.total)]}
+          empty="No crop cycles yet" />
+
+        {/* ── Livestock (pets excluded) ── */}
+        <SheetTable emoji="🐄" color="#4169E1" title="Livestock"
+          meta="By species · pets excluded"
+          cols={[{ label: 'Species' }, { label: 'Head', w: 38 }, { label: 'Cost', w: 52 },
+                 { label: 'Revenue', w: 54 }, { label: 'Net', w: 54 }]}
+          rows={stock.rows.map(r => ({
+            key: r.name,
+            cells: [titleWord(r.name), r.head,
+              <Fig v={r.cost} color="#E24B4A" />, <Fig v={r.revenue} color="#8A9A5B" />,
+              <Fig v={r.net} color={tone(r.net)} signed dashZero={false} />],
+          }))}
+          total={['Total', stock.total.head,
+            <Fig v={stock.total.cost} color="#E24B4A" />, <Fig v={stock.total.revenue} color="#8A9A5B" />,
+            <Fig v={stock.total.net} color={tone(stock.total.net)} signed dashZero={false} />]}
+          empty="No animals with figures yet" />
+
+        {/* ── Labour khata — two sides, never netted ── */}
+        <SheetTable emoji="👷" color="#BA7517" title="Labour"
+          meta="Earned to date · balances today"
+          cols={[{ label: 'Type' }, { label: 'Count', w: 40 }, { label: 'Earned', w: 52 },
+                 { label: 'We Owe', w: 54 }, { label: 'They Owe', w: 60 }]}
+          rows={labour.rows.map(r => ({
+            key: r.name,
+            cells: [r.name, r.workers, <Fig v={r.earned} />,
+              <Fig v={r.farmOwes} color="#8A9A5B" />, <Fig v={r.workersOwe} color="#E24B4A" />],
+          }))}
+          total={['Total', labour.total.workers, <Fig v={labour.total.earned} />,
+            <Fig v={labour.total.farmOwes} color="#8A9A5B" />, <Fig v={labour.total.workersOwe} color="#E24B4A" />]}
+          empty="No workers on the khata" />
+
+        {/* ── Stock on the shelf ── */}
+        <SheetTable emoji="📦" color="#7c3aed" title="Stock"
+          meta="Value at average cost"
+          cols={[{ label: 'Category' }, { label: 'Items', w: 40 }, { label: 'Low', w: 36 }, { label: 'Value', w: 64 }]}
+          rows={inventory.rows.map(r => ({
+            key: r.name,
+            cells: [titleWord(r.name), r.items,
+              r.low > 0 ? <span style={{ color: '#BA7517' }}>{r.low}</span> : <span style={{ color: 'var(--c-faint)' }}>—</span>,
+              <Fig v={r.value} />],
+          }))}
+          total={['Total', inventory.total.items, inventory.total.low, <Fig v={inventory.total.value} />]}
+          empty="No inventory items" />
+
+        {/* ── Upcoming Harvests ── */}
+        {upcoming.length > 0 && (
+          <Card title="Upcoming Harvests" subtitle={`next ${upcoming.length}`}>
+            <div className="space-y-0">
+              {upcoming.map(({ cycle, crop, days }) => (
+                <div key={cycle.id}
+                  className="flex items-center justify-between py-2.5 border-b border-[var(--c-border)] last:border-0">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-base">{crop?.emoji || '🌱'}</span>
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--c-text)]">{crop?.name || '?'}</p>
+                      <p className="text-[11px] text-[var(--c-faint)]">
+                        {cycle.plotLabel}
+                        {cycle.harvestDate ? ` · ${cycle.harvestDate.slice(0, 7)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`text-xs font-black px-2.5 py-1 rounded-xl ${
+                    days <= 0  ? 'bg-[#8A9A5B]/20 text-[#8A9A5B]' :
+                    days <= 30 ? 'bg-[#BA7517]/20 text-[#BA7517]' :
+                    'bg-[var(--c-ghost)] text-[var(--c-text)]'
+                  }`}>{days <= 0 ? 'Now' : `${days}d`}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
 
         {/* ── Sugarcane — Partner Payment Status ── */}
         <Card title="Sugarcane — Partner Payments"
-          subtitle={`${harvestSessions.length} parcels · tap row to expand`}
+          subtitle={`${harvestSessions.length} parchis · tap to expand`}
           noPad>
           {/* Column headers */}
           <div className="grid px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--c-muted)] bg-[var(--c-ghost)] border-b border-[var(--c-border)]"
@@ -397,7 +571,7 @@ export default function Dashboard({ embedded = false }) {
             <p className="text-xs text-[var(--c-faint)] text-center py-5">No partners configured</p>
           )}
 
-          {sortedPartners.map((partner, idx) => {
+          {sortedPartners.map((partner) => {
             const pSessions = harvestSessions.filter(s => s.partnerId === partner.id)
             const pSales    = pSessions.flatMap(s => sales.filter(sl => sl.sessionId === s.id))
             const expected  = pSales.reduce((n, s) => n + s.grossAmount, 0)
@@ -437,8 +611,8 @@ export default function Dashboard({ embedded = false }) {
                 {/* Expanded parchi detail */}
                 {isExpanded && (
                   <div className="border-b border-[var(--c-border)] bg-[var(--c-ghost)]/40 px-3 pt-1 pb-2">
-                    <div className="grid py-1.5 text-[7px] font-bold uppercase tracking-wider text-[var(--c-faint)]"
-                      style={{ gridTemplateColumns: '36px 1fr 44px 52px 20px' }}>
+                    <div className="grid py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--c-faint)]"
+                      style={{ gridTemplateColumns: '40px 1fr 44px 56px 20px' }}>
                       <span>Date</span><span>Parchi / Mill</span>
                       <span className="text-right">Qtl</span><span className="text-right">Amount</span><span/>
                     </div>
@@ -455,7 +629,7 @@ export default function Dashboard({ embedded = false }) {
                         return (
                           <div key={sess.id}
                             className="grid items-center py-2 border-t border-[var(--c-border)]/60"
-                            style={{ gridTemplateColumns: '36px 1fr 44px 52px 20px' }}>
+                            style={{ gridTemplateColumns: '40px 1fr 44px 56px 20px' }}>
                             <span className="text-[11px] text-[var(--c-faint)]">
                               {sess.date ? sess.date.slice(5).replace('-', '/') : '—'}
                             </span>
@@ -501,173 +675,6 @@ export default function Dashboard({ embedded = false }) {
             </div>
           )}
         </Card>
-
-        {/* ── Running Crops by Plot ── */}
-        {activeCycles.length > 0 && (
-          <Card title="Running Crops" subtitle={`${activeCycles.length} active · tap to see costs`}>
-            <div className="space-y-3">
-              {activeCycles
-                .sort((a, b) => (a.plotLabel || '').localeCompare(b.plotLabel || ''))
-                .map(cycle => {
-                  const crop       = cropMaster.find(cr => cr.id === cycle.cropId)
-                  const exp        = getCycleExp(cycle.id)
-                  const daysLeft   = cycle.harvestDate ? differenceInDays(new Date(cycle.harvestDate), now) : null
-                  const isExpanded = expandedCycleId === cycle.id
-
-                  // This cycle's row from v_crop_pnl — same source as the top
-                  // cards and the Ledger, so every tile on the page agrees.
-                  const pnl       = cropPnlByCycle.get(cycle.id)
-                  const cycleCost = Number(pnl?.total_cost || 0)
-                  const billed    = Number(pnl?.revenue || 0)
-                  // A standing crop keeps its full-harvest forecast until actual
-                  // billing overtakes it; the tile says which one it is showing.
-                  const cycleRev  = pnl ? cycleExpected(pnl) : 0
-                  const revLabel  = billed > 0 && billed >= cycleRev ? 'Billed' : 'Est Rev'
-
-                  const netPL = cycleRev - cycleCost
-
-                  return (
-                    <div key={cycle.id}
-                      className="bg-[var(--c-ghost)] rounded-xl border border-[var(--c-border)] overflow-hidden">
-
-                      {/* Plot header + metrics */}
-                      <div className="px-3 pt-3 pb-2.5 cursor-pointer active:opacity-80"
-                        onClick={() => setExpandedCycleId(isExpanded ? null : cycle.id)}>
-
-                        <div className="flex items-start justify-between mb-2.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xl">{crop?.emoji || '🌱'}</span>
-                            <div>
-                              <p className="text-sm font-black text-[var(--c-text)] leading-tight">
-                                {cycle.plotLabel || '—'}
-                              </p>
-                              <p className="text-[11px] text-[var(--c-faint)]">
-                                {crop?.name || '—'} · {(cycle.acres || 0).toFixed(1)} ac
-                                {cycle.sowDate ? ` · ${cycle.sowDate.slice(5).replace('-', '/')}` : ''}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {daysLeft != null && (
-                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                                daysLeft <= 30 ? 'bg-[#8A9A5B]/20 text-[#8A9A5B]' :
-                                daysLeft <= 60 ? 'bg-[#BA7517]/20 text-[#BA7517]' :
-                                'bg-[var(--c-border)] text-[var(--c-muted)]'
-                              }`}>{daysLeft <= 0 ? 'Harvest now' : `${daysLeft}d`}</span>
-                            )}
-                            <span className="text-[12px] text-[var(--c-faint)]">{isExpanded ? '▲' : '▼'}</span>
-                          </div>
-                        </div>
-
-                        {/* 3-column: Expected Rev | Total Expense | P&L */}
-                        <div className="grid grid-cols-3 gap-1.5">
-                          <div className="bg-[var(--c-nav)] rounded-lg p-2 text-center border border-[var(--c-border)]">
-                            <p className="text-[7px] text-[var(--c-muted)] uppercase tracking-wider">
-                              {revLabel}
-                            </p>
-                            <p className="text-xs font-black text-[var(--c-text)] mt-0.5">
-                              {cycleRev > 0 ? fmtK(cycleRev) : '₹0'}
-                            </p>
-                          </div>
-                          <div className="bg-[#E24B4A]/10 rounded-lg p-2 text-center border border-[#E24B4A]/20">
-                            <p className="text-[7px] text-[#E24B4A] uppercase tracking-wider">Expense</p>
-                            <p className="text-xs font-black text-[#E24B4A] mt-0.5">
-                              {cycleCost > 0 ? fmtK(cycleCost) : '₹0'}
-                            </p>
-                          </div>
-                          <div className={`rounded-lg p-2 text-center border ${netPL >= 0 ? 'bg-[#8A9A5B]/10 border-[#8A9A5B]/20' : 'bg-[#BA7517]/10 border-[#BA7517]/20'}`}>
-                            <p className={`text-[7px] uppercase tracking-wider ${netPL >= 0 ? 'text-[#8A9A5B]' : 'text-[#BA7517]'}`}>P&L</p>
-                            <p className={`text-xs font-black mt-0.5 ${netPL >= 0 ? 'text-[#8A9A5B]' : 'text-[#BA7517]'}`}>
-                              {netPL >= 0 ? '+' : '-'}{fmtK(Math.abs(netPL))}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Expense breakdown (expanded) */}
-                      {isExpanded && (
-                        <div className="border-t border-[var(--c-border)] grid grid-cols-3 divide-x divide-[var(--c-border)]">
-                          {[
-                            { label: 'Labour',    value: exp.labour,    color: '#BA7517' },
-                            { label: 'Inventory', value: exp.inventory, color: '#E24B4A' },
-                            { label: 'Diesel',    value: exp.diesel,    color: '#6B5B3E' },
-                            // Only mid-year farms carry one; hidden otherwise so
-                            // the grid stays three columns for everyone else.
-                            ...(exp.opening > 0 ? [{ label: 'Before app', value: exp.opening, color: '#64748B' }] : []),
-                          ].map(({ label, value, color }) => (
-                            <div key={label} className="px-3 py-2.5 text-center">
-                              <p className="text-[10px] text-[var(--c-faint)] uppercase tracking-wider">{label}</p>
-                              <p className="text-xs font-bold mt-0.5" style={{ color: value > 0 ? color : 'var(--c-muted)' }}>
-                                {value > 0 ? fmtK(value) : '₹0'}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-            </div>
-          </Card>
-        )}
-
-        {/* ── Livestock Overview ── */}
-        <Card title="Livestock" subtitle="Revenue & expense — coming soon" noPad>
-          <div className="divide-y divide-[var(--c-border)]">
-            {[
-              { label: 'Cattle',  emoji: '🐄', count: cattleCount  },
-              { label: 'Poultry', emoji: '🐔', count: poultryCount },
-            ].map(({ label, emoji, count }) => (
-              <div key={label}
-                className="grid items-center px-4 py-3"
-                style={{ gridTemplateColumns: '28px 1fr 64px 64px' }}>
-                <span className="text-lg">{emoji}</span>
-                <div>
-                  <p className="text-sm font-bold text-[var(--c-text)]">{label}</p>
-                  <p className="text-[11px] text-[var(--c-faint)]">
-                    {count > 0 ? `${count} head` : 'None registered'}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] text-[var(--c-faint)] uppercase tracking-wider">Revenue</p>
-                  <p className="text-xs font-bold text-[#8A9A5B]">₹0</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] text-[var(--c-faint)] uppercase tracking-wider">Expense</p>
-                  <p className="text-xs font-bold text-[#E24B4A]">₹0</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* ── Upcoming Harvests ── */}
-        {upcoming.length > 0 && (
-          <Card title="Upcoming Harvests" subtitle={`next ${upcoming.length}`}>
-            <div className="space-y-0">
-              {upcoming.map(({ cycle, crop, days }) => (
-                <div key={cycle.id}
-                  className="flex items-center justify-between py-2.5 border-b border-[var(--c-border)] last:border-0">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-base">{crop?.emoji || '🌱'}</span>
-                    <div>
-                      <p className="text-xs font-semibold text-[var(--c-text)]">{crop?.name || '?'}</p>
-                      <p className="text-[11px] text-[var(--c-faint)]">
-                        {cycle.plotLabel}
-                        {cycle.harvestDate ? ` · ${cycle.harvestDate.slice(0, 7)}` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`text-xs font-black px-2.5 py-1 rounded-xl ${
-                    days <= 0  ? 'bg-[#8A9A5B]/20 text-[#8A9A5B]' :
-                    days <= 30 ? 'bg-[#BA7517]/20 text-[#BA7517]' :
-                    'bg-[var(--c-ghost)] text-[var(--c-text)]'
-                  }`}>{days <= 0 ? 'Now' : `${days}d`}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
 
         {/* ── Mill Accounting Ledger ── */}
         <CaneMillLedger harvestSessions={harvestSessions} sales={sales} buyers={buyers} />

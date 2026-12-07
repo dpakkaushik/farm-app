@@ -94,7 +94,7 @@ function buildHarvestSalesRows(dateStr, { harvestSessions, sales, cropResiduals 
     const { plotLabel, cropName } = session
       ? plotCropLabel(cropCycles, cropMaster, session.cycleId)
       : { plotLabel: '—', cropName: '' }
-    rows.push({ kind: 'sale', plotLabel, cropName, buyerName: s.buyerName, amount: s.netAmount, paymentStatus: s.paymentStatus })
+    rows.push({ kind: 'sale', plotLabel, cropName, buyerName: s.buyerName, amount: s.netAmount, paymentStatus: s.paymentStatus, qtyQtl: s.qtyQtl ?? null })
   })
 
   cropResiduals.filter(r => r.saleDate === dateStr).forEach(r => {
@@ -110,13 +110,16 @@ function animalNameFor(livestockMaster, livestockId) {
   return a ? (a.name || a.tagId) : '—'
 }
 
-function buildLivestockRows(dateStr, { livestockCountLogs, livestockRevenue }, { livestockMaster }) {
+function buildLivestockRows(dateStr, { livestockCountLogs, livestockRevenue, livestockHealthLogs = [] }, { livestockMaster }) {
   const rows = []
   livestockCountLogs.filter(l => l.date === dateStr).forEach(l => {
     rows.push({ kind: 'count', animalName: animalNameFor(livestockMaster, l.livestockId), changeType: l.changeType, reason: l.reason, quantity: l.quantity })
   })
   livestockRevenue.filter(r => r.revenueDate === dateStr).forEach(r => {
-    rows.push({ kind: 'revenue', animalName: r.livestockId ? animalNameFor(livestockMaster, r.livestockId) : null, revenueType: r.revenueType, buyerName: r.buyerName, amount: r.amount, isSale: r.isSale })
+    rows.push({ kind: 'revenue', animalName: r.livestockId ? animalNameFor(livestockMaster, r.livestockId) : null, revenueType: r.revenueType, buyerName: r.buyerName, amount: r.amount, isSale: r.isSale, quantity: r.quantity ?? null, unit: r.unit || '' })
+  })
+  livestockHealthLogs.filter(h => h.date === dateStr).forEach(h => {
+    rows.push({ kind: 'health', animalName: animalNameFor(livestockMaster, h.livestockId), healthStatus: h.healthStatus, symptoms: h.symptoms, treatment: h.treatment, vetName: h.vetName })
   })
   return rows
 }
@@ -128,19 +131,31 @@ function workerNameFor(workerMap, id) {
 function buildExpensePayrollRows(dateStr, { farmExpenses, salaryPayments, advances, labourLogs }, { workerMap }) {
   const rows = []
   farmExpenses.filter(e => e.expenseDate === dateStr).forEach(e => {
-    rows.push({ kind: 'expense', category: e.category, description: e.description, amount: e.amount })
+    rows.push({ kind: 'expense', category: e.category, description: e.description, amount: e.amount, paidTo: e.paidTo || '', paymentMode: e.paymentMode || '' })
   })
   salaryPayments.filter(p => p.date === dateStr).forEach(p => {
-    rows.push({ kind: 'salary', workerName: workerNameFor(workerMap, p.labourerId), amount: p.amount })
+    rows.push({ kind: 'salary', workerName: workerNameFor(workerMap, p.labourerId), amount: p.amount, month: p.month || '', paymentMode: p.paymentMode || '' })
   })
   advances.filter(a => a.date === dateStr).forEach(a => {
-    rows.push({ kind: 'advance', workerName: workerNameFor(workerMap, a.labourerId), reason: a.reason, amount: a.amount })
+    rows.push({ kind: 'advance', workerName: workerNameFor(workerMap, a.labourerId), reason: a.reason, amount: a.amount, paymentMode: a.paymentMode || '' })
   })
   // Contractual only (no labourMasterId) — named regular/staff work-logs are already
   // represented via the Farm Activity category through the crop-activity log flow.
+  // One job spanning plots is one log per plot (the per-plot cost split); on the
+  // card it reads as one job, plots listed, cost summed — a display fold only.
+  const jobs = new Map()
   labourLogs.filter(l => l.date === dateStr && !l.labourMasterId).forEach(l => {
-    rows.push({ kind: 'labour', workerName: l.labourName || 'Contractual', plotLabel: l.plotLabel, purpose: l.purpose, amount: l.totalCost })
+    const key = [l.labourName, l.purpose, l.contractType, l.ratePerDay, l.contractQty, l.isPaid].join('|')
+    if (!jobs.has(key)) {
+      jobs.set(key, { kind: 'labour', workerName: l.labourName || 'Contract Labour', purpose: l.purpose,
+        plotLabels: [], amount: 0, workers: Number(l.workers) || 0, contractType: l.contractType || null,
+        contractQty: Number(l.contractQty) || 0, rate: Number(l.ratePerDay) || 0, isPaid: l.isPaid === true })
+    }
+    const j = jobs.get(key)
+    j.amount = round2(j.amount + (Number(l.totalCost) || 0))
+    if (l.plotLabel && l.plotLabel !== '—' && !j.plotLabels.includes(l.plotLabel)) j.plotLabels.push(l.plotLabel)
   })
+  jobs.forEach(j => rows.push({ ...j, plotLabel: j.plotLabels.join(', ') }))
   return rows
 }
 
@@ -159,12 +174,12 @@ const round2 = n => Math.round(n * 100) / 100
 // on the card: urea issued to six plots became six near-identical lines. So for the
 // card, group by item — name once, quantity and cost combined, plots listed. This is
 // a display fold only; it changes nothing about how issues are stored or costed.
-function groupIssuesByItem(dayIssues, itemName) {
+function groupIssuesByItem(dayIssues, itemName, itemUnit = () => '') {
   const byItem = new Map()
 
   for (const i of dayIssues) {
     if (!byItem.has(i.itemId)) {
-      byItem.set(i.itemId, { itemName: itemName(i.itemId), qty: 0, totalCost: 0, plotLabels: new Set(), purposes: new Set() })
+      byItem.set(i.itemId, { itemName: itemName(i.itemId), unit: itemUnit(i.itemId), qty: 0, totalCost: 0, plotLabels: new Set(), purposes: new Set() })
     }
     const g = byItem.get(i.itemId)
     g.qty       += Number(i.qty)       || 0
@@ -177,6 +192,7 @@ function groupIssuesByItem(dayIssues, itemName) {
   return [...byItem.values()]
     .map(g => ({
       itemName:   g.itemName,
+      unit:       g.unit,
       qty:        round2(g.qty),
       totalCost:  round2(g.totalCost),
       plotLabels: [...g.plotLabels].sort(),
@@ -187,9 +203,10 @@ function groupIssuesByItem(dayIssues, itemName) {
 
 function buildInventoryRows(dateStr, { purchases, issues }, { inventoryMaster }) {
   const itemName = id => inventoryMaster.find(i => i.id === id)?.name || 'Item'
+  const itemUnit = id => inventoryMaster.find(i => i.id === id)?.unit || ''
   return {
-    purchases: purchases.filter(p => p.date === dateStr).map(p => ({ itemName: itemName(p.itemId), qty: p.qty, vendor: p.vendor, totalCost: p.totalCost })),
-    issues:    groupIssuesByItem(issues.filter(i => i.date === dateStr), itemName),
+    purchases: purchases.filter(p => p.date === dateStr).map(p => ({ itemName: itemName(p.itemId), unit: itemUnit(p.itemId), qty: p.qty, vendor: p.vendor, invoiceNo: p.invoiceNo || '', totalCost: p.totalCost })),
+    issues:    groupIssuesByItem(issues.filter(i => i.date === dateStr), itemName, itemUnit),
   }
 }
 
@@ -237,6 +254,7 @@ export function datesInRange(slices, start, end) {
   slices.livestockCountLogs.forEach(l => inRange(l.date) && set.add(l.date))
   slices.farmExpenses.forEach(e => inRange(e.expenseDate) && set.add(e.expenseDate))
   slices.livestockRevenue.forEach(r => inRange(r.revenueDate) && set.add(r.revenueDate))
+  ;(slices.livestockHealthLogs || []).forEach(h => inRange(h.date) && set.add(h.date))
   slices.mediaItems.forEach(m => inRange(m.date) && set.add(m.date))
   return [...set].sort((a, b) => b.localeCompare(a))
 }

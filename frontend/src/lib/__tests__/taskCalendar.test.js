@@ -2,7 +2,7 @@ import { describe, test, expect } from 'vitest'
 import {
   buildMonthGrid, monthOf, monthLabel, prevMonth, nextMonth,
   cropColorMap, groupTasksByDate, dateDots, OVERDUE_RED, CROP_PALETTE,
-  filterByCrop, plusOneMonth, partitionTasks,
+  filterByCrop, overdueTasks, tasksOn, taskStatus, cropChips, dayHeading,
 } from '../taskCalendar'
 
 // August 2026: the 1st is a Saturday, the 31st a Monday. A Sunday-first grid
@@ -159,45 +159,37 @@ describe('filterByCrop', () => {
   })
 })
 
-describe('plusOneMonth', () => {
-  test('mid-month just bumps the month', () => {
-    expect(plusOneMonth('2026-08-27')).toBe('2026-09-27')
-  })
-  test('day overflow clamps to the last day, never rolls over', () => {
-    expect(plusOneMonth('2026-01-31')).toBe('2026-02-28')   // not 2/3 March
-    expect(plusOneMonth('2024-01-31')).toBe('2024-02-29')   // leap year
-    expect(plusOneMonth('2026-08-31')).toBe('2026-09-30')
-  })
-  test('December crosses the year', () => {
-    expect(plusOneMonth('2026-12-15')).toBe('2027-01-15')
-  })
-})
-
-describe('partitionTasks', () => {
+describe('the simplified calendar', () => {
   const TODAY = '2026-08-27'
-  const t = (dateStr, label) => ({ dateStr, label })
+  const t = (dateStr, label, cropName = 'Paddy') => ({ dateStr, label, cropName })
   const tasks = [
-    t('2026-08-10', 'old-b'), t('2026-08-04', 'old-a'),          // overdue, out of order
-    t('2026-08-27', 'today'),
-    t('2026-09-05', 'soon'), t('2026-08-30', 'sooner'),          // upcoming, out of order
-    t('2026-09-27', 'edge'),                                     // exactly one month out
-    t('2026-09-28', 'beyond'),                                   // past the horizon
+    t('2026-08-10', 'old-b'), t('2026-08-04', 'old-a', 'Sugarcane'),
+    t('2026-08-27', 'today'), t('2026-09-05', 'soon'),
   ]
 
-  test('due = overdue (most-late first) then today', () => {
-    const { due } = partitionTasks(tasks, TODAY, TODAY)
-    expect(due.map(x => x.label)).toEqual(['old-a', 'old-b', 'today'])
+  test('overdue is the missed tasks only, most-late first', () => {
+    expect(overdueTasks(tasks, TODAY).map(x => x.label)).toEqual(['old-a', 'old-b'])
   })
-  test('scheduled is exactly the tapped date, past dates included', () => {
-    const { scheduled } = partitionTasks(tasks, TODAY, '2026-08-10')
-    expect(scheduled.map(x => x.label)).toEqual(['old-b'])
+  test('tasksOn is exactly the tapped date', () => {
+    expect(tasksOn(tasks, '2026-08-10').map(x => x.label)).toEqual(['old-b'])
+    expect(tasksOn(tasks, '2026-08-11')).toEqual([])
   })
-  test('upcoming runs tomorrow through one month out, soonest first', () => {
-    const { upcoming } = partitionTasks(tasks, TODAY, TODAY)
-    expect(upcoming.map(x => x.label)).toEqual(['sooner', 'soon', 'edge'])
+  test('status of a task date against today', () => {
+    expect(taskStatus('2026-08-26', TODAY)).toBe('overdue')
+    expect(taskStatus(TODAY, TODAY)).toBe('today')
+    expect(taskStatus('2026-08-28', TODAY)).toBe('future')
   })
-  test("today's tasks sit in due, not in upcoming", () => {
-    const { upcoming } = partitionTasks(tasks, TODAY, TODAY)
-    expect(upcoming.some(x => x.label === 'today')).toBe(false)
+  test('crop chips carry colour and count, and vanish with one crop', () => {
+    const chips = cropChips(tasks)
+    expect(chips.map(c => [c.name, c.count])).toEqual([['Paddy', 3], ['Sugarcane', 1]])
+    expect(chips[0].color).toBe(cropColorMap(['Paddy', 'Sugarcane']).Paddy)
+    expect(cropChips([t('2026-08-10', 'x')])).toEqual([])
+  })
+  test('day heading names near days in words, others by date', () => {
+    expect(dayHeading('2026-08-27', TODAY)).toBe('Today')
+    expect(dayHeading('2026-08-26', TODAY)).toBe('Yesterday')
+    expect(dayHeading('2026-08-28', TODAY)).toBe('Tomorrow')
+    expect(dayHeading('2026-08-05', TODAY)).toBe('Wed 5 Aug')
+    expect(dayHeading('2027-01-01', '2026-12-31')).toBe('Tomorrow')
   })
 })

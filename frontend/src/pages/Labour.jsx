@@ -14,6 +14,7 @@ import { buildStaffBalance } from '../lib/staffBalance'
 import { balanceBeforeMonth } from '../lib/salaryLedger'
 import SelectField from '../components/SelectField'
 import PageHeader from '../components/PageHeader'
+import StatGrid from '../components/StatGrid'
 import FormSheet from '../components/FormSheet'
 import {
   owedToFarm, owedToWorker, splitAdvances, hiddenWithBalance, khataPosition,
@@ -557,20 +558,11 @@ function MonthSummaryStrip({ month, setMonth, summary }) {
           className="bg-[var(--c-ghost)] border border-[var(--c-border-md)] rounded-xl px-3 py-1.5 text-xs text-[var(--c-text)] outline-none"
           style={{ colorScheme: 'dark' }} />
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div className="bg-[#8A9A5B]/10 border border-[#8A9A5B]/20 rounded-xl p-3 text-center">
-          <p className="text-[11px] text-[var(--c-muted)] mb-1">Staff Salary</p>
-          <p className="text-sm font-bold text-[#8A9A5B]">₹{summary.staffSalary.toLocaleString('en-IN')}</p>
-        </div>
-        <div className="bg-[#8A9A5B]/6 border border-[#8A9A5B]/15 rounded-xl p-3 text-center">
-          <p className="text-[11px] text-[var(--c-muted)] mb-1">Regular Labour</p>
-          <p className="text-sm font-bold text-[#8A9A5B]">₹{summary.regularTotal.toLocaleString('en-IN')}</p>
-        </div>
-        <div className="bg-[#BA7517]/10 border border-[#BA7517]/20 rounded-xl p-3 text-center">
-          <p className="text-[11px] text-[var(--c-muted)] mb-1">Contractual</p>
-          <p className="text-sm font-bold text-[#BA7517]">₹{summary.contractualTotal.toLocaleString('en-IN')}</p>
-        </div>
-      </div>
+      <StatGrid items={[
+        { label: 'Staff Salary',   value: `₹${summary.staffSalary.toLocaleString('en-IN')}`,      color: '#8A9A5B' },
+        { label: 'Regular Labour', value: `₹${summary.regularTotal.toLocaleString('en-IN')}`,     color: '#4169E1' },
+        { label: 'Contractual',    value: `₹${summary.contractualTotal.toLocaleString('en-IN')}`, color: '#BA7517' },
+      ]} />
     </div>
   )
 }

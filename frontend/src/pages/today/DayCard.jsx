@@ -1,285 +1,172 @@
 import React, { useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { ACT_EMOJI, ACT_COLOR } from './dayBundle'
+import {
+  Droplets, Shovel, FlaskConical, SprayCan, Tractor, Sprout, Wheat, Wrench, Leaf,
+  CalendarDays, ClipboardList, HardHat, IndianRupee, Recycle, ShoppingCart, PackageOpen,
+  PawPrint, Stethoscope, Milk, Receipt, Wallet, HandCoins, ArrowDownLeft, Camera, Check,
+} from 'lucide-react'
+import { ACT_COLOR } from './dayBundle'
+import { daySections, recordCount, inr, humanize } from '../../lib/dayRecords'
 
 const ROW_CAP = 5
 
-// ── Scheduled crop-template task card (moved here unchanged — only DayCard's
-//    "Tasks Due" category and TaskCalendar's date panel use it now) ────────────
-export function ScheduledCard({ task, status, onDone }) {
-  const isDone    = status === 'done'
-  const isOverdue = status === 'overdue'
-  const isToday   = status === 'today'
-  const color     = ACT_COLOR[task.type] || '#6b7280'
-  // The pill names the KIND of work ("Weeding"); the line beneath names the
-  // task ("First weeding"). Both used to print task.label, so every card said
-  // the same thing twice. When the task is just its kind ("Irrigation"), the
-  // line is dropped rather than echoed.
-  const typeLabel   = (task.type || '').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())
-  const labelIsType = (task.label || '').trim().toLowerCase() === typeLabel.toLowerCase()
+// One icon and one colour per kind of record. Field work takes its activity
+// type's colour (ACT_COLOR, shared with the calendar's task rows).
+const ACT_ICON = {
+  irrigation: Droplets, weeding: Shovel, fertilizer: FlaskConical, spray: SprayCan, pesticide: SprayCan,
+  ploughing: Tractor, sowing: Sprout, harvesting: Wheat, harvest: Wheat, intercultural: Wrench,
+  crop_ops: Leaf, events: CalendarDays, other: ClipboardList,
+}
+const KIND = {
+  labour:   [HardHat,       '#BA7517'],
+  harvest:  [Wheat,         '#C99A2E'],
+  sale:     [IndianRupee,   '#8A9A5B'],
+  residual: [Recycle,       '#8A9A5B'],
+  revenue:  [IndianRupee,   '#8A9A5B'],
+  purchase: [ShoppingCart,  '#4169E1'],
+  issue:    [PackageOpen,   '#6366f1'],
+  count:    [PawPrint,      '#a855f7'],
+  health:   [Stethoscope,   '#E24B4A'],
+  milk:     [Milk,          '#0ea5e9'],
+  expense:  [Receipt,       '#BA7517'],
+  salary:   [Wallet,        '#6366f1'],
+  advance:  [HandCoins,     '#f97316'],
+  recovery: [ArrowDownLeft, '#8A9A5B'],
+  media:    [Camera,        '#64748b'],
+}
+export function iconFor(key) {
+  if (String(key).startsWith('act:')) {
+    const type = key.slice(4)
+    return [ACT_ICON[type] || ClipboardList, ACT_COLOR[type] || '#6b7280']
+  }
+  return KIND[key] || [ClipboardList, '#6b7280']
+}
+
+const TONE = { warn: '#BA7517', danger: '#E24B4A', ok: '#8A9A5B' }
+
+export function IconTile({ icon, size = 36, done }) {
+  const [Icon, color] = iconFor(icon)
   return (
-    <div className={`rounded-2xl border p-3.5 transition-opacity ${isDone ? 'opacity-35' : ''}`}
-      style={{
-        background:  isDone ? 'transparent' : isOverdue ? 'var(--c-card-danger)' : isToday ? 'var(--c-card-success)' : 'var(--c-card)',
-        borderColor: isDone ? 'var(--c-card)' : isOverdue ? '#7f1d1d60' : isToday ? '#8A9A5B30' : 'var(--c-border)',
-      }}>
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-base"
-          style={{ background: isDone ? 'var(--c-card)' : color + '22' }}>
-          {isDone ? '✓' : ACT_EMOJI[task.type] || '📋'}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-[var(--c-text-80)]">{task.plotLabel}</span>
-            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
-              style={{ background: color + '22', color }}>
-              {typeLabel}
+    <span className="shrink-0 rounded-xl flex items-center justify-center"
+      style={{ width: size, height: size, background: done ? 'var(--c-ghost)' : color + '1F', color: done ? 'var(--c-faint)' : color }}>
+      {done ? <Check size={size * 0.48} /> : <Icon size={size * 0.48} strokeWidth={2.2} />}
+    </span>
+  )
+}
+
+// One record: icon · title (+ badge) over a muted detail line · amount right.
+function RecordRow({ row }) {
+  const inMoney = row.dir === 'in'
+  return (
+    <div className="flex items-start gap-3 py-2">
+      <IconTile icon={row.icon} />
+      <div className="flex-1 min-w-0 pt-0.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className="text-[14px] font-semibold leading-snug truncate" style={{ color: 'var(--c-text)' }}>{row.title}</p>
+          {row.badge && (
+            <span className="shrink-0 text-[11px] font-semibold px-1.5 py-px rounded-md"
+              style={{ color: TONE[row.badge.tone] || TONE.warn, background: (TONE[row.badge.tone] || TONE.warn) + '1F' }}>
+              {row.badge.text}
             </span>
-            {isOverdue && (
-              <span className="text-[11px] text-[#E24B4A] font-semibold">{task.daysOverdue}d overdue</span>
-            )}
-            {status === 'future' && (
-              <span className="text-[11px] text-[var(--c-faint)]">in {task.daysUntil}d</span>
-            )}
-          </div>
-          {task.label && !labelIsType && (
-            <p className={`text-sm leading-snug mt-0.5 ${isDone ? 'text-[var(--c-faint)] line-through' : 'text-[var(--c-text-80)]'}`}>
-              {task.label}
-            </p>
           )}
-          <p className="text-[12px] text-[var(--c-faint)] mt-0.5">{task.cropName} · Day {task.day}</p>
         </div>
-        {(isToday || isOverdue) && onDone && (
-          <button onClick={onDone}
-            className="shrink-0 px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors hover:bg-[#8A9A5B] hover:text-[var(--c-text)] hover:border-[#8A9A5B]"
-            style={{ color: '#8A9A5B', borderColor: '#8A9A5B40', background: '#8A9A5B10' }}>
-            Done
-          </button>
-        )}
+        {row.detail && <p className="text-[12.5px] leading-snug mt-0.5" style={{ color: 'var(--c-muted)' }}>{row.detail}</p>}
+        {row.note && <p className="text-[12px] leading-snug mt-0.5 italic" style={{ color: 'var(--c-faint)' }}>{row.note}</p>}
       </div>
+      {row.amount != null ? (
+        <span className="shrink-0 pt-0.5 text-[14px] font-bold tabular-nums"
+          style={{ color: inMoney ? '#8A9A5B' : 'var(--c-text)' }}>
+          {inMoney ? '+' : ''}{inr(row.amount)}
+        </span>
+      ) : row.side ? (
+        <span className="shrink-0 pt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--c-sub)' }}>{row.side}</span>
+      ) : null}
     </div>
   )
 }
 
-// ── Generic category block: colored accent + label, rows capped with "+N more" ─
-function CategoryBlock({ label, color, children, count }) {
+function Section({ section }) {
+  const [open, setOpen] = useState(false)
+  const rows   = open ? section.rows : section.rows.slice(0, ROW_CAP)
+  const hidden = section.rows.length - rows.length
   return (
     <div>
-      <div className="flex items-center gap-2 mb-1.5">
-        <div className="w-1 h-3.5 rounded-full" style={{ background: color }} />
-        <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color }}>{label}</p>
-        {count > 0 && <span className="text-[11px] text-[var(--c-faint)]">({count})</span>}
+      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
+        {section.label}
+        <span className="tabular-nums font-semibold">· {section.rows.length}</span>
+      </p>
+      <div className="divide-y" style={{ borderColor: 'var(--c-border)' }}>
+        {rows.map(r => <div key={r.id} style={{ borderColor: 'var(--c-border)' }}><RecordRow row={r} /></div>)}
       </div>
-      <div className="space-y-1.5">{children}</div>
-    </div>
-  )
-}
-
-function Row({ icon, iconBg, title, detail, right, rightColor }) {
-  return (
-    <div className="flex items-center gap-2.5 py-1">
-      <div className="w-6 h-6 rounded-lg flex items-center justify-center text-xs shrink-0" style={{ background: iconBg }}>
-        {icon}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-[14px] font-semibold text-[var(--c-text-80)] truncate">{title}</p>
-        {detail && <p className="text-[12px] text-[var(--c-muted)] truncate">{detail}</p>}
-      </div>
-      {right != null && (
-        <span className="text-[14px] font-bold shrink-0" style={{ color: rightColor || 'var(--c-text-80)' }}>{right}</span>
+      {(hidden > 0 || open) && section.rows.length > ROW_CAP && (
+        <button onClick={() => setOpen(o => !o)} className="text-[12px] font-semibold pt-0.5" style={{ color: '#8A9A5B' }}>
+          {open ? 'Show Less' : `Show ${hidden} More`}
+        </button>
       )}
     </div>
   )
 }
 
-// Caps a list at ROW_CAP with a "+N more" expand-in-place toggle
-function useCappedList(items) {
-  const [expanded, setExpanded] = useState(false)
-  const visible = expanded ? items : items.slice(0, ROW_CAP)
-  const hidden  = items.length - visible.length
-  return { visible, hidden, expanded, toggle: () => setExpanded(e => !e) }
-}
-
-function MoreToggle({ hidden, expanded, onToggle }) {
-  if (hidden <= 0 && !expanded) return null
-  return (
-    <button onClick={onToggle} className="text-[12px] font-semibold text-[var(--c-muted)] hover:text-[var(--c-text)] pt-0.5">
-      {expanded ? 'Show less' : `+${hidden} more`}
-    </button>
-  )
-}
-
-function FarmActivitySection({ rows }) {
-  const { visible, hidden, expanded, toggle } = useCappedList(rows)
-  if (rows.length === 0) return null
-  return (
-    <CategoryBlock label="Farm Activity" color="#8A9A5B" count={rows.length}>
-      {visible.map(r => (
-        <Row key={r.type}
-          icon={r.emoji} iconBg={r.color + '22'}
-          title={r.plotLabels.length > 0
-            ? `${r.label} — ${r.plotLabels.length > 1 ? 'Plots' : 'Plot'}: ${r.plotLabels.join(', ')}`
-            : r.label}
-          detail={r.notes.length > 0 ? r.notes.join('; ') : null}
-          right={(r.namedWorkerCount || r.outsideWorkerCount)
-            ? `👥${r.namedWorkerCount} 👷${r.outsideWorkerCount}` : null}
-        />
-      ))}
-      <MoreToggle hidden={hidden} expanded={expanded} onToggle={toggle} />
-    </CategoryBlock>
-  )
-}
-
-function InventorySection({ inventory }) {
-  const all = [
-    ...inventory.purchases.map(p => ({ ...p, kind: 'purchase' })),
-    ...inventory.issues.map(i => ({ ...i, kind: 'issue' })),
-  ]
-  const { visible, hidden, expanded, toggle } = useCappedList(all)
-  if (all.length === 0) return null
-  return (
-    <CategoryBlock label="Inventory" color="#3b82f6" count={all.length}>
-      {visible.map((r, idx) => r.kind === 'purchase' ? (
-        <Row key={`p-${idx}`} icon="🛒" iconBg="#3b82f622"
-          title={`Purchased ${r.qty} ${r.itemName}`} detail={r.vendor}
-          right={`₹${r.totalCost.toLocaleString('en-IN')}`} />
-      ) : (
-        <Row key={`i-${idx}`} icon="📤" iconBg="#3b82f622"
-          title={`Issued ${r.qty} ${r.itemName}`}
-          detail={[r.plotLabels.join(', '), r.purposes.join(', ')].filter(Boolean).join(' · ') || null}
-          right={`₹${r.totalCost.toLocaleString('en-IN')}`} />
-      ))}
-      <MoreToggle hidden={hidden} expanded={expanded} onToggle={toggle} />
-    </CategoryBlock>
-  )
-}
-
-function HarvestSalesSection({ rows }) {
-  const { visible, hidden, expanded, toggle } = useCappedList(rows)
-  if (rows.length === 0) return null
-  return (
-    <CategoryBlock label="Harvest & Sales" color="#eab308" count={rows.length}>
-      {visible.map((r, idx) => {
-        if (r.kind === 'harvest') return (
-          <Row key={idx} icon="🌾" iconBg="#eab30822"
-            title={`Harvested ${r.qtyQtl} Qtl — ${r.plotLabel}`} detail={r.cropName} />
-        )
-        if (r.kind === 'sale') return (
-          <Row key={idx} icon="💰" iconBg="#eab30822"
-            title={`Sold — ${r.plotLabel}${r.cropName ? ` (${r.cropName})` : ''}`} detail={r.buyerName}
-            right={`₹${r.amount.toLocaleString('en-IN')}`} rightColor="#8A9A5B" />
-        )
-        return (
-          <Row key={idx} icon="♻️" iconBg="#eab30822"
-            title={`${r.productName || 'By-product'} sold — ${r.plotLabel}`} detail={r.buyerName}
-            right={r.amount ? `₹${r.amount.toLocaleString('en-IN')}` : null} rightColor="#8A9A5B" />
-        )
-      })}
-      <MoreToggle hidden={hidden} expanded={expanded} onToggle={toggle} />
-    </CategoryBlock>
-  )
-}
-
-function LivestockSection({ rows }) {
-  const { visible, hidden, expanded, toggle } = useCappedList(rows)
-  if (rows.length === 0) return null
-  return (
-    <CategoryBlock label="Livestock" color="#a855f7" count={rows.length}>
-      {visible.map((r, idx) => r.kind === 'count' ? (
-        <Row key={idx} icon="🐄" iconBg="#a855f722"
-          title={`${r.animalName} — ${r.changeType} ${r.quantity}`} detail={r.reason} />
-      ) : (
-        <Row key={idx} icon={r.isSale ? '💰' : '🥛'} iconBg="#a855f722"
-          title={`${r.revenueType}${r.animalName ? ` — ${r.animalName}` : ''}`} detail={r.buyerName}
-          right={`₹${r.amount.toLocaleString('en-IN')}`} rightColor="#8A9A5B" />
-      ))}
-      <MoreToggle hidden={hidden} expanded={expanded} onToggle={toggle} />
-    </CategoryBlock>
-  )
-}
-
-function ExpensePayrollSection({ rows }) {
-  const { visible, hidden, expanded, toggle } = useCappedList(rows)
-  if (rows.length === 0) return null
-  const ICONS = { expense: '💸', salary: '💵', advance: '🏦', labour: '👷' }
-  return (
-    <CategoryBlock label="Expenses & Payroll" color="#f59e0b" count={rows.length}>
-      {visible.map((r, idx) => {
-        const title =
-          r.kind === 'expense' ? (r.description || r.category) :
-          r.kind === 'salary'  ? `Salary paid — ${r.workerName}` :
-          r.kind === 'advance' ? `Advance — ${r.workerName}` :
-          `Contractual labour — ${r.workerName}`
-        const detail =
-          r.kind === 'expense' ? r.category :
-          r.kind === 'labour'  ? [r.plotLabel, r.purpose].filter(Boolean).join(' · ') :
-          r.reason || null
-        return (
-          <Row key={idx} icon={ICONS[r.kind]} iconBg="#f59e0b22"
-            title={title} detail={detail}
-            right={r.amount ? `₹${r.amount.toLocaleString('en-IN')}` : null} />
-        )
-      })}
-      <MoreToggle hidden={hidden} expanded={expanded} onToggle={toggle} />
-    </CategoryBlock>
-  )
-}
-
-function MediaSection({ media }) {
-  if (media.count === 0) return null
-  const parts = []
-  if (media.photoCount > 0) parts.push(`${media.photoCount} photo${media.photoCount > 1 ? 's' : ''}`)
-  if (media.videoCount > 0) parts.push(`${media.videoCount} video${media.videoCount > 1 ? 's' : ''}`)
-  return (
-    <CategoryBlock label="Media" color="#6b7280">
-      <Row icon="📷" iconBg="#6b728022" title={parts.join(', ')}
-        detail={media.plotLabels.length > 0 ? media.plotLabels.join(', ') : null} />
-    </CategoryBlock>
-  )
-}
-
-// Every category of what a day RECORDED, in one exported piece — the day card
-// renders it inside its frame, and the calendar's Recorded tab renders it bare.
-// (Tasks Due is gone from the card: the calendar's Overdue tab is the nag list
-// now, at the owner's 27-Aug restructure.)
+// Every section of what a day RECORDED — the day card draws it inside its
+// frame, the calendar draws it bare under a tapped date.
 export function BundleSections({ bundle }) {
+  const sections = daySections(bundle)
+  return sections.map(s => <Section key={s.key} section={s} />)
+}
+
+// ── A scheduled crop-template task — the calendar's rows ────────────────────
+//   status: 'overdue' | 'today' | 'future'
+// Mark Done shows on today's and missed tasks: one tap logs the activity.
+export function ScheduledCard({ task, status, onDone }) {
+  const isOverdue = status === 'overdue'
+  const [done, setDone] = useState(false)
+  const title = humanize(task.label || task.type)
+  const when  = isOverdue
+    ? `${task.daysOverdue}d late`
+    : status === 'future' && task.daysUntil > 0 ? `In ${task.daysUntil}d` : ''
   return (
-    <>
-      <FarmActivitySection rows={bundle.farmActivity} />
-      <HarvestSalesSection rows={bundle.harvestSales} />
-      <InventorySection inventory={bundle.inventory} />
-      <LivestockSection rows={bundle.livestock} />
-      <ExpensePayrollSection rows={bundle.expensesPayroll} />
-      <MediaSection media={bundle.media} />
-    </>
+    <div className="flex items-center gap-3 py-2" style={{ opacity: done ? 0.45 : 1 }}>
+      <IconTile icon={`act:${task.type}`} done={done} />
+      <div className="flex-1 min-w-0">
+        <p className="text-[14px] font-semibold leading-snug truncate" style={{ color: 'var(--c-text)' }}>{title}</p>
+        <p className="text-[12.5px] leading-snug truncate" style={{ color: 'var(--c-muted)' }}>
+          {when && <span style={{ color: isOverdue ? '#E24B4A' : 'var(--c-faint)', fontWeight: 600 }}>{when} · </span>}
+          {[task.plotLabel, task.cropName].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      {(status === 'today' || isOverdue) && onDone && !done && (
+        <button onClick={() => { setDone(true); onDone() }} className="row-btn"
+          style={{ background: '#8A9A5B1F', color: '#8A9A5B' }}>
+          <Check size={14} strokeWidth={2.6} /> Mark Done
+        </button>
+      )}
+    </div>
   )
 }
 
-// ── The shared day card — renders identically for "today" and every History day ─
-// `action` is an optional control rendered on its OWN full-width row under the
-// date — today's card passes Log Activity + Log Expense; History cards pass
-// nothing, so past days carry no buttons. The two used to sit squeezed on the
-// date row, wrapping awkwardly beside a long weekday name; full width is how
-// every other card in the app carries its action (components/RegisterCard).
-export default function DayCard({ date, isToday, bundle, action }) {
+// ── The shared day card — today's and every day in the feed ─────────────────
+export default function DayCard({ date, isToday, bundle }) {
+  const count = recordCount(daySections(bundle))
   return (
-    <div className="rounded-2xl border p-3.5 space-y-3.5" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-bold text-[var(--c-text)]">{format(parseISO(date), 'EEEE, d MMMM')}</p>
-          {isToday && (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: '#8A9A5B20', color: '#8A9A5B' }}>
-              Today
-            </span>
-          )}
-        </div>
-        {action}
+    <div className="rounded-2xl border px-3.5 pt-3 pb-2 space-y-3" style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+      <div className="flex items-center gap-2">
+        <p className="text-[15px] font-bold" style={{ color: 'var(--c-text)' }}>{format(parseISO(date), 'EEEE, d MMMM')}</p>
+        {isToday && (
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: '#8A9A5B20', color: '#8A9A5B' }}>
+            Today
+          </span>
+        )}
+        {count > 0 && (
+          <span className="ml-auto text-[12px] font-semibold tabular-nums" style={{ color: 'var(--c-faint)' }}>
+            {count} {count === 1 ? 'Record' : 'Records'}
+          </span>
+        )}
       </div>
 
       <BundleSections bundle={bundle} />
 
       {bundle.isEmpty && (
-        <p className="text-xs text-[var(--c-faint)] italic text-center py-2">No activity recorded</p>
+        <p className="text-[13px] text-center pb-2" style={{ color: 'var(--c-faint)' }}>Nothing recorded yet</p>
       )}
     </div>
   )

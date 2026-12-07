@@ -1,15 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { Plus, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Filter, Users, HardHat, Tractor, CalendarDays, Receipt } from 'lucide-react'
+import { X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Filter, Users, HardHat, Tractor, CalendarDays, Receipt, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react'
 import { currentMonth, shiftMonth, monthFeedRange } from '../lib/period'
 import { AddExpenseModal } from './Expenses'
 import { useAppStore, selectFieldWorkers, selectDrivers, selectTractors } from '../store'
 import { useAuthStore, isManager } from '../store/auth'
 import { supabase } from '../lib/supabase'
 import useWeather from '../hooks/useWeather'
-import useBackClose from '../hooks/useBackClose'
-import { weatherLine, weatherEmoji } from '../lib/weather'
+import { weatherCondition } from '../lib/weather'
 import { buildDayBundle, datesInRange } from './today/dayBundle'
 import DayCard from './today/DayCard'
 import TaskCalendar from './today/TaskCalendar'
@@ -18,6 +17,8 @@ import SelectField from '../components/SelectField'
 import PageHeader from '../components/PageHeader'
 import AddButton from '../components/AddButton'
 import FormSheet from '../components/FormSheet'
+import BottomSheet from '../components/BottomSheet'
+import WeatherSheet, { WeatherIcon } from '../components/WeatherSheet'
 
 // Local date parts, never toISOString() — in IST that shift lands on yesterday
 // for the first five and a half hours of every day (see lib/period.js, which
@@ -49,9 +50,9 @@ const historyPresets = () => {
   const lastStart  = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   const lastEnd    = new Date(now.getFullYear(), now.getMonth(), 0)
   return [
-    { label: 'Last 30 days', start: dateStrDaysAgo(29), end: TODAY_STR },
-    { label: 'This month',   start: dStr(monthStart),   end: TODAY_STR },
-    { label: 'Last month',   start: dStr(lastStart),    end: dStr(lastEnd) },
+    { label: 'Last 30 Days', start: dateStrDaysAgo(29), end: TODAY_STR },
+    { label: 'This Month',   start: dStr(monthStart),   end: TODAY_STR },
+    { label: 'Last Month',   start: dStr(lastStart),    end: dStr(lastEnd) },
   ]
 }
 
@@ -69,19 +70,18 @@ function TodayBoard() {
     activityTypes,
     purchases, issues, harvestSessions, sales, cropResiduals,
     labourLogs, advances, salaryPayments,
-    livestockCountLogs, livestockMaster, farmExpenses, livestockRevenue,
+    livestockCountLogs, livestockMaster, farmExpenses, livestockRevenue, livestockHealthLogs,
     mediaItems, inventoryMaster,
     logActivity, logActivities,
   } = useAppStore()
-  const { profile, farms, activeFarmId } = useAuthStore()
+  const { profile, farms, activeFarmId, activeFarm } = useAuthStore()
   // Compute role directly — Zustand getters don't survive set() shallow-merge
   const activeFarmRole = farms.find(f => f.farm_id === activeFarmId)?.role || null
 
-  // The head reads "Hi, Vipul" (7 Dec): with the weather and two tools beside
-  // it, "Good morning, Vipul" was cut to "Good morning, V…" on a 360px phone.
-  // Same fetch the Field map's pill uses — the owner asked for the weather up
-  // here beside his name, where the repeated date line used to be.
-  const { current: weather } = useWeather()
+  // The ACTIVE farm's weather — the same fetch and the same sheet as the Field
+  // map's chip (owner, 7 Dec: "fix weather here and link with weather detail").
+  const { current: weather, daily: forecast, hourly, lat: wxLat, lon: wxLon } = useWeather(activeFarm?.map_state?.center)
+  const [showWeather, setShowWeather] = useState(false)
 
   const [showModal,        setShowModal]        = useState(false)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
@@ -96,11 +96,8 @@ function TodayBoard() {
   const [doneTasks,     setDoneTasks]     = useState(new Set())
   const [saving,        setSaving]        = useState(false)
 
-  // The back gesture dismisses whatever is open over the board — a half-filled
-  // Log Activity form is exactly what it must not walk off with. (The expense
-  // form, the History sheet and the Log Activity FormSheet bring their own from
-  // their shells.)
-  useBackClose(() => setShowNotif(false), showNotif)
+  // Every overlay here (calendar, weather, History, both forms) is a
+  // BottomSheet/FormSheet, which owns the back-gesture trap itself.
 
   // Deep link: /today?log=expense opens the expense form straight away — the
   // door Livestock's Add Expense and the /expenses route walk through. The old
@@ -165,14 +162,17 @@ function TodayBoard() {
     const overdue = [], todayTasks = [], tomorrow = [], upcoming = [], allPending = []
     const doneKeys = new Set(activities.map(a => `${a.plotId}|${a.type}|${a.date}`))
 
+    // Local dates throughout — toISOString() put every scheduled task a day
+    // early for an Indian phone (local midnight is 18:30 UTC the day before).
+    const localDate = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
     const isAlreadyLogged = (plotId, type, scheduledDateStr) => {
       for (let offset = -7; offset <= 7; offset++) {
-        const d = new Date(scheduledDateStr)
+        const d = localDate(scheduledDateStr)
         d.setDate(d.getDate() + offset)
-        const key = `${plotId}|${type}|${d.toISOString().slice(0, 10)}`
+        const key = `${plotId}|${type}|${dStr(d)}`
         if (doneKeys.has(key)) return true
         const alt = type === 'spray' ? 'pesticide' : type === 'pesticide' ? 'spray' : null
-        if (alt && doneKeys.has(`${plotId}|${alt}|${d.toISOString().slice(0, 10)}`)) return true
+        if (alt && doneKeys.has(`${plotId}|${alt}|${dStr(d)}`)) return true
       }
       return false
     }
@@ -180,13 +180,13 @@ function TodayBoard() {
     cropCycles.filter(c => c.status === 'active').forEach(cycle => {
       const template = cropMaster.find(t => t.id === cycle.cropId)
       if (!template?.activities?.length) return
-      const sowDate    = new Date(cycle.sowDate); sowDate.setHours(0, 0, 0, 0)
-      const dayInCycle = Math.floor((TODAY_DATE - sowDate) / 86400000)
+      const sowDate    = localDate(cycle.sowDate)
+      const dayInCycle = Math.round((TODAY_DATE - sowDate) / 86400000)
 
       template.activities.forEach(act => {
         const daysUntil      = act.day - dayInCycle
-        const scheduledDate  = new Date(sowDate.getTime() + act.day * 86400000)
-        const scheduledDateStr = scheduledDate.toISOString().slice(0, 10)
+        const scheduledDate  = new Date(sowDate); scheduledDate.setDate(scheduledDate.getDate() + act.day)
+        const scheduledDateStr = dStr(scheduledDate)
 
         if (isAlreadyLogged(cycle.plotId, act.type, scheduledDateStr)) return
         if (doneTasks.has(`${cycle.id}-d${act.day}`)) return
@@ -210,7 +210,6 @@ function TodayBoard() {
 
   const loggedToday    = useMemo(() => activities.filter(a => a.date === TODAY_STR), [activities])
   const pendingToday   = todayTasks.filter(t => !doneTasks.has(t.id))
-  const completedToday = todayTasks.filter(t =>  doneTasks.has(t.id))
   const pendingOverdue = overdue.filter(t => !doneTasks.has(t.id))
 
   // The badge counts what was missed and what is coming — INCLUDING today's
@@ -243,10 +242,10 @@ function TodayBoard() {
   const todaySlices = useMemo(() => ({
     activities, purchases, issues, harvestSessions, sales, cropResiduals,
     labourLogs, advances, salaryPayments, livestockCountLogs, farmExpenses,
-    livestockRevenue, mediaItems,
+    livestockRevenue, livestockHealthLogs: livestockHealthLogs || [], mediaItems,
   }), [activities, purchases, issues, harvestSessions, sales, cropResiduals,
        labourLogs, advances, salaryPayments, livestockCountLogs, farmExpenses,
-       livestockRevenue, mediaItems])
+       livestockRevenue, livestockHealthLogs, mediaItems])
 
   const todayBundle = useMemo(() => buildDayBundle(TODAY_STR, todaySlices, resolvers), [todaySlices, resolvers])
 
@@ -393,82 +392,51 @@ function TodayBoard() {
   return (
     <div className="h-full overflow-y-auto bg-[var(--c-bg)] pb-6">
 
-      {/* Header — name, then the weather. The waving hand is gone and so is the
-          full date line: every day card below prints its own date, so the
-          header was saying "Wednesday, 26 August" twice (owner, 26 Aug). */}
+      {/* Head — name and the two tools; the weather strip sits under it and
+          opens the full forecast (owner, 7 Dec). */}
       <PageHeader border={false}
         title={`Hi, ${profile?.full_name?.split(' ')[0] || 'there'}`}
         actions={<>
-          {/* The weather, as a chip — it was the head's subtitle until the owner
-              asked for no subheadings (7 Dec). */}
-          {weather && (
-            <span className="text-[13px] font-semibold whitespace-nowrap" style={{ color: 'var(--c-sub)' }} title={weatherLine(weather)}>
-              {weatherEmoji(weather.weather_code)} {Math.round(weather.temperature_2m)}°
-            </span>
-          )}
-          {/* History, as a filter on the day feed */}
           <button onClick={() => setShowHistory(true)} aria-label="Filter the feed by date" title="History"
-            className="flex items-center justify-center w-10 h-10 rounded-xl border"
-            style={{
-              background:  appliedRange ? '#8A9A5B12' : 'var(--c-card)',
-              borderColor: appliedRange ? '#8A9A5B80' : 'var(--c-border-md)',
-              color:       appliedRange ? '#8A9A5B'   : 'var(--c-sub)',
-            }}>
-            <Filter size={16} style={{ color: appliedRange ? '#8A9A5B' : 'var(--c-muted)' }} />
+            className="head-btn !px-0 w-10"
+            style={appliedRange ? { background: '#8A9A5B14', borderColor: '#8A9A5B80', color: '#8A9A5B' } : undefined}>
+            <Filter size={16} />
           </button>
-
-        {/* The bell — a month calendar of scheduled tasks, dotted in crop
-            colours, red where a date was missed, and now marked on every date
-            that has something recorded. The badge still counts what was missed
-            and what is coming. It replaced a flat list that only repeated the
-            day card's Tasks Due; the card keeps that block for overdue + today
-            because the calendar cannot nag and Done must stay one tap. */}
-        <div className="relative">
-          <button
-            onClick={() => setShowNotif(o => !o)}
-            aria-label={`${notifCount} task${notifCount === 1 ? '' : 's'} overdue or upcoming`}
-            className="relative w-10 h-10 flex items-center justify-center rounded-xl border transition-colors hover:border-white/30"
-            style={{ background: 'var(--c-card)', borderColor: 'var(--c-border-md)' }}>
-            {/* A calendar, not a bell (owner, 27 Aug) — the panel behind it is a
-                calendar, and the bell promised notifications it never sent. */}
-            <CalendarDays size={17} className="text-[var(--c-sub)]" />
+          <button onClick={() => setShowNotif(true)} title="Farm Calendar"
+            aria-label={`Farm calendar, ${notifCount} task${notifCount === 1 ? '' : 's'} due`}
+            className="head-btn !px-0 w-10 relative">
+            <CalendarDays size={17} />
             {notifCount > 0 && (
-              <span
-                className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full text-[12px] font-bold"
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full text-[11px] font-bold"
                 style={{ background: pendingOverdue.length > 0 ? '#E24B4A' : '#8A9A5B', color: '#fff' }}>
                 {notifCount}
               </span>
             )}
           </button>
+        </>}>
+        {weather && (
+          <button onClick={() => setShowWeather(true)}
+            className="w-full flex items-center gap-2.5 rounded-2xl border px-3 h-12 text-left"
+            style={{ background: 'var(--c-card)', borderColor: 'var(--c-border)' }}>
+            <WeatherIcon code={weather.weather_code} isDay={weather.is_day} size={22} />
+            <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--c-text)' }}>
+              {Math.round(weather.temperature_2m)}°
+            </span>
+            <span className="flex-1 min-w-0 text-[13px] font-semibold truncate" style={{ color: 'var(--c-sub)' }}>
+              {weatherCondition(weather.weather_code)}
+              {forecast?.precipitation_probability_max?.[0] != null && (
+                <span className="font-medium" style={{ color: forecast.precipitation_probability_max[0] >= 50 ? '#4169E1' : 'var(--c-muted)' }}>
+                  {' · '}{forecast.precipitation_probability_max[0]}% Rain
+                </span>
+              )}
+              <span className="font-medium" style={{ color: 'var(--c-muted)' }}> · {Math.round(weather.wind_speed_10m)} km/h</span>
+            </span>
+            <ChevronRight size={16} style={{ color: 'var(--c-faint)' }} />
+          </button>
+        )}
+      </PageHeader>
 
-          {showNotif && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowNotif(false)} />
-              <div
-                className="absolute right-0 mt-2 z-50 w-[min(92vw,22rem)] rounded-2xl border p-3.5 shadow-2xl"
-                style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border-md)', maxHeight: '70vh', overflowY: 'auto' }}>
-                <div className="flex items-center justify-between mb-3">
-                  {/* Not "Task Calendar" any more — it marks recorded days too */}
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--c-faint)]">
-                    Farm Calendar
-                  </p>
-                  <button onClick={() => setShowNotif(false)}
-                    className="w-6 h-6 flex items-center justify-center rounded-full text-[var(--c-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-ghost)]">
-                    <X size={13} />
-                  </button>
-                </div>
-                <TaskCalendar tasks={allPending} todayStr={TODAY_STR}
-                  historyDates={historyDates} onOpenDay={openDay}
-                  bundleFor={d => buildDayBundle(d, todaySlices, resolvers)}
-                  onMarkDone={isManager(activeFarmRole) ? markDone : undefined} />
-              </div>
-            </>
-          )}
-        </div>
-        </>} />
-
-      {/* The day's two acts, first under the head (owner, 7 Dec: buttons on top
-          of the page, below the heading). They lived inside today's day card. */}
+      {/* The day's two acts, first under the head (owner, 7 Dec). */}
       {isManager(activeFarmRole) && (
         <div className="px-4 pb-3 flex gap-2">
           <AddButton className="flex-1" onClick={() => setShowModal(true)}>Log Activity</AddButton>
@@ -476,7 +444,7 @@ function TodayBoard() {
         </div>
       )}
 
-      {/* What the feed is showing, when it is not the default week */}
+      {/* What the feed is showing, when it is not the default month */}
       {appliedRange && (
         <div className="px-4 pb-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <button onClick={clearRange}
@@ -491,52 +459,26 @@ function TodayBoard() {
         </div>
       )}
 
-      {/* Summary rows — Farm Activity + Manpower */}
+      {/* Today at a glance — one chip row. Overdue and Due Today open the calendar. */}
       {(pendingOverdue.length > 0 || pendingToday.length > 0 || loggedToday.length > 0
         || todayRegularCount > 0 || todayOutsideTotal > 0) && (
-        <div className="px-4 pb-3 space-y-2">
-
-          {/* Row 1 — Farm Activity */}
-          {(pendingOverdue.length > 0 || pendingToday.length > 0 || loggedToday.length > 0 || completedToday.length > 0) && (
-            <div>
-              <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-widest mb-1.5">
-                Farm Activity
-              </p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {pendingOverdue.length > 0 && <Pill count={pendingOverdue.length} label="Overdue"   color="#E24B4A" />}
-                {pendingToday.length > 0   && <Pill count={pendingToday.length}   label="Scheduled" color="#8A9A5B" />}
-                {loggedToday.length > 0    && <Pill count={loggedToday.length}    label="Logged"    color="#3b82f6" />}
-                {completedToday.length > 0 && <Pill count={completedToday.length} label="Done"      color="#6b7280" dim />}
-              </div>
-            </div>
-          )}
-
-          {/* Row 2 — Manpower (only when workers are recorded) */}
-          {(todayRegularCount > 0 || todayOutsideTotal > 0) && (
-            <div>
-              <p className="text-[12px] font-bold text-[var(--c-faint)] uppercase tracking-widest mb-1.5">
-                Manpower
-              </p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {todayRegularCount > 0 && (
-                  <Pill count={todayRegularCount} label="Named Workers" color="#6366f1"
-                    icon={<Users size={11} />} />
-                )}
-                {todayOutsideTotal > 0 && (
-                  <Pill count={todayOutsideTotal} label="Outside Labour" color="#f59e0b"
-                    icon={<HardHat size={11} />} />
-                )}
-              </div>
-            </div>
-          )}
-
+        <div className="px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar">
+          {pendingOverdue.length > 0 && <Pill count={pendingOverdue.length} label="Overdue" color="#E24B4A"
+            icon={<AlertTriangle size={12} />} onClick={() => setShowNotif(true)} />}
+          {pendingToday.length > 0 && <Pill count={pendingToday.length} label="Due Today" color="#8A9A5B"
+            icon={<Clock size={12} />} onClick={() => setShowNotif(true)} />}
+          {loggedToday.length > 0 && <Pill count={loggedToday.length} label="Logged" color="#4169E1"
+            icon={<CheckCircle2 size={12} />} />}
+          {todayRegularCount > 0 && <Pill count={todayRegularCount} label="Named Workers" color="#6366f1"
+            icon={<Users size={12} />} />}
+          {todayOutsideTotal > 0 && <Pill count={todayOutsideTotal} label="Outside Labour" color="#BA7517"
+            icon={<HardHat size={12} />} />}
         </div>
       )}
 
       <div className="px-4 space-y-4">
 
-        {/* Tasks Due left this card for the calendar's Overdue tab (owner,
-            27 Aug) — the badge above counts it, and Done lives there now. */}
+        {/* Tasks live in the calendar (Mark Done there); this card is what was recorded. */}
         <DayCard date={TODAY_STR} isToday bundle={todayBundle} />
 
         {/* The feed: a month by default, the picked range when there is one.
@@ -589,10 +531,9 @@ function TodayBoard() {
         )}
 
         {cropCycles.filter(c => c.status === 'active').length === 0 && (
-          <div className="text-center py-16 text-[var(--c-faint)]">
-            <p className="text-5xl mb-3">🌱</p>
+          <div className="text-center py-10 text-[var(--c-faint)]">
+            <p className="text-4xl mb-2">🌱</p>
             <p className="text-sm font-medium">No active crop cycles</p>
-            <p className="text-xs mt-1 text-[var(--c-faint)]">Start a crop cycle to see scheduled tasks here</p>
           </div>
         )}
       </div>
@@ -808,22 +749,19 @@ function TodayBoard() {
                   placeholder="What was done, any observations…"
                   rows={2}
                   className="w-full rounded-xl px-4 py-3 text-sm outline-none border resize-none"
-                  style={{ background: 'var(--c-bg)', color: '#fff', borderColor: 'var(--c-border-md)' }} />
+                  style={{ background: 'var(--c-bg)', color: 'var(--c-text)', borderColor: 'var(--c-border-md)' }} />
               </div>
 
               {/* Buttons */}
               <div className="flex gap-3 pt-1 pb-2">
-                <button onClick={() => setShowModal(false)}
-                  className="flex-1 py-3 rounded-xl text-sm font-semibold border text-[var(--c-sub)] hover:text-[var(--c-text)] hover:border-white/30 transition-colors"
-                  style={{ borderColor: 'var(--c-border-md)' }}>
+                <button onClick={() => setShowModal(false)} className="btn-secondary flex-1">
                   Cancel
                 </button>
                 <button
                   onClick={handleSubmit}
                   disabled={(actType !== 'events' && selPlots.size === 0) || saving}
-                  className="flex-1 py-3 rounded-xl text-sm font-bold transition-opacity disabled:opacity-40"
-                  style={{ background: '#8A9A5B', color: '#fff' }}>
-                  {saving ? 'Saving…' : `Save${selPlots.size > 1 ? ` (${selPlots.size} plots)` : ''}`}
+                  className="btn-primary flex-1">
+                  {saving ? 'Saving…' : `Save${selPlots.size > 1 ? ` (${selPlots.size} Plots)` : ''}`}
                 </button>
               </div>
 
@@ -847,6 +785,25 @@ function TodayBoard() {
           applied={!!appliedRange} />
       )}
 
+      {/* ── Farm Calendar ── */}
+      {showNotif && (
+        <BottomSheet title="Farm Calendar" onClose={() => setShowNotif(false)} maxHeight="92vh">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-4">
+            <TaskCalendar tasks={allPending} todayStr={TODAY_STR}
+              historyDates={historyDates} onOpenDay={openDay}
+              bundleFor={d => buildDayBundle(d, todaySlices, resolvers)}
+              onMarkDone={isManager(activeFarmRole) ? markDone : undefined} />
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* ── The full forecast — the same sheet the Field map opens ── */}
+      {showWeather && (
+        <WeatherSheet current={weather} daily={forecast} hourly={hourly}
+          farmName={activeFarm?.farm_name} typedPlace={activeFarm?.farm_location} lat={wxLat} lon={wxLon}
+          onClose={() => setShowWeather(false)} />
+      )}
+
       {/* ── Log Expense Modal — the whole former Expenses tab, as a form ── */}
       {showExpenseModal && (
         <AddExpenseModal animals={livestockMaster} onClose={() => setShowExpenseModal(false)} />
@@ -862,14 +819,15 @@ function TodayBoard() {
 // The same chip the filters wear elsewhere in the app (see FilterSheet's applied
 // chips) — h-7, tinted, 11px. It used to be a taller pill with a 14px figure,
 // which shouted louder than the day card it was summarising.
-function Pill({ count, label, color, dim, icon }) {
+function Pill({ count, label, color, icon, onClick }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className={`shrink-0 flex items-center gap-1.5 h-7 px-2.5 rounded-full border ${dim ? 'opacity-40' : ''}`}
+    <Tag onClick={onClick} className="shrink-0 flex items-center gap-1.5 h-8 px-3 rounded-full border"
       style={{ background: color + '12', borderColor: color + '55' }}>
       {icon && <span style={{ color }}>{icon}</span>}
       <span className="text-[13px] font-bold tabular-nums" style={{ color }}>{count}</span>
       <span className="text-[13px] font-semibold" style={{ color }}>{label}</span>
-    </div>
+    </Tag>
   )
 }
 

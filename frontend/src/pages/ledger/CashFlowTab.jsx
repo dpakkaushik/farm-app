@@ -90,8 +90,7 @@ function CapitalMemo({ memo }) {
   return (
     <div className="mt-2 flex flex-col gap-2">
       <p className="text-[12px] leading-relaxed" style={{ color: 'var(--c-faint)' }}>
-        No capital cash can be shown separately — a payment settles the vendor, not the
-        individual bill.
+        Capital cash can't be split out — a payment settles the vendor, not a bill.
       </p>
 
       {memo.capitalBilled > 0 && (
@@ -181,21 +180,14 @@ export default function CashFlowTab({
 
   return (
     <div className="flex flex-col gap-3 pt-3">
-      <div>
-        <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
-          Cash Flow{periodLabel ? ` — ${periodLabel}` : ''}
-        </div>
-        <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-          Where the farm's cash came from, and where it went
-        </div>
+      <div className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--c-faint)' }}>
+        Cash Flow{periodLabel ? ` · ${periodLabel}` : ''}
       </div>
 
       <Band
-        label="Opening cash (all pockets)"
+        label="Opening Cash"
         value={flow.openingCash}
-        sub={noOpening
-          ? 'No opening balance set — the accounts open at zero, pending the go-live pass.'
-          : null}
+        sub={noOpening ? 'No opening balance set.' : null}
       />
 
       {flow.sections.map(s => (
@@ -203,14 +195,13 @@ export default function CashFlowTab({
           {s.key === 'investing' && <CapitalMemo memo={flow.memo} />}
           {s.key === 'unclassified' && (
             <p className="text-[12px] leading-relaxed pt-2" style={{ color: '#BA7517' }}>
-              These entry types aren't in the classification table yet, so they are shown
-              on their own rather than folded into a total that would then be wrong.
+              Not yet classified — kept out of the other totals.
             </p>
           )}
         </Section>
       ))}
 
-      <Band label="Closing cash (all pockets)" value={flow.closingCash}>
+      <Band label="Closing Cash" value={flow.closingCash}>
         <div className="flex items-center gap-1 pt-1.5">
           {flow.reconciles ? (
             <span className="text-[11px] font-semibold" style={{ color: '#8A9A5B' }}>
@@ -225,8 +216,7 @@ export default function CashFlowTab({
       </Band>
 
       <p className="text-[11px] leading-relaxed px-1 pb-2" style={{ color: 'var(--c-faint)' }}>
-        Money moved between your own accounts is left out — it changes no farm total.
-        Amounts are cash actually received or paid, not what has been billed.
+        Cash actually moved, not billed. Transfers between your own accounts are left out.
       </p>
     </div>
   )

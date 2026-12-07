@@ -65,7 +65,7 @@ const MASTER_SECTIONS = [
   { title: 'Money', color: '#2AB5B5', items: [
     { group: 'buyers',    label: 'Buyers',    Icon: Handshake },
     { group: 'partners',  label: 'Partners',  Icon: Landmark  },
-    { action: 'opening',  label: 'Opening balances', Icon: Scale },
+    { action: 'opening',  label: 'Opening Balances', Icon: Scale },
   ] },
 ]
 
@@ -196,7 +196,10 @@ export default function ProfileMenu() {
     if (!panelTitle(want) || (want === 'team' && !admin)) return
     setOpen(true); setPanel(want)
   }, [location.search])
-  const go = (path) => { navigate(path); close() }
+  // replace, not push: the open drawer already holds a history entry (its back
+  // trap), so a push left that entry behind the new page and the second back
+  // press after it did nothing.
+  const go = (path) => { navigate(path, { replace: open }); close() }
   const initial = (profile?.full_name || profile?.email || '?')[0].toUpperCase()
 
   // An expandable row starts revealed when you're already on its page, and
@@ -395,27 +398,18 @@ export default function ProfileMenu() {
                     onPanel={p => setPanel(p)}
                     onOpening={openOpening} />
                   {profile?.is_super_admin && (
-                    <Row icon={Shield} label="Super admin"
+                    <Row icon={Shield} label="Super Admin"
                       onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />
                   )}
                 </>
               )}
             </div>
 
-            {/* Footer — two quiet doors side by side */}
-            <div className="shrink-0 border-t flex items-center gap-1 px-2 pt-1.5"
+            {/* Footer — Help & Support and Log Out, one per line (owner, 7 Dec) */}
+            <div className="shrink-0 border-t pt-1.5"
               style={{ borderColor: 'var(--c-border)', paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
-              <button onClick={() => setPanel('about')}
-                className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl text-[13px] font-medium active:bg-[var(--c-ghost)]"
-                style={{ color: 'var(--c-sub)' }}>
-                <LifeBuoy size={15} /> Help & Support
-              </button>
-              <div className="w-px h-5" style={{ background: 'var(--c-border-md)' }} />
-              <button onClick={() => { logout(); close() }}
-                className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl text-[13px] font-semibold active:bg-[var(--c-ghost)]"
-                style={{ color: '#E24B4A' }}>
-                <LogOut size={15} /> Log out
-              </button>
+              <Row icon={LifeBuoy} label="Help & Support" onClick={() => setPanel('about')} trailing={<Opens />} />
+              <Row icon={LogOut} label="Log Out" danger onClick={() => { logout(); close() }} />
             </div>
           </>
         )}

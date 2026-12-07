@@ -259,7 +259,7 @@ function PlantingModal({ speciesId, speciesName, planting, onClose }) {
 
       <button onClick={save} disabled={saving}
         className="w-full btn-primary">
-        {saving ? 'Saving…' : editing ? 'Save changes' : 'Add planting'}
+        {saving ? 'Saving…' : editing ? 'Save changes' : 'Add Planting'}
       </button>
     </Modal>
   )
@@ -666,7 +666,7 @@ function PaymentModal({ sale, onClose }) {
   }
 
   return (
-    <Modal title="Update payment" onClose={onClose}>
+    <Modal title="Update Payment" onClose={onClose}>
       <p className="text-xs px-1" style={{ color: 'var(--c-muted)' }}>
         Deal is worth <b style={{ color: 'var(--c-text)' }}>{money(sale.amount)}</b>
       </p>
@@ -741,7 +741,7 @@ function SpeciesCard({ species, plantings, canEdit, onPhoto }) {
         actions={[
           { label: open ? 'Hide plantings' : 'Plantings', tone: 'neutral',
             icon: open ? <ChevronUp size={12} /> : <ChevronDown size={12} />, onClick: () => setOpen(v => !v) },
-          canEdit && { label: 'Add planting', icon: <Plus size={12} />, onClick: () => setNew(true) },
+          canEdit && { label: 'Add Planting', icon: <Plus size={12} />, onClick: () => setNew(true) },
         ]}>
         {open && (
           <div className="p-3 space-y-2">
@@ -815,7 +815,7 @@ function SaleCard({ sale, canEdit }) {
         actions={[
           { label: open ? 'Hide details' : 'Details', tone: 'neutral',
             icon: open ? <ChevronUp size={12} /> : <ChevronDown size={12} />, onClick: () => setOpen(v => !v) },
-          canEdit && sale.paymentStatus !== 'paid' && { label: 'Update payment', onClick: () => setPay(true) },
+          canEdit && sale.paymentStatus !== 'paid' && { label: 'Update Payment', onClick: () => setPay(true) },
         ]}>
         {open && (
           <div className="p-4 space-y-2.5">
@@ -884,7 +884,7 @@ function RevenueTab({ canEdit }) {
         { label: 'Outstanding', value: money(owed),     color: owed > 0 ? '#E24B4A' : '#8A9A5B' },
       ]} />
 
-      {canEdit && <AddButton onClick={() => setNew(true)}>Record a sale</AddButton>}
+      {canEdit && <AddButton onClick={() => setNew(true)}>Record A Sale</AddButton>}
 
       {revenue.length > 0 && (
         <QuickFilters items={ofKind} defs={PAYMENT_QUICK} value={quick} onChange={setQuick}>
@@ -924,7 +924,7 @@ function ExpensesTab({ canEdit }) {
       <SummaryBox label="Spent on trees" value={money(total)} tone="#E24B4A"
         meta={[{ value: `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} · saplings and plants` }]} />
 
-      {canEdit && <AddButton onClick={() => setAdding(true)}>Add expense</AddButton>}
+      {canEdit && <AddButton onClick={() => setAdding(true)}>Add Expense</AddButton>}
 
       {rows.length === 0 && (
         <p className="text-center text-sm py-8" style={{ color: 'var(--c-muted)' }}>No tree spend recorded yet</p>
@@ -1042,7 +1042,7 @@ export default function Trees() {
                 { label: 'Timber',   value: timber.toLocaleString('en-IN') },
               ]} />
 
-            {canEdit && <AddButton onClick={() => setNew(true)}>Add a tree</AddButton>}
+            {canEdit && <AddButton onClick={() => setNew(true)}>Add A Tree</AddButton>}
 
             {species.length > 0 && (
               <QuickFilters items={searched} defs={quickDefs} value={filter} onChange={setFilter}

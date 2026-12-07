@@ -193,6 +193,9 @@ export default function Inventory() {
   // ── Issue handlers ─────────────────────────────────────────────────────────
   const openIssue = async (item) => {
     setForm({ qty: '', purpose: '', plotIds: [], date: TODAY_STR, machineryId: '' })
+    // The row in hand first, so the sheet never opens on the PREVIOUS item while
+    // the fresh stock figure is being read.
+    setSelected(item)
     setModal('issue')
     const { data } = await supabase.from('inventory_items')
       .select('current_stock, cost_per_unit').eq('id', item.id).single()
@@ -448,7 +451,7 @@ export default function Inventory() {
               </div>
 
               {/* Column headers */}
-              <div className="grid grid-cols-[1fr_64px_80px_56px_28px] gap-1 mb-1.5 px-1">
+              <div className="grid grid-cols-[minmax(0,1fr)_52px_68px_48px_22px] gap-1 mb-1.5 px-1">
                 <p className="text-[11px] font-semibold text-[var(--c-faint)] uppercase tracking-wide">Item</p>
                 <p className="text-[11px] font-semibold text-[var(--c-faint)] uppercase tracking-wide">Qty</p>
                 <p className="text-[11px] font-semibold text-[var(--c-faint)] uppercase tracking-wide">Rate</p>
@@ -460,7 +463,7 @@ export default function Inventory() {
                 {billLines.map((line, i) => {
                   const amt = lineAmount(line)
                   return (
-                    <div key={i} className="grid grid-cols-[1fr_64px_80px_56px_28px] gap-1 items-center">
+                    <div key={i} className="grid grid-cols-[minmax(0,1fr)_52px_68px_48px_22px] gap-1 items-center">
                       {line.kind === 'stock' ? (
                         <SelectField className="finput text-xs py-2 px-2" value={line.itemId}
                           onChange={e => {

@@ -265,3 +265,10 @@ button[style*="background-color: rgb(138, 154, 91)"]:not(:disabled) {
 /* Page headings (7 Dec, 12th round: "bigger, bolder and better font"). */
 .font-display { font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif; letter-spacing: -0.02em; }
 
+
+/* Every word of a button label starts with a capital (owner, 7 Dec: "all button
+   every words first letter capital"). Scoped to the app's button CLASSES —
+   form buttons, Add buttons, head tools, row buttons, card actions — never to
+   <button> itself: whole cards and list rows are buttons too, and their
+   descriptions ("2 bags @ ₹266") must stay as written. */
+.btn-primary, .btn-secondary, .head-btn, .row-btn, .card-act { text-transform: capitalize; }

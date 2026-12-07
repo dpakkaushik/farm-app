@@ -96,35 +96,50 @@ export function filterByCrop(tasks, crop) {
   return crop === 'all' ? tasks : tasks.filter(t => t.cropName === crop)
 }
 
-// One month ahead, local parts only, day clamped — 31 Jan + 1 month is the last
-// day of February, not the 2nd/3rd of March that naive Date arithmetic rolls to.
-export function plusOneMonth(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const ny = m === 12 ? y + 1 : y
-  const nm = m === 12 ? 1 : m + 1
-  const lastDay = new Date(ny, nm, 0).getDate()   // day 0 of the month after = last of nm
-  return toStr(ny, nm, Math.min(d, lastDay))
+// ── The simplified calendar (owner, 7 Dec: "calender to complicated") ────────
+// One grid, tap a day to see that day; the four tabs are gone. What replaced
+// them is three small reads below.
+
+/** Missed tasks, the most-late first — the red strip above the grid. */
+export function overdueTasks(tasks, todayStr) {
+  return tasks.filter(t => t.dateStr < todayStr)
+    .sort((a, b) => a.dateStr.localeCompare(b.dateStr))
 }
 
-// The four tabs' contents (owner, 27 Aug: "Overdue, Recorded, Scheduled and
-// Upcoming should be tabs"). Recorded is not here — records are activity, not
-// tasks, and come from the day bundle.
-//   due       — overdue first (most-late leading), then today's. Due-today rides
-//               in the Overdue tab because the day card's Tasks Due block is
-//               gone: this tab IS the nag list now, and one-tap Done lives here.
-//   scheduled — what is on the tapped date, whichever date that is.
-//   upcoming  — tomorrow through one month out, soonest first.
-export function partitionTasks(tasks, todayStr, selectedStr) {
-  const horizon = plusOneMonth(todayStr)
-  const overdue = tasks.filter(t => t.dateStr < todayStr)
-    .sort((a, b) => a.dateStr.localeCompare(b.dateStr))
-  const today = tasks.filter(t => t.dateStr === todayStr)
-  return {
-    due:       [...overdue, ...today],
-    scheduled: tasks.filter(t => t.dateStr === selectedStr),
-    upcoming:  tasks.filter(t => t.dateStr > todayStr && t.dateStr <= horizon)
-      .sort((a, b) => a.dateStr.localeCompare(b.dateStr)),
-  }
+/** The tasks on one date. */
+export function tasksOn(tasks, dateStr) {
+  return tasks.filter(t => t.dateStr === dateStr)
+}
+
+/** 'overdue' | 'today' | 'future' — whether a task can be marked done yet. */
+export function taskStatus(dateStr, todayStr) {
+  return dateStr < todayStr ? 'overdue' : dateStr === todayStr ? 'today' : 'future'
+}
+
+/**
+ * The crop chips over the grid: one per crop with its colour and task count,
+ * alphabetical. Fewer than two crops → no chips at all (nothing to choose).
+ */
+export function cropChips(tasks) {
+  const colors = cropColorMap(tasks.map(t => t.cropName))
+  const counts = {}
+  tasks.forEach(t => { counts[t.cropName] = (counts[t.cropName] || 0) + 1 })
+  const chips = Object.keys(counts).sort().map(name => ({ name, color: colors[name], count: counts[name] }))
+  return chips.length > 1 ? chips : []
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** The tapped day's heading: 'Today' · 'Yesterday' · 'Tomorrow' · 'Wed 2 Dec'. */
+export function dayHeading(dateStr, todayStr) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const [ty, tm, td] = todayStr.split('-').map(Number)
+  const diff = Math.round((new Date(y, m - 1, d) - new Date(ty, tm - 1, td)) / 86400000)
+  if (diff === 0)  return 'Today'
+  if (diff === -1) return 'Yesterday'
+  if (diff === 1)  return 'Tomorrow'
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${d} ${SHORT_MONTHS[m - 1]}`
 }
 
 const MAX_DOTS = 3

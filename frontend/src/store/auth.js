@@ -367,17 +367,24 @@ const useAuthStore = create((set, get) => ({
     set({ users: data || [] })
   },
 
+  // A login made by an admin, with a password, ON THIS FARM in the role picked.
+  // Until 7 Dec this inserted the user_profiles row itself — which RLS refuses
+  // (profiles_insert is self-only; handle_new_user() already makes the row) —
+  // and never wrote a farm_memberships row at all, so the role picked went
+  // nowhere and the person could sign in to see nothing. Now: sign up with the
+  // name in metadata (the trigger reads full_name), put the admin's session
+  // back, THEN add the membership as the admin (memberships_insert needs admin).
   createUser: async ({ email, password, full_name, role, phone }) => {
+    const { activeFarmId } = get()
+    if (!activeFarmId) throw new Error('No active farm')
     const { data: { session } } = await supabase.auth.getSession()
+    let newUser
     try {
-      const { data, error } = await supabase.auth.signUp({ email, password })
-      if (error) throw error
-      const { error: pErr } = await supabase.from('user_profiles').insert({
-        id: data.user.id, email, full_name, role, phone: phone || null,
+      const { data, error } = await supabase.auth.signUp({
+        email, password, options: { data: { full_name, phone: phone || null } },
       })
-      if (pErr) throw pErr
-      await get().loadUsers()
-      return data.user
+      if (error) throw error
+      newUser = data.user
     } finally {
       if (session) {
         await supabase.auth.setSession({
@@ -386,6 +393,19 @@ const useAuthStore = create((set, get) => ({
         })
       }
     }
+    if (!newUser?.id) throw new Error('Could not create the login')
+    await get().addMember(newUser.id, role)
+    await get().loadUsers()
+    return newUser
+  },
+
+  // Put an existing login on this farm (or back on it) in a role.
+  addMember: async (userId, role) => {
+    const { activeFarmId, user } = get()
+    if (!activeFarmId) throw new Error('No active farm')
+    const { error } = await supabase.from('farm_memberships')
+      .insert({ farm_id: activeFarmId, user_id: userId, role, status: 'active', invited_by: user?.id || null })
+    if (error) throw new Error(error.message || 'Could not add them to this farm')
   },
 
   updateUser: async (id, updates) => {

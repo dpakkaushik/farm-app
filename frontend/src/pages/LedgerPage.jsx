@@ -23,15 +23,21 @@ import {
 import { buildVendorWorkbook } from '../lib/vendorWorkbook'
 import { pnlPosition, pendingExpected } from '../lib/pnlHeadline'
 import { cleanDescription } from '../lib/expenseRows'
+import {
+  cashBookByMonth, incomeTotals, incomeSections, incomeStatus,
+  expenseGroups, expenseTotals, mergeByCrop, cropMargin, cycleMargin, cropTotals,
+} from '../lib/ledgerView'
+import { localIsoDate } from '../lib/harvestWindow'
 import SelectField from '../components/SelectField'
 import PageHeader from '../components/PageHeader'
+import StatGrid from '../components/StatGrid'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
 } from 'recharts'
 import {
-  BookOpen, Plus, Wallet, AlertCircle, TrendingUp, TrendingDown,
-  ChevronDown, CheckCircle, Download, Pencil,
+  Plus, Wallet, AlertCircle, ChevronDown, ChevronRight, ChevronLeft, CheckCircle,
+  Download, Pencil, ArrowLeftRight, Sprout, MapPin, PawPrint, Landmark, Banknote,
 } from 'lucide-react'
 import FormSheet from '../components/FormSheet'
 
@@ -99,21 +105,83 @@ const TABS = [
 // ── Card wrapper ──────────────────────────────────────────────────────────────
 function Card({ children, className = '' }) {
   return (
-    <div className={`rounded-2xl p-4 ${className}`}
+    <div className={`rounded-2xl ${/\bp-\d/.test(className) ? '' : 'p-4'} ${className}`}
       style={{ background: 'var(--c-card)', border: '0.5px solid var(--c-border)' }}>
       {children}
     </div>
   )
 }
 
-// ── Metric card ───────────────────────────────────────────────────────────────
-function MetricCard({ label, value, color, sub }) {
+// ── Shared pieces of the redesigned tabs (7 Dec) ──────────────────────────────
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// '2026-08-08' → '08 Aug' from the string's own parts — no Date, no UTC shift.
+const dayMon = (d) => d ? `${String(d).slice(8, 10)} ${MONTH_ABBR[Number(String(d).slice(5, 7)) - 1] || ''}` : '—'
+
+// A tinted square holding an emoji or an icon — the head of every group.
+function IconTile({ emoji, Icon, color = '#8A9A5B', size = 34 }) {
   return (
-    <Card className="flex flex-col gap-1">
-      <span className="text-[12px] uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>{label}</span>
-      <span className="text-xl font-bold" style={{ color: color || 'var(--c-text)' }}>{value}</span>
-      {sub && <span className="text-[12px]" style={{ color: 'var(--c-faint)' }}>{sub}</span>}
-    </Card>
+    <span className="shrink-0 flex items-center justify-center rounded-xl"
+      style={{ width: size, height: size, background: `${color}1F`, color, fontSize: size * 0.5 }}>
+      {Icon ? <Icon size={size * 0.5} /> : emoji}
+    </span>
+  )
+}
+
+// A small rounded status pill.
+const PILL_TONE = {
+  good: { bg: 'rgba(138,154,91,0.15)', fg: '#8A9A5B' },
+  warn: { bg: 'rgba(186,117,23,0.15)', fg: '#BA7517' },
+  bad:  { bg: 'rgba(226,75,74,0.12)',  fg: '#E24B4A' },
+  mute: { bg: 'var(--c-ghost)',        fg: 'var(--c-muted)' },
+}
+function Pill({ tone = 'mute', children }) {
+  const t = PILL_TONE[tone] || PILL_TONE.mute
+  return (
+    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+      style={{ background: t.bg, color: t.fg }}>{children}</span>
+  )
+}
+
+// A section heading above a group of cards: icon, title, a quiet fact, a figure.
+function SectionHead({ Icon, emoji, color, title, meta, right }) {
+  return (
+    <div className="flex items-center gap-2.5 px-3 pt-3 pb-2.5">
+      <IconTile Icon={Icon} emoji={emoji} color={color} size={30} />
+      <div className="flex-1 min-w-0">
+        <div className="text-[14px] font-bold truncate" style={{ color: 'var(--c-text)' }}>{title}</div>
+        {meta && <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{meta}</div>}
+      </div>
+      {right && <div className="shrink-0 text-right">{right}</div>}
+    </div>
+  )
+}
+
+// A small caps label over a block of the page ("Today", "FY 2026-27").
+const BlockLabel = ({ children }) => (
+  <div className="text-[11px] font-bold uppercase tracking-wider px-1 pt-1" style={{ color: 'var(--c-faint)' }}>
+    {children}
+  </div>
+)
+
+// One list row: a name over a quiet line, the amount and its pill on the right.
+function ListRow({ title, meta, amount, amountColor = 'var(--c-text)', pill, onClick, lead, children }) {
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <div className="border-b last:border-b-0" style={{ borderColor: 'var(--c-border)' }}>
+      <Tag onClick={onClick} className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left"
+        style={onClick ? { background: 'none', border: 'none', cursor: 'pointer' } : undefined}>
+        {lead}
+        <div className="flex-1 min-w-0">
+          <div className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</div>
+          {meta && <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{meta}</div>}
+        </div>
+        <div className="shrink-0 text-right flex flex-col items-end gap-1">
+          <span className="text-[13px] font-bold tabular-nums" style={{ color: amountColor }}>{amount}</span>
+          {pill}
+        </div>
+      </Tag>
+      {children}
+    </div>
   )
 }
 
@@ -142,7 +210,7 @@ const inputStyle = { background: 'var(--c-ghost)', color: 'var(--c-text)', borde
 
 // ── Add Cash Entry Modal ──────────────────────────────────────────────────────
 function AddCashModal({ accounts = [], onClose, onSave }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [form, setForm] = useState({
     entry_date: today, amount: '', direction: 'in',
     entry_type: 'owner_capital', notes: '',
@@ -210,7 +278,7 @@ function AddCashModal({ accounts = [], onClose, onSave }) {
 // record at all — the only door was owner_capital, which would have overstated
 // both the farm's cash and the owner's stake.
 function MoveMoneyModal({ accounts, onClose, onSave }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const bank = accounts.find(a => a.type === 'bank')
   const cash = accounts.find(a => a.type === 'cash')
   // The owner's ask (21 Aug): the common transfer source leads the list; the
@@ -244,8 +312,7 @@ function MoveMoneyModal({ accounts, onClose, onSave }) {
   return (
     <Modal title="Move Money" onClose={onClose}>
       <p className="text-[12px] mb-3 leading-snug" style={{ color: 'var(--c-faint)' }}>
-        Moves money between your own accounts — e.g. sending cash to the farm from
-        the bank. Not an income or an expense; the farm's total does not change.
+        Between your own accounts — not income, not expense.
       </p>
       <Field label="From">
         <SelectField className={inputCls} style={inputStyle} value={form.fromAccountId}
@@ -302,7 +369,7 @@ function MoveMoneyModal({ accounts, onClose, onSave }) {
 // one; a long one goes on account. Both are said in words before the money
 // moves — the same thing recoveryOutcome does for a part recovery in Labour.
 function PayVendorModal({ vendors, selectedVendor, onClose, onSave }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const { bills, purchases, capitalPurchases, vendorAllocations, vendorPayments, inventoryMaster } = useAppStore()
   const [form, setForm] = useState({
     vendor_id: selectedVendor?.vendor_id || vendors[0]?.id || '',
@@ -583,7 +650,7 @@ function VendorModal({ vendor, onClose, onSave }) {
     finally { setSaving(false) }
   }
   return (
-    <Modal title={editing ? `Edit ${vendor.name}` : 'Add Vendor / Party'} onClose={onClose}>
+    <Modal title={editing ? `Edit ${vendor.name}` : 'Add Vendor'} onClose={onClose}>
       <Field label="Vendor Name">
         <input type="text" placeholder="e.g. SHARMA SEEDS STORE" className={inputCls} style={inputStyle}
           value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
@@ -610,9 +677,7 @@ function VendorModal({ vendor, onClose, onSave }) {
           )}
         </div>
         <div className="text-[12px] mb-2" style={{ color: 'var(--c-faint)' }}>
-          {amAdmin
-            ? 'Already owed to this party before you started using the app. Set it once — it states what was true then, so it should not change afterwards.'
-            : 'What was already owed to this party before the app started. Only the farm owner can set or correct this figure.'}
+          Owed to this party before the app. Set once.
         </div>
       </div>
       <Field label="Amount owed (₹)">
@@ -629,8 +694,7 @@ function VendorModal({ vendor, onClose, onSave }) {
       {amAdmin && editing && Number(vendor.opening_balance || 0) !== 0 && (
         <div className="text-[12px] mb-2 px-2 py-1.5 rounded-lg"
           style={{ background: 'rgba(186,117,23,0.1)', color: '#BA7517' }}>
-          This party already has an opening balance. Change it only to correct a mistake — every change is
-          recorded against your name.
+          Change only to correct a mistake — every change is logged against your name.
         </div>
       )}
 
@@ -647,18 +711,16 @@ function VendorModal({ vendor, onClose, onSave }) {
   )
 }
 
-// ── View toggle inside a paired tab ───────────────────────────────────────────
+// ── View toggle inside a paired tab — the segmented control ──────────────────
 function ViewToggle({ value, onChange, options }) {
   return (
-    <div className="flex gap-2 pt-3">
+    <div className="flex gap-0.5 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
       {options.map(([v, label]) => (
         <button key={v} onClick={() => onChange(v)}
-          className="flex-1 py-2 rounded-xl text-[13px] font-semibold"
-          style={{
-            background: value === v ? 'var(--c-ghost)' : 'transparent',
-            color:      value === v ? 'var(--c-text)'  : 'var(--c-faint)',
-            border:     `1px solid ${value === v ? 'var(--c-border-md)' : 'var(--c-border)'}`,
-          }}>
+          className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap"
+          style={value === v
+            ? { background: 'var(--c-card)', color: 'var(--c-text)', boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }
+            : { background: 'transparent', color: 'var(--c-muted)' }}>
           {label}
         </button>
       ))}
@@ -667,167 +729,131 @@ function ViewToggle({ value, onChange, options }) {
 }
 
 // ── Tab: Summary ──────────────────────────────────────────────────────────────
-function SummaryTab({ cashBalance, accountBalances = [], totalIncome, totalExpenses, totalVendorDues, totalReceivables,
-                      totalWageDues = 0, totalSalaryDues = 0, capitalSpendFY = 0, openingCost = 0,
-                      expectedRevenue = 0, onGoSalary, monthlySummary }) {
+// Two blocks, each named by its lens instead of a sentence explaining it:
+// "Today" holds the positions (cash, who owes whom), the period's name holds
+// the P&L figures. The owner, 7 Dec: "reduce text from summary in ledger".
+function SummaryTab({ cashBalance, accountBalances = [], totalIncome, totalVendorDues, totalReceivables,
+                      totalExpenses, totalWageDues = 0, totalSalaryDues = 0, capitalSpendFY = 0, openingCost = 0,
+                      expectedRevenue = 0, position, periodName = '',
+                      onGoSalary, onGoBuyers, onGoVendors, onGoExpenses, monthlySummary }) {
   // The Bank line folds every bank account into one figure (same two-pocket
-  // shape as the Cash Book); tapping it opens the per-account breakup.
+  // shape as the Cash Book); tapping it opens the per-account breakup — the
+  // owner's 21 Aug ask, reversing his earlier no-detail ruling. Keep it.
   const [showBanks, setShowBanks] = useState(false)
-  const netProfit = totalIncome - totalExpenses
   const chartData = monthlySummary.slice(0, 12).reverse().map(m => ({
     month: MonthLabel(m.month),
-    Income:   Math.round(m.total_income || 0),
-    Expenses: Math.round(m.total_expenses || 0),
+    In:  Math.round(m.total_income || 0),
+    Out: Math.round(m.total_expenses || 0),
   }))
+  const cashRows  = accountBalances.filter(a => a.type === 'cash')
+  const bankRows  = accountBalances.filter(a => a.type === 'bank')
+  const bankTotal = bankRows.reduce((s, a) => s + a.balance, 0)
+  const POS_TONE  = { good: '#8A9A5B', bad: '#E24B4A', neutral: '#4169E1' }
+
+  // Who owes whom, today. Colour is direction: sage = money coming to the
+  // farm, amber = money the farm has to hand over.
+  const dues = [
+    { key: 'buyers',  label: 'Buyers Owe You', emoji: '🧾', value: totalReceivables, color: '#8A9A5B', onClick: onGoBuyers },
+    { key: 'vendors', label: 'Vendor Dues',    emoji: '🏪', value: totalVendorDues,  color: '#BA7517', onClick: onGoVendors },
+    { key: 'salary',  label: 'Salary Dues',    emoji: '👷', value: totalSalaryDues,  color: '#BA7517', onClick: onGoSalary },
+    { key: 'wages',   label: 'Unpaid Wages & Expenses', emoji: '🧑‍🌾', value: totalWageDues, color: '#BA7517', onClick: onGoExpenses },
+  ]
 
   return (
     <div className="flex flex-col gap-3 pt-3">
-      {/* Cash balance — hero card */}
-      <Card>
-        <div className="flex items-center gap-2 mb-1">
-          <Wallet size={14} color="#8A9A5B" />
-          <span className="text-[13px] uppercase tracking-wider" style={{ color: 'var(--c-faint)' }}>
-            Current Cash Balance
-          </span>
-        </div>
-        <div className="text-3xl font-bold" style={{ color: cashBalance >= 0 ? '#8A9A5B' : '#E24B4A' }}>
-          {fmt(cashBalance)}
-        </div>
-        <div className="text-[12px] mt-1" style={{ color: 'var(--c-faint)' }}>
-          Across all accounts, after every payment recorded
-        </div>
-        {/* The two pockets the Cash Book shows: cash with the manager, and ONE
-            combined Bank figure. Tapping Bank opens the per-account breakup —
-            the owner asked for exactly this (21 Aug: "should show Bank and
-            should be expandable"), reversing his earlier no-detail ruling, so
-            do not collapse it back to main-account-only. */}
-        {accountBalances.length > 1 && (() => {
-          const cashRows  = accountBalances.filter(a => a.type === 'cash')
-          const bankRows  = accountBalances.filter(a => a.type === 'bank')
-          const bankTotal = bankRows.reduce((s, a) => s + a.balance, 0)
-          return (
-            <div className="mt-2 pt-2 flex flex-col gap-1" style={{ borderTop: '0.5px solid var(--c-border)' }}>
-              {cashRows.map(a => (
-                <div key={a.id} className="flex justify-between text-[13px]">
-                  <span style={{ color: 'var(--c-muted)' }}>💵 {a.name}</span>
-                  <span className="font-semibold" style={{ color: a.balance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>
-                    {fmt(a.balance)}
-                  </span>
-                </div>
-              ))}
-              {bankRows.length > 0 && (
-                <button onClick={() => setShowBanks(v => !v)}
-                  className="flex justify-between items-center text-[13px] w-full text-left">
-                  <span style={{ color: 'var(--c-muted)' }}>
-                    🏦 Bank
-                    <span className="ml-1" style={{ color: 'var(--c-faint)' }}>
-                      {showBanks ? '▾' : '▸'} {bankRows.length} accounts
-                    </span>
-                  </span>
-                  <span className="font-semibold" style={{ color: bankTotal >= 0 ? 'var(--c-text)' : '#E24B4A' }}>
-                    {fmt(bankTotal)}
-                  </span>
-                </button>
-              )}
-              {showBanks && bankRows.map(a => (
-                <div key={a.id} className="flex justify-between text-[12px] pl-5">
-                  <span style={{ color: 'var(--c-faint)' }}>
-                    {a.name}
-                    {a.isMain && (
-                      <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle"
-                        style={{ background: 'rgba(138,154,91,0.15)', color: '#8A9A5B' }}>
-                        MAIN
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-medium" style={{ color: a.balance >= 0 ? 'var(--c-muted)' : '#E24B4A' }}>
-                    {fmt(a.balance)}
-                  </span>
-                </div>
-              ))}
+      <BlockLabel>Today</BlockLabel>
+
+      {/* Cash balance — the hero, with its two pockets beneath */}
+      <Card className="p-0">
+        <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+          <IconTile Icon={Wallet} color={cashBalance >= 0 ? '#8A9A5B' : '#E24B4A'} size={40} />
+          <div className="min-w-0">
+            <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>Cash Balance</div>
+            <div className="text-2xl font-bold tabular-nums leading-tight"
+              style={{ color: cashBalance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>
+              {fmt(cashBalance)}
             </div>
-          )
-        })()}
+          </div>
+        </div>
+        {accountBalances.length > 1 && (
+          <div className="grid gap-px" style={{ background: 'var(--c-border)', borderTop: '0.5px solid var(--c-border)',
+            gridTemplateColumns: `repeat(${(cashRows.length ? 1 : 0) + (bankRows.length ? 1 : 0)}, minmax(0,1fr))` }}>
+            {cashRows.length > 0 && (
+              <div className="px-3 py-2.5" style={{ background: 'var(--c-card)' }}>
+                <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--c-faint)' }}>
+                  <Banknote size={13} /> Cash In Hand
+                </div>
+                {cashRows.map(a => (
+                  <div key={a.id} className="text-[15px] font-bold tabular-nums"
+                    style={{ color: a.balance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>{fmt(a.balance)}</div>
+                ))}
+              </div>
+            )}
+            {bankRows.length > 0 && (
+              <button onClick={() => setShowBanks(v => !v)} className="px-3 py-2.5 text-left"
+                style={{ background: 'var(--c-card)' }}>
+                <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--c-faint)' }}>
+                  <Landmark size={13} /> Bank · {bankRows.length}
+                  <ChevronDown size={12} style={{ transform: showBanks ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
+                </div>
+                <div className="text-[15px] font-bold tabular-nums"
+                  style={{ color: bankTotal >= 0 ? 'var(--c-text)' : '#E24B4A' }}>{fmt(bankTotal)}</div>
+              </button>
+            )}
+          </div>
+        )}
+        {showBanks && (
+          <div className="px-3 py-2 flex flex-col gap-1.5" style={{ borderTop: '0.5px solid var(--c-border)' }}>
+            {bankRows.map(a => (
+              <div key={a.id} className="flex justify-between gap-2 text-[12px]">
+                <span className="truncate" style={{ color: 'var(--c-muted)' }}>
+                  {a.name}
+                  {a.isMain && (
+                    <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle"
+                      style={{ background: 'rgba(138,154,91,0.15)', color: '#8A9A5B' }}>MAIN</span>
+                  )}
+                </span>
+                <span className="font-semibold tabular-nums shrink-0"
+                  style={{ color: a.balance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>{fmt(a.balance)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
 
-      {/* Receivables alert — money owed TO the farm by buyers */}
-      {totalReceivables > 0 && (
-        <div className="flex items-start gap-2 rounded-xl px-3 py-2.5"
-          style={{ background: 'rgba(138,154,91,0.1)', border: '0.5px solid rgba(138,154,91,0.3)' }}>
-          <AlertCircle size={14} color="#8A9A5B" className="mt-0.5 shrink-0" />
-          <div>
-            <div className="text-xs font-medium" style={{ color: '#8A9A5B' }}>
-              Receivables outstanding: {fmt(totalReceivables)}
-            </div>
-            <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-              Sold but not yet collected from buyers — see Buyer Khata
-            </div>
-          </div>
-        </div>
+      {/* Dues — one row each, each a door to where it is settled */}
+      <Card className="p-0">
+        {dues.map(d => (
+          <ListRow key={d.key}
+            lead={<IconTile emoji={d.emoji} color={d.color} size={30} />}
+            title={d.label}
+            amount={fmt(d.value)}
+            amountColor={d.value > 0 ? d.color : 'var(--c-faint)'}
+            onClick={d.onClick} />
+        ))}
+      </Card>
+
+      <BlockLabel>{periodName}</BlockLabel>
+
+      <StatGrid items={[
+        { label: 'Income',   value: fmt(totalIncome),   color: '#8A9A5B' },
+        { label: 'Expenses', value: fmt(totalExpenses), color: '#E24B4A',
+          sub: openingCost > 0 ? `incl. ${fmt(openingCost)} pre-app` : undefined },
+      ]} />
+      <StatGrid items={[
+        { label: position.label, value: fmt(position.amount), color: POS_TONE[position.tone] },
+        { label: 'Expected', value: fmt(expectedRevenue), color: '#4169E1', sub: 'Not in P&L' },
+      ]} />
+      {capitalSpendFY > 0 && (
+        <StatGrid items={[
+          { label: 'Capital Purchases', value: fmt(capitalSpendFY), color: '#7c3aed', sub: 'Not in P&L' },
+        ]} />
       )}
 
-      {/* Vendor dues alert */}
-      {totalVendorDues > 0 && (
-        <div className="flex items-start gap-2 rounded-xl px-3 py-2.5"
-          style={{ background: '#BA7517/10', border: '0.5px solid #BA7517/30' }}>
-          <AlertCircle size={14} color="#BA7517" className="mt-0.5 shrink-0" />
-          <div>
-            <div className="text-xs font-medium" style={{ color: '#BA7517' }}>
-              Vendor dues outstanding: {fmt(totalVendorDues)}
-            </div>
-            <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-              Pending payments to vendors not yet cleared
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Metric grid — dues and receivables live in the banners above, once
-          each; repeating them as cards said the same three numbers twice on
-          one screen. Capital gets a card because nothing else explains why
-          cash can fall by lakhs while profit does not move: a capitalised
-          purchase is real money out and deliberately absent from the P&L. */}
-      <div className="grid grid-cols-2 gap-3">
-        <MetricCard label="Total Income" value={fmt(totalIncome)} color="#8A9A5B" />
-        {/* The forward-looking number beside the actuals: what the period's
-            cycles should bring at harvest, same rule as the Dashboard. */}
-        <MetricCard label="Expected Revenue" value={fmt(expectedRevenue)} color="#8A9A5B"
-          sub={expectedRevenue > 0 ? 'At harvest, if crops sell as expected' : undefined} />
-        <MetricCard label="Total Expenses" value={fmt(totalExpenses)} color="#E24B4A"
-          sub={openingCost > 0 ? `incl. ${fmt(openingCost)} spent before the app` : undefined} />
-        <MetricCard label="Net Profit / Loss" value={fmt(netProfit)}
-          color={netProfit >= 0 ? '#8A9A5B' : '#E24B4A'} />
-        <MetricCard label="Capital Purchases" value={fmt(capitalSpendFY)} color="#7c3aed"
-          sub={capitalSpendFY > 0 ? 'Machinery & assets — kept out of P&L' : undefined} />
-        <MetricCard label="Unpaid Wages & Expenses" value={fmt(totalWageDues)} color="#BA7517"
-          sub={totalWageDues > 0 ? 'Outside labour — Money Out tab' : undefined} />
-      </div>
-
-      {totalSalaryDues > 0 && (
-        <button onClick={onGoSalary}
-          className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-left w-full"
-          style={{ background: 'rgba(186,117,23,0.1)', border: '0.5px solid rgba(186,117,23,0.3)' }}>
-          <AlertCircle size={14} color="#BA7517" className="mt-0.5 shrink-0" />
-          <div>
-            <div className="text-xs font-medium" style={{ color: '#BA7517' }}>
-              Salary dues outstanding: {fmt(totalSalaryDues)}
-            </div>
-            <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-              Wages earned but not yet paid — tap to settle in Labour → Salary
-            </div>
-          </div>
-        </button>
-      )}
-      <div className="text-[12px] text-center" style={{ color: 'var(--c-faint)' }}>
-        Income/Expenses reflect the period selected above. Cash Balance, dues, and Receivables are always as of today, regardless of period.
-        {openingCost > 0 && ' Expenses include crop spend from before the app began — a stated opening figure, not money moving now, so it does not appear in the Cash Book or the monthly chart below.'}
-      </div>
-
-      {/* Monthly chart */}
       {chartData.length > 0 && (
         <Card>
-          <div className="text-xs font-medium mb-3" style={{ color: 'var(--c-text)' }}>
-            Monthly Income vs Expenses
+          <div className="text-[13px] font-semibold mb-3" style={{ color: 'var(--c-text)' }}>
+            Monthly In vs Out
           </div>
           <ResponsiveContainer width="100%" height={180}>
             <BarChart data={chartData} barSize={12}>
@@ -837,8 +863,8 @@ function SummaryTab({ cashBalance, accountBalances = [], totalIncome, totalExpen
                 tickFormatter={v => v >= 1000 ? `${(v/1000).toFixed(0)}k` : v} />
               <Tooltip formatter={v => fmt(v)} contentStyle={{ fontSize: 11, borderRadius: 8 }} />
               <Legend wrapperStyle={{ fontSize: 10 }} />
-              <Bar dataKey="Income"   fill="#8A9A5B" radius={[3,3,0,0]} />
-              <Bar dataKey="Expenses" fill="#E24B4A" radius={[3,3,0,0]} />
+              <Bar dataKey="In"  fill="#8A9A5B" radius={[3,3,0,0]} />
+              <Bar dataKey="Out" fill="#E24B4A" radius={[3,3,0,0]} />
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -848,165 +874,144 @@ function SummaryTab({ cashBalance, accountBalances = [], totalIncome, totalExpen
 }
 
 // ── Tab: Cash Book ────────────────────────────────────────────────────────────
+// Two pockets, the classic cash-book shape the owner asked for: 'cash' is the
+// box, 'bank' is all the partner accounts combined (lib/cashPockets.js folds
+// them — each row keeps its real account underneath). null = whole farm.
+// Opens on cash because day-to-day spending is cash. Rows are grouped by month,
+// newest first; each shows its date, what, which account, the signed amount and
+// the balance after it.
 function CashBookTab({ cashBook, accounts = [], openingBalance = 0, showOpening = false, onAdd, onMove }) {
-  // Two pockets, the classic cash-book shape the owner asked for: 'cash' is the
-  // box, 'bank' is all six partner accounts combined (lib/cashPockets.js folds
-  // them — each row keeps its real account underneath). null = whole farm.
-  // Opens on cash because day-to-day spending is cash; Move Money tops it up
-  // from the bank. Transfers net to zero at farm level and show as ordinary
-  // in/out per pocket.
   const [accountFilter, setAccountFilter] = useState('cash')
   const filtered = accountFilter ? cashBook.filter(r => r.pocket === accountFilter) : cashBook
-  const rows = [...filtered].reverse() // newest first for display
+  const months = cashBookByMonth([...filtered].reverse()) // newest first
 
-  // Each pocket's balance is its last row's pocket_running_balance — the same
-  // walk the per-account chips used, just over the folded pocket.
+  // Each pocket's balance is its last row's pocket_running_balance — all-time,
+  // annotated before any period filter. The whole farm's is the last row's
+  // running balance (which carries the period's opening).
   const pocketBalanceOf = (pocket) => {
     for (let i = cashBook.length - 1; i >= 0; i--) {
       if (cashBook[i].pocket === pocket) return Number(cashBook[i].pocket_running_balance || 0)
     }
     return 0
   }
+  const allBalance = cashBook.length ? Number(cashBook[cashBook.length - 1].running_balance || 0) : openingBalance
+  const pockets = [
+    { key: null,   label: 'All',  Icon: Wallet,   balance: allBalance },
+    { key: 'cash', label: 'Cash', Icon: Banknote, balance: pocketBalanceOf('cash') },
+    { key: 'bank', label: 'Bank', Icon: Landmark, balance: pocketBalanceOf('bank') },
+  ]
 
   return (
     <div className="flex flex-col gap-3 pt-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>Cash Book</div>
-          <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-            Every receipt and payment, in the account it actually touched
-          </div>
-        </div>
-        <div className="flex gap-1.5">
-          {accounts.length > 1 && (
-            <button onClick={onMove}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium"
-              style={{ background: 'var(--c-ghost)', color: '#8A9A5B', border: '0.5px solid var(--c-border)' }}>
-              ⇄ Move Money
-            </button>
-          )}
-          <button onClick={onAdd}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-white"
-            style={{ background: '#8A9A5B' }}>
-            <Plus size={12} /> Add Entry
-          </button>
-        </div>
-      </div>
-
-      {/* Three chips: the whole farm, the cash box, and one combined Bank
-          figure. Which real bank a row touched still prints under its
-          particulars; the full per-account detail lives in Admin → Partners. */}
       {accounts.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto">
-          <button onClick={() => setAccountFilter(null)}
-            className="px-3 py-1.5 rounded-xl text-[13px] font-semibold shrink-0"
-            style={{
-              background: !accountFilter ? '#8A9A5B' : 'var(--c-ghost)',
-              color:      !accountFilter ? '#fff'    : 'var(--c-muted)',
-              border:     `1px solid ${!accountFilter ? '#8A9A5B' : 'var(--c-border)'}`,
-            }}>
-            All accounts
-          </button>
-          {[
-            { key: 'cash', label: '💵 Cash in hand' },
-            { key: 'bank', label: '🏦 Bank' },
-          ].map(p => (
-            <button key={p.key} onClick={() => setAccountFilter(f => f === p.key ? null : p.key)}
-              className="px-3 py-1.5 rounded-xl text-[13px] shrink-0 text-left"
-              style={{
-                background: accountFilter === p.key ? '#8A9A5B' : 'var(--c-ghost)',
-                color:      accountFilter === p.key ? '#fff'    : 'var(--c-text)',
-                border:     `1px solid ${accountFilter === p.key ? '#8A9A5B' : 'var(--c-border)'}`,
-              }}>
-              <span className="font-semibold">{p.label}</span>
-              <span className="ml-1.5 font-bold">{fmt(pocketBalanceOf(p.key))}</span>
-            </button>
-          ))}
+        <div className="grid grid-cols-3 gap-2">
+          {pockets.map(p => {
+            const on = accountFilter === p.key
+            return (
+              <button key={p.label} onClick={() => setAccountFilter(p.key)}
+                className="rounded-xl px-2 py-2.5 text-center min-w-0"
+                style={{
+                  background: on ? 'rgba(138,154,91,0.14)' : 'var(--c-card)',
+                  border: `1px solid ${on ? '#8A9A5B' : 'var(--c-border)'}`,
+                }}>
+                <div className="flex items-center justify-center gap-1 text-[12px] font-semibold"
+                  style={{ color: on ? '#8A9A5B' : 'var(--c-muted)' }}>
+                  <p.Icon size={13} /> {p.label}
+                </div>
+                <div className="text-[14px] font-bold tabular-nums truncate mt-0.5"
+                  style={{ color: p.balance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>{fmt(p.balance)}</div>
+              </button>
+            )
+          })}
         </div>
       )}
+
+      <div className="grid gap-2" style={{ gridTemplateColumns: accounts.length > 1 ? '1fr 1fr' : '1fr' }}>
+        {accounts.length > 1 && (
+          <button onClick={onMove} className="btn-secondary" style={{ minHeight: 42 }}>
+            <ArrowLeftRight size={15} /> Move Money
+          </button>
+        )}
+        <button onClick={onAdd} className="btn-primary" style={{ minHeight: 42 }}>
+          <Plus size={15} /> Add Entry
+        </button>
+      </div>
 
       {showOpening && (
         <div className="flex items-center justify-between px-3 py-2 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-          <span className="text-[12px] font-medium" style={{ color: 'var(--c-faint)' }}>Opening Balance (carried from before this period)</span>
-          <span className="text-xs font-bold" style={{ color: openingBalance >= 0 ? '#8A9A5B' : '#E24B4A' }}>{fmt(openingBalance)}</span>
+          <span className="text-[12px] font-medium" style={{ color: 'var(--c-muted)' }}>Opening Balance</span>
+          <span className="text-[13px] font-bold tabular-nums" style={{ color: openingBalance >= 0 ? 'var(--c-text)' : '#E24B4A' }}>{fmt(openingBalance)}</span>
         </div>
       )}
 
-      {rows.length === 0 ? (
+      {months.length === 0 ? (
         <Card>
           <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-            {showOpening ? 'No cash entries in this period.' : "No cash entries yet. Add the owner's first cash injection to start."}
+            {showOpening ? 'No entries in this period.' : 'No entries yet.'}
           </div>
         </Card>
-      ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-xs">
-            <thead>
-              <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                {['Date','Particulars','Receipt (IN)','Payment (OUT)','Balance'].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-left font-medium"
-                    style={{ color: 'var(--c-faint)' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={row.id || i} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                  <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-faint)' }}>
-                    {fmtDate(row.entry_date)}
-                  </td>
-                  <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>
-                    {row.particulars}
-                    {row.account_name && accounts.length > 1 && (
-                      <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>
-                        {row.account_name}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right font-medium" style={{ color: '#8A9A5B' }}>
-                    {Number(row.receipt_amount) > 0 ? fmt(row.receipt_amount) : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-medium" style={{ color: '#E24B4A' }}>
-                    {Number(row.payment_amount) > 0 ? fmt(row.payment_amount) : '—'}
-                  </td>
-                  {/* Filtered to one pocket, the balance shown is that pocket's */}
-                  <td className="px-3 py-2 text-right font-bold"
-                    style={{ color: Number(accountFilter ? row.pocket_running_balance : row.running_balance) >= 0 ? '#8A9A5B' : '#E24B4A' }}>
-                    {fmt(accountFilter ? row.pocket_running_balance : row.running_balance)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      ) : months.map(m => (
+        <Card key={m.month} className="p-0 overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2"
+            style={{ background: 'var(--c-ghost)', borderBottom: '0.5px solid var(--c-border)' }}>
+            <span className="text-[12px] font-bold" style={{ color: 'var(--c-text)' }}>{monthLabel(m.month)}</span>
+            <span className="text-[12px] font-semibold tabular-nums">
+              {m.in > 0 && <span style={{ color: '#8A9A5B' }}>+{fmt(m.in)}</span>}
+              {m.out > 0 && <span className="ml-2" style={{ color: '#E24B4A' }}>−{fmt(m.out)}</span>}
+            </span>
+          </div>
+          {m.rows.map((row, i) => {
+            const isIn    = Number(row.receipt_amount) > 0
+            const amount  = isIn ? row.receipt_amount : row.payment_amount
+            // Filtered to one pocket, the balance shown is that pocket's.
+            const balance = Number(accountFilter ? row.pocket_running_balance : row.running_balance)
+            return (
+              <div key={row.id || i} className="flex items-center gap-2.5 px-3 py-2.5 border-b last:border-b-0"
+                style={{ borderColor: 'var(--c-border)' }}>
+                <div className="shrink-0 w-9 text-center leading-tight">
+                  <div className="text-[15px] font-bold" style={{ color: 'var(--c-text)' }}>{String(row.entry_date || '').slice(8, 10)}</div>
+                  <div className="text-[10px] uppercase" style={{ color: 'var(--c-faint)' }}>
+                    {MONTH_ABBR[Number(String(row.entry_date || '').slice(5, 7)) - 1]}
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-medium line-clamp-2" style={{ color: 'var(--c-text)' }}>{row.particulars}</div>
+                  {row.account_name && accounts.length > 1 && (
+                    <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{row.account_name}</div>
+                  )}
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-[13px] font-bold tabular-nums" style={{ color: isIn ? '#8A9A5B' : '#E24B4A' }}>
+                    {isIn ? '+' : '−'}{fmt(amount)}
+                  </div>
+                  <div className="text-[11px] tabular-nums" style={{ color: balance >= 0 ? 'var(--c-faint)' : '#E24B4A' }}>
+                    Bal {fmt(balance)}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
         </Card>
-      )}
+      ))}
     </div>
   )
 }
 
-// ── Tab: Income Ledger ────────────────────────────────────────────────────────
+// ── Tab: Money In — sales & income ────────────────────────────────────────────
 function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
   const [saleForm, setSaleForm] = useState(null) // { id, productName, quantity, unit, expectedRate }
   const [saving, setSaving]     = useState(false)
-  const [saleData, setSaleData] = useState({ actualRate: '', buyerName: '', saleDate: new Date().toISOString().slice(0, 10), paymentStatus: 'pending', notes: '' })
+  const [saleData, setSaleData] = useState({ actualRate: '', buyerName: '', saleDate: localIsoDate(), paymentStatus: 'pending', notes: '' })
 
   // The sale form is a FormSheet, which brings its own back-gesture trap.
 
-  const totalIncome    = incomeLedger.reduce((s, r) => s + Number(r.amount || 0), 0)
-  const livestockTotal = incomeLedger.filter(r => r.source_type === 'livestock').reduce((s, r) => s + Number(r.amount || 0), 0)
-  const cropTotal      = incomeLedger.filter(r => r.source_type === 'crop').reduce((s, r) => s + Number(r.amount || 0), 0)
-  const residualTotal  = incomeLedger.filter(r => r.source_type === 'crop_residual').reduce((s, r) => s + Number(r.amount || 0), 0)
-  const treeTotal      = incomeLedger.filter(r => r.source_type === 'tree').reduce((s, r) => s + Number(r.amount || 0), 0)
-  // amount_received comes from the view: full amount when paid, the actual partial
-  // figure otherwise. Judging by status alone counted a part-paid deal as ₹0.
-  const collectedTotal = incomeLedger.reduce((s, r) => s + Number(r.amount_received || 0), 0)
-  const pendingTotal   = totalIncome - collectedTotal
-  const openResiduals  = cropResiduals.filter(r => r.status === 'open')
-  const sorted = [...incomeLedger].sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))
+  const totals        = incomeTotals(incomeLedger)
+  const sections      = incomeSections(incomeLedger)
+  const openResiduals = cropResiduals.filter(r => r.status === 'open')
 
   const openForm = (r) => {
     setSaleForm(r)
-    setSaleData({ actualRate: r.expectedRate || '', buyerName: '', saleDate: new Date().toISOString().slice(0, 10), paymentStatus: 'pending', notes: '' })
+    setSaleData({ actualRate: r.expectedRate || '', buyerName: '', saleDate: localIsoDate(), paymentStatus: 'pending', notes: '' })
   }
 
   const submitSale = async () => {
@@ -1020,49 +1025,37 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
     }
   }
 
-  // Anything unrecognised falls through to Crop, so a new source_type must be named
-  // here or it gets silently counted as a crop sale.
-  const sourceBadge = (type) => {
-    if (type === 'livestock')     return { bg: 'rgba(138,154,91,0.12)',  color: '#8A9A5B',  label: 'Livestock' }
-    if (type === 'crop_residual') return { bg: 'rgba(139,92,246,0.12)',  color: '#7c3aed',  label: 'Residual'  }
-    if (type === 'tree')          return { bg: 'rgba(101,163,13,0.12)',  color: '#65a30d',  label: 'Trees'     }
-    return                               { bg: 'rgba(186,117,23,0.12)',  color: '#BA7517',  label: 'Crop'      }
+  const statusPill = (row) => {
+    const st = incomeStatus(row)
+    if (st === 'paid') return <Pill tone="good">Collected</Pill>
+    if (st === 'part') return <Pill tone="warn">Part · {fmt(row.amount_received)}</Pill>
+    return <Pill tone="warn">Pending</Pill>
   }
 
   return (
     <div className="flex flex-col gap-3 pt-3">
-      <div className="grid grid-cols-2 gap-2">
-        <MetricCard label="Total Revenue"   value={fmt(totalIncome)}    color="#8A9A5B" />
-        <MetricCard label="Collected"       value={fmt(collectedTotal)} color="#8A9A5B" />
-        <MetricCard label="Pending Collection" value={fmt(pendingTotal)} color="#BA7517" />
-        <MetricCard label="Crop Sales"      value={fmt(cropTotal)}      color="#BA7517" />
-        <MetricCard label="Livestock"       value={fmt(livestockTotal)} color="#8A9A5B" />
-        <MetricCard label="Residuals Sold"  value={fmt(residualTotal)}  color="#7c3aed" />
-        <MetricCard label="Tree Sales"      value={fmt(treeTotal)}      color="#65a30d" />
-      </div>
+      <StatGrid items={[
+        { label: 'Total',     value: fmt(totals.total),     color: '#8A9A5B' },
+        { label: 'Collected', value: fmt(totals.collected), color: '#4169E1' },
+        { label: 'Pending',   value: fmt(totals.pending),   color: '#BA7517' },
+      ]} />
 
-      {/* Open residuals alert */}
       {openResiduals.length > 0 && (
-        <Card>
-          <div className="flex items-center gap-2 mb-3">
-            <AlertCircle size={14} color="#BA7517" />
-            <p className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
-              Open Residuals — Pending Sale ({openResiduals.length})
-            </p>
-          </div>
-          <div className="space-y-2">
+        <Card className="p-0">
+          <SectionHead Icon={AlertCircle} color="#BA7517" title="Residuals To Sell"
+            meta={`${openResiduals.length} open`} />
+          <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
             {openResiduals.map(r => (
-              <div key={r.id} className="rounded-xl p-3 flex items-center justify-between gap-2"
-                style={{ background: 'var(--c-ghost)', border: '0.5px solid var(--c-border)' }}>
+              <div key={r.id} className="flex items-center gap-2 px-3 py-2.5 border-b last:border-b-0"
+                style={{ borderColor: 'var(--c-border)' }}>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>{r.productName}</p>
-                  <p className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
+                  <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{r.productName}</p>
+                  <p className="text-[11px]" style={{ color: 'var(--c-faint)' }}>
                     {r.quantity} {r.unit}
                     {r.expectedRevenue > 0 && ` · Est. ${fmt(r.expectedRevenue)}`}
                   </p>
                 </div>
-                <button onClick={() => openForm(r)}
-                  className="shrink-0 text-[12px] font-semibold px-3 py-1.5 rounded-lg"
+                <button onClick={() => openForm(r)} className="row-btn"
                   style={{ background: '#8A9A5B', color: '#fff' }}>
                   Record Sale
                 </button>
@@ -1072,7 +1065,6 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
         </Card>
       )}
 
-      {/* Record sale modal */}
       {saleForm && (
         <FormSheet title="Record Sale" subtitle={saleForm.productName}
           onClose={() => { if (!saving) setSaleForm(null) }}>
@@ -1082,12 +1074,12 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
             </p>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <p className="text-[12px] mb-1" style={{ color: 'var(--c-faint)' }}>Actual Rate (₹/{saleForm.unit})*</p>
+                <p className="form-label">Actual Rate (₹/{saleForm.unit})*</p>
                 <input type="number" className="finput w-full" placeholder="e.g. 48"
                   value={saleData.actualRate} onChange={e => setSaleData(p => ({ ...p, actualRate: e.target.value }))} />
               </div>
               <div>
-                <p className="text-[12px] mb-1" style={{ color: 'var(--c-faint)' }}>Sale Date*</p>
+                <p className="form-label">Sale Date*</p>
                 <input type="date" className="finput w-full"
                   value={saleData.saleDate} onChange={e => setSaleData(p => ({ ...p, saleDate: e.target.value }))} />
               </div>
@@ -1098,12 +1090,12 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
               </p>
             )}
             <div>
-              <p className="text-[12px] mb-1" style={{ color: 'var(--c-faint)' }}>Buyer Name</p>
+              <p className="form-label">Buyer Name</p>
               <input className="finput w-full" placeholder="e.g. Ramu Kaka"
                 value={saleData.buyerName} onChange={e => setSaleData(p => ({ ...p, buyerName: e.target.value }))} />
             </div>
             <div>
-              <p className="text-[12px] mb-1" style={{ color: 'var(--c-faint)' }}>Payment Status</p>
+              <p className="form-label">Payment Status</p>
               <div className="flex gap-2">
                 {['pending','received'].map(s => (
                   <button key={s} onClick={() => setSaleData(p => ({ ...p, paymentStatus: s }))}
@@ -1118,71 +1110,39 @@ function IncomeTab({ incomeLedger, cropResiduals = [], onRecordSale }) {
               </div>
             </div>
             <button onClick={submitSale} disabled={saving || !saleData.actualRate || !saleData.saleDate}
-              className="w-full py-3 rounded-xl text-xs font-bold disabled:opacity-40"
-              style={{ background: '#8A9A5B', color: '#fff' }}>
+              className="btn-primary w-full">
               {saving ? 'Saving…' : 'Record Sale'}
             </button>
         </FormSheet>
       )}
 
-      {sorted.length === 0 ? (
+      {sections.length === 0 ? (
         <Card>
           <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-            No income entries yet. Revenue from crop sales, livestock, residuals, and tree sales will appear here.
+            No income in this period.
           </div>
         </Card>
-      ) : (
-        <Card className="overflow-x-auto p-0">
-          <div className="px-4 pt-3 pb-2 text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
-            All Income Entries
+      ) : sections.map(sec => (
+        <Card key={sec.key} className="p-0 overflow-hidden">
+          <SectionHead emoji={sec.emoji} color={sec.color} title={sec.label}
+            meta={`${sec.rows.length} ${sec.rows.length === 1 ? 'entry' : 'entries'}`}
+            right={<>
+              <div className="text-[14px] font-bold tabular-nums" style={{ color: 'var(--c-text)' }}>{fmt(sec.total)}</div>
+              <div className="text-[11px] tabular-nums" style={{ color: sec.pending > 0 ? '#BA7517' : '#8A9A5B' }}>
+                {sec.pending > 0 ? `${fmt(sec.pending)} pending` : 'All collected'}
+              </div>
+            </>} />
+          <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
+            {sec.rows.map((row, i) => (
+              <ListRow key={i}
+                title={row.description}
+                meta={[dayMon(row.entry_date), row.buyer_name].filter(Boolean).join(' · ')}
+                amount={fmt(row.amount)}
+                pill={statusPill(row)} />
+            ))}
           </div>
-          <table className="w-full text-xs">
-            <thead>
-              <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                {['Date','Source','Description','Amount','Status'].map(h => (
-                  <th key={h} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((row, i) => {
-                const badge   = sourceBadge(row.source_type)
-                const paid    = (row.payment_status || 'paid') === 'paid'
-                const partial = !paid && Number(row.amount_received || 0) > 0
-                return (
-                  <tr key={i} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                    <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-faint)' }}>
-                      {fmtDate(row.entry_date)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold"
-                        style={{ background: badge.bg, color: badge.color }}>
-                        {badge.label}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>
-                      <div>{row.description}</div>
-                      {row.buyer_name && (
-                        <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>{row.buyer_name}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 font-bold" style={{ color: '#8A9A5B' }}>{fmt(row.amount)}</td>
-                    <td className="px-3 py-2">
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
-                        style={{
-                          background: paid ? 'rgba(138,154,91,0.15)' : 'rgba(186,117,23,0.15)',
-                          color:      paid ? '#8A9A5B'               : '#BA7517',
-                        }}>
-                        {paid ? 'Collected' : partial ? `Part — ${fmt(row.amount_received)}` : 'Pending'}
-                      </span>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
         </Card>
-      )}
+      ))}
     </div>
   )
 }
@@ -1356,7 +1316,8 @@ function StatusPill({ status }) {
 }
 
 // ── Tab: Party Ledger (Vendor Khatas) ─────────────────────────────────────────
-function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVendor, onEditVendor, canPay, fy }) {
+function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVendor, onEditVendor, canPay, fy,
+                     totalDue = 0 }) {
   const [activeId, setActiveId] = useState(null) // null = overview list
   const [showHistory, setShowHistory] = useState(false)
   const [histRange, setHistRange] = useState({ from: '', to: '' })  // '' = no bound
@@ -1542,28 +1503,20 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
     XLSX.writeFile(wb, filename)
   }
 
-  const dlSuffix = new Date().toISOString().slice(0, 10)
+  const dlSuffix = localIsoDate()
 
   const header = (
-    <div className="flex items-center justify-between">
-      <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>
-        Sundry Creditors (Vendor Khatas)
-      </div>
-      <div className="flex items-center gap-1.5">
-        {vendors.length > 0 && (
-          <button title="Download every vendor's khata"
-            onClick={() => downloadKhata(vendors, `Vendor-Khatas-${dlSuffix}.xlsx`)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium"
-            style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-            <Download size={11} /> Excel
-          </button>
-        )}
-        <button onClick={onAddVendor}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-          <Plus size={11} /> Add Vendor
+    <div className="flex items-center gap-2">
+      <button onClick={onAddVendor} className="btn-primary flex-1" style={{ minHeight: 42 }}>
+        <Plus size={15} /> Add Vendor
+      </button>
+      {vendors.length > 0 && (
+        <button title="Download every vendor's khata"
+          onClick={() => downloadKhata(vendors, `Vendor-Khatas-${dlSuffix}.xlsx`)}
+          className="btn-secondary" style={{ minHeight: 42 }}>
+          <Download size={15} /> Excel
         </button>
-      </div>
+      )}
     </div>
   )
 
@@ -1575,51 +1528,39 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
         {vendors.length === 0 ? (
           <Card>
             <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-              No vendors set up. Add a vendor to start tracking.
+              No vendors yet.
             </div>
           </Card>
         ) : (
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full text-xs">
-              <thead>
-                <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                  {['Vendor','Purchased','Paid','Balance Due',''].map((h, i) => (
-                    <th key={i} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {overview.map(({ vendor, purchasedFY: pFY, paidFY: yFY, balanceDue }) => (
-                  <tr key={vendor.id} onClick={() => setActiveId(vendor.id)}
-                    className="cursor-pointer hover:bg-[var(--c-ghost)] transition-colors"
-                    style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                    <td className="px-3 py-2.5 font-medium" style={{ color: 'var(--c-text)' }}>
-                      {vendor.name}
-                      {openingOf(vendor) !== 0 && (
-                        <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>
-                          incl. opening {fmt(openingOf(vendor))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5" style={{ color: 'var(--c-text)' }}>{fmt(pFY)}</td>
-                    <td className="px-3 py-2.5" style={{ color: '#8A9A5B' }}>{fmt(yFY)}</td>
-                    <td className="px-3 py-2.5 font-bold" style={{ color: balanceDue > 0 ? '#E24B4A' : '#8A9A5B' }}>{fmt(balanceDue)}</td>
-                    <td className="px-2 py-2.5 text-right">
-                      <button title="Edit party / set opening balance"
-                        onClick={e => { e.stopPropagation(); onEditVendor(vendor) }}
-                        className="p-1.5 rounded-lg" style={{ color: 'var(--c-faint)' }}>
-                        <Pencil size={12} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card className="p-0 overflow-hidden">
+            <SectionHead emoji="🏪" color="#BA7517" title="Vendors"
+              meta={`${vendors.length} · bought & paid this period`}
+              right={<>
+                <div className="text-[14px] font-bold tabular-nums" style={{ color: totalDue > 0 ? '#E24B4A' : '#8A9A5B' }}>{fmt(totalDue)}</div>
+                <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>Due today</div>
+              </>} />
+            <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
+              {overview.map(({ vendor, purchasedFY: pFY, paidFY: yFY, balanceDue }) => (
+                <div key={vendor.id} className="flex items-center border-b last:border-b-0" style={{ borderColor: 'var(--c-border)' }}>
+                  <div className="flex-1 min-w-0">
+                    <ListRow onClick={() => setActiveId(vendor.id)}
+                      lead={<IconTile emoji={(vendor.name || '?').trim().charAt(0).toUpperCase()} color="#BA7517" size={30} />}
+                      title={vendor.name}
+                      meta={[`Bought ${fmt(pFY)}`, `Paid ${fmt(yFY)}`,
+                        openingOf(vendor) !== 0 ? `Opening ${fmt(openingOf(vendor))}` : null].filter(Boolean).join(' · ')}
+                      amount={fmt(balanceDue)}
+                      amountColor={balanceDue > 0 ? '#E24B4A' : '#8A9A5B'} />
+                  </div>
+                  <button title="Edit party / set opening balance"
+                    onClick={() => onEditVendor(vendor)}
+                    className="row-btn mr-2" style={{ background: 'transparent', color: 'var(--c-faint)', padding: 0 }}>
+                    <Pencil size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </Card>
         )}
-        <p className="text-[12px] text-center" style={{ color: 'var(--c-faint)' }}>
-          Purchased/Paid reflect the selected period · Balance Due is always as of today · Tap a vendor for details
-        </p>
       </div>
     )
   }
@@ -1628,39 +1569,26 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
   return (
     <div className="flex flex-col gap-3 pt-3">
       <div className="flex items-center gap-2">
-        <button onClick={() => setActiveId(null)} className="text-xs px-2 py-1 rounded-lg"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-          ← All Vendors
+        <button onClick={() => setActiveId(null)} className="row-btn" style={{ paddingLeft: 6 }}>
+          <ChevronLeft size={15} /> All Vendors
         </button>
-        <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>{activeVendor.name}</div>
-        <button onClick={() => onEditVendor(activeVendor)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-medium"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-          <Pencil size={10} /> {openingOf(activeVendor) !== 0 ? 'Edit' : 'Opening balance'}
+        <button onClick={() => onEditVendor(activeVendor)} className="row-btn">
+          <Pencil size={13} /> {openingOf(activeVendor) !== 0 ? 'Edit' : 'Opening Balance'}
         </button>
         <button title={`Download ${activeVendor.name}'s khata`}
           onClick={() => downloadKhata([activeVendor],
             `Khata-${activeVendor.name.replace(/[^\w]+/g, '-')}-${dlSuffix}.xlsx`)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-medium ml-auto"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-          <Download size={10} /> Excel
+          className="row-btn ml-auto">
+          <Download size={13} /> Excel
         </button>
       </div>
+      <div className="text-[16px] font-bold px-1" style={{ color: 'var(--c-text)' }}>{activeVendor.name}</div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Purchased</div>
-          <div className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>{fmt(purchasedFY)}</div>
-        </Card>
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Paid</div>
-          <div className="text-sm font-bold" style={{ color: '#8A9A5B' }}>{fmt(paidFY)}</div>
-        </Card>
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Balance Due</div>
-          <div className="text-sm font-bold" style={{ color: balanceDueAllTime > 0 ? '#E24B4A' : '#8A9A5B' }}>{fmt(balanceDueAllTime)}</div>
-        </Card>
-      </div>
+      <StatGrid items={[
+        { label: 'Purchased',   value: fmt(purchasedFY), color: '#4169E1' },
+        { label: 'Paid',        value: fmt(paidFY),      color: '#8A9A5B' },
+        { label: 'Balance Due', value: fmt(balanceDueAllTime), color: balanceDueAllTime > 0 ? '#E24B4A' : '#8A9A5B' },
+      ]} />
 
       {balanceDueAllTime > 0 && (
         canPay ? (
@@ -1669,13 +1597,12 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
               setSelectedVendor({ vendor_id: activeVendor.id, vendor_name: activeVendor.name, balance_due: balanceDueAllTime })
               onPay()
             }}
-            className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white"
-            style={{ background: '#8A9A5B' }}>
-            <CheckCircle size={14} /> Record Payment to {activeVendor.name}
+            className="btn-primary w-full">
+            <CheckCircle size={15} /> Record Payment
           </button>
         ) : (
           <p className="text-[12px] text-center py-2.5 rounded-xl" style={{ color: '#BA7517', background: 'rgba(186,117,23,0.1)' }}>
-            Only a manager or accounts admin can record vendor payments
+            Only a manager can record payments
           </p>
         )
       )}
@@ -1685,59 +1612,26 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
           clears it, and turns up under History. The same rows the Pay modal
           ticks — both read openItemsFor, so the two cannot disagree. */}
       {outstandingItems.length > 0 ? (
-        <Card className="overflow-x-auto p-0">
-          <div className="px-3 py-2 text-[13px] font-semibold"
-            style={{ color: 'var(--c-text)', borderBottom: '0.5px solid var(--c-border)' }}>
-            Outstanding
+        <Card className="p-0 overflow-hidden">
+          <SectionHead emoji="🧾" color="#E24B4A" title="Outstanding"
+            meta={`${outstandingItems.length} ${outstandingItems.length === 1 ? 'bill' : 'bills'}`}
+            right={<div className="text-[14px] font-bold tabular-nums" style={{ color: '#E24B4A' }}>{fmt(outstandingTotal)}</div>} />
+          <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
+            {outstandingItems.map(it => (
+              <ListRow key={it.key}
+                title={it.label}
+                meta={[it.date ? dayMon(it.date) : null, it.particulars || null,
+                  it.paid > 0 ? `Paid ${fmt(it.paid)} of ${fmt(it.amount)}` : null].filter(Boolean).join(' · ')}
+                amount={fmt(it.outstanding)}
+                amountColor="#E24B4A"
+                pill={<StatusPill status={it.status} />} />
+            ))}
           </div>
-          <table className="w-full text-xs">
-            <thead>
-              <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                {['Date', 'Particulars', 'Amount', 'Paid', 'Outstanding', ''].map(h => (
-                  <th key={h} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {outstandingItems.map(it => (
-                <tr key={it.key} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                  <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-faint)' }}>
-                    {it.date ? fmtDate(it.date) : '—'}
-                  </td>
-                  <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>
-                    {it.label}
-                    {it.particulars && (
-                      <div className="text-[11px] truncate max-w-[180px]" style={{ color: 'var(--c-faint)' }}>
-                        {it.particulars}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right" style={{ color: 'var(--c-text)' }}>{fmt(it.amount)}</td>
-                  <td className="px-3 py-2 text-right" style={{ color: it.paid > 0 ? '#8A9A5B' : 'var(--c-faint)' }}>
-                    {it.paid > 0 ? fmt(it.paid) : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-bold" style={{ color: '#E24B4A' }}>{fmt(it.outstanding)}</td>
-                  <td className="px-2 py-2"><StatusPill status={it.status} /></td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{ background: 'var(--c-ghost)' }}>
-                <td colSpan={4} className="px-3 py-2 font-semibold" style={{ color: 'var(--c-text)' }}>
-                  Total outstanding
-                </td>
-                <td className="px-3 py-2 text-right font-bold" style={{ color: '#E24B4A' }}>{fmt(outstandingTotal)}</td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
         </Card>
       ) : (
         <Card>
           <div className="text-center text-xs py-4" style={{ color: 'var(--c-faint)' }}>
-            {khataItems.length
-              ? 'Nothing outstanding — every bill on this khata is settled.'
-              : 'No bills recorded for this vendor yet.'}
+            {khataItems.length ? 'Nothing outstanding.' : 'No bills yet.'}
           </div>
         </Card>
       )}
@@ -1749,10 +1643,9 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
       {Math.round(outstandingTotal) !== Math.round(balanceDueAllTime) && (
         <p className="text-[12px] px-3 py-2 rounded-xl"
           style={{ color: 'var(--c-muted)', background: 'var(--c-ghost)' }}>
-          Balance Due is {fmt(balanceDueAllTime)} — {fmt(Math.abs(balanceDueAllTime - outstandingTotal))}{' '}
           {balanceDueAllTime > outstandingTotal
-            ? 'of it sits against no bill (a purchase entered without one).'
-            : 'has been paid without naming a bill (on account).'}
+            ? `${fmt(balanceDueAllTime - outstandingTotal)} of the due sits against no bill.`
+            : `${fmt(outstandingTotal - balanceDueAllTime)} paid on account, against no bill.`}
         </p>
       )}
 
@@ -1805,50 +1698,27 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
               </div>
               {historyInRange.length === 0 ? (
                 <div className="text-center text-xs py-4" style={{ color: 'var(--c-faint)' }}>
-                  {historyRows.length === 0
-                    ? 'Nothing settled on this khata yet. Paid bills and payments will appear here.'
-                    : 'Nothing settled in these months.'}
+                  {historyRows.length === 0 ? 'Nothing settled yet.' : 'Nothing settled in these months.'}
                 </div>
               ) : (
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                      {['Date', 'Particulars', 'Bill (Dr)', 'Paid (Cr)'].map(h => (
-                        <th key={h} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyInRange.map(row => (
-                      <tr key={row.key} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                        <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-faint)' }}>{fmtDate(row.date)}</td>
-                        <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>
-                          {row.particulars}
-                          {row.kind === 'bill' && (
-                            <span className="ml-1.5"><StatusPill status="paid" /></span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-right" style={{ color: row.debit > 0 ? 'var(--c-text)' : 'var(--c-faint)' }}>
-                          {row.debit > 0 ? fmt(row.debit) : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right" style={{ color: row.credit > 0 ? '#8A9A5B' : 'var(--c-faint)' }}>
-                          {row.credit > 0 ? fmt(row.credit) : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr style={{ background: 'var(--c-ghost)' }}>
-                      <td colSpan={2} className="px-3 py-2 font-semibold" style={{ color: 'var(--c-text)' }}>Total</td>
-                      <td className="px-3 py-2 text-right font-bold" style={{ color: 'var(--c-text)' }}>
-                        {fmt(historyInRange.reduce((s, r) => s + r.debit, 0))}
-                      </td>
-                      <td className="px-3 py-2 text-right font-bold" style={{ color: '#8A9A5B' }}>
-                        {fmt(historyInRange.reduce((s, r) => s + r.credit, 0))}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
+                <>
+                  {historyInRange.map(row => (
+                    <ListRow key={row.key}
+                      title={row.particulars}
+                      meta={`${dayMon(row.date)} · ${row.kind === 'bill' ? 'Bill' : 'Payment'}`}
+                      amount={row.debit > 0 ? fmt(row.debit) : `−${fmt(row.credit)}`}
+                      amountColor={row.credit > 0 ? '#8A9A5B' : 'var(--c-text)'}
+                      pill={row.kind === 'bill' ? <StatusPill status="paid" /> : null} />
+                  ))}
+                  <div className="flex items-center justify-between px-3 py-2 text-[12px] font-bold"
+                    style={{ background: 'var(--c-ghost)' }}>
+                    <span style={{ color: 'var(--c-text)' }}>Total</span>
+                    <span className="tabular-nums">
+                      <span style={{ color: 'var(--c-text)' }}>Bills {fmt(historyInRange.reduce((s, r) => s + r.debit, 0))}</span>
+                      <span className="ml-2" style={{ color: '#8A9A5B' }}>Paid {fmt(historyInRange.reduce((s, r) => s + r.credit, 0))}</span>
+                    </span>
+                  </div>
+                </>
               )}
             </Card>
           )}
@@ -1859,7 +1729,7 @@ function VendorTab({ vendors, selectedVendor, setSelectedVendor, onPay, onAddVen
 
 // ── Tab: Buyer Khata (Sundry Debtors — accounts receivable) ────────────────────
 function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, treeSales = [], fy,
-                     buyerReceipts = [], canRecordReceipt = false, onRecordReceipt }) {
+                     buyerReceipts = [], canRecordReceipt = false, onRecordReceipt, totalDue = 0 }) {
   const navigate = useNavigate()
   const [activeKey, setActiveKey] = useState(null) // null = overview list
   const [receiptFor, setReceiptFor] = useState(null) // buyer group being settled
@@ -1935,19 +1805,9 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
     : 0
 
   const header = (
-    <div className="flex items-center justify-between">
-      <div>
-        <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>Sundry Debtors (Buyer Khata)</div>
-        <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-          What each buyer owes you — amounts are net of commission/freight
-        </div>
-      </div>
-      <button onClick={() => navigate('/admin')}
-        className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium shrink-0"
-        style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-        <Plus size={11} /> Add Buyer
-      </button>
-    </div>
+    <button onClick={() => navigate('/admin/buyers')} className="btn-primary w-full" style={{ minHeight: 42 }}>
+      <Plus size={15} /> Add Buyer
+    </button>
   )
 
   // ── Overview: every buyer, row-wise, worst balance first ───────────────────
@@ -1958,44 +1818,30 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
         {parties.length === 0 ? (
           <Card>
             <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-              No buyers or sales recorded yet. Add a buyer, or one appears here as soon as you record a sale on the Harvest page.
+              No buyers yet.
             </div>
           </Card>
         ) : (
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full text-xs">
-              <thead>
-                <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                  {['Buyer','Sold','Received','Balance Due'].map(h => (
-                    <th key={h} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {overview.map(({ party, soldFY: sFY, receivedFY: rFY, balanceDue }) => (
-                  <tr key={party.key} onClick={() => setActiveKey(party.key)}
-                    className="cursor-pointer hover:bg-[var(--c-ghost)] transition-colors"
-                    style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                    <td className="px-3 py-2.5 font-medium" style={{ color: 'var(--c-text)' }}>
-                      {party.name}
-                      {Number(party.opening || 0) !== 0 && (
-                        <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>
-                          incl. opening {fmt(party.opening)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5" style={{ color: 'var(--c-text)' }}>{fmt(sFY)}</td>
-                    <td className="px-3 py-2.5" style={{ color: '#8A9A5B' }}>{fmt(rFY)}</td>
-                    <td className="px-3 py-2.5 font-bold" style={{ color: balanceDue > 0 ? '#BA7517' : '#8A9A5B' }}>{fmt(balanceDue)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card className="p-0 overflow-hidden">
+            <SectionHead emoji="🧾" color="#8A9A5B" title="Buyers"
+              meta={`${parties.length} · sold & received this period`}
+              right={<>
+                <div className="text-[14px] font-bold tabular-nums" style={{ color: totalDue > 0 ? '#BA7517' : '#8A9A5B' }}>{fmt(totalDue)}</div>
+                <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>Due today · net</div>
+              </>} />
+            <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
+              {overview.map(({ party, soldFY: sFY, receivedFY: rFY, balanceDue }) => (
+                <ListRow key={party.key} onClick={() => setActiveKey(party.key)}
+                  lead={<IconTile emoji={(party.name || '?').trim().charAt(0).toUpperCase()} color="#8A9A5B" size={30} />}
+                  title={party.name}
+                  meta={[`Sold ${fmt(sFY)}`, `Recd ${fmt(rFY)}`,
+                    Number(party.opening || 0) !== 0 ? `Opening ${fmt(party.opening)}` : null].filter(Boolean).join(' · ')}
+                  amount={fmt(balanceDue)}
+                  amountColor={balanceDue > 0 ? '#BA7517' : '#8A9A5B'} />
+              ))}
+            </div>
           </Card>
         )}
-        <p className="text-[12px] text-center" style={{ color: 'var(--c-faint)' }}>
-          Sold/Received reflect the selected period · Balance Due is always as of today · Tap a buyer for details
-        </p>
       </div>
     )
   }
@@ -2004,32 +1850,28 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
   return (
     <div className="flex flex-col gap-3 pt-3">
       <div className="flex items-center gap-2">
-        <button onClick={() => setActiveKey(null)} className="text-xs px-2 py-1 rounded-lg"
-          style={{ background: 'var(--c-ghost)', color: 'var(--c-muted)' }}>
-          ← All Buyers
+        <button onClick={() => setActiveKey(null)} className="row-btn" style={{ paddingLeft: 6 }}>
+          <ChevronLeft size={15} /> All Buyers
         </button>
-        <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>{active.name}</div>
       </div>
+      <div className="text-[16px] font-bold px-1" style={{ color: 'var(--c-text)' }}>{active.name}</div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Sold</div>
-          <div className="text-sm font-bold" style={{ color: 'var(--c-text)' }}>{fmt(soldFY)}</div>
-        </Card>
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Received</div>
-          <div className="text-sm font-bold" style={{ color: '#8A9A5B' }}>{fmt(receivedFY)}</div>
-        </Card>
-        <Card className="p-3">
-          <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--c-faint)' }}>Balance Due</div>
-          <div className="text-sm font-bold" style={{ color: balanceDueAllTime > 0 ? '#BA7517' : '#8A9A5B' }}>{fmt(balanceDueAllTime)}</div>
-        </Card>
-      </div>
+      <StatGrid items={[
+        { label: 'Sold',        value: fmt(soldFY),     color: '#4169E1' },
+        { label: 'Received',    value: fmt(receivedFY), color: '#8A9A5B' },
+        { label: 'Balance Due', value: fmt(balanceDueAllTime), color: balanceDueAllTime > 0 ? '#BA7517' : '#8A9A5B' },
+      ]} />
 
+      {/* A sale is cleared on the sale itself — so the doors, not a sentence. */}
       {balanceDueAllTime > 0 && (
-        <p className="text-[12px] text-center py-2 rounded-xl" style={{ color: '#BA7517', background: 'rgba(186,117,23,0.1)' }}>
-          Mark payment against the specific sale to clear this balance — Harvest page for crops, Trees → Sales for tree deals
-        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => navigate('/harvest')} className="btn-secondary" style={{ minHeight: 42 }}>
+            Mark In Harvest
+          </button>
+          <button onClick={() => navigate('/trees')} className="btn-secondary" style={{ minHeight: 42 }}>
+            Mark In Trees
+          </button>
+        </div>
       )}
 
       {/* Owed before the app existed — real money the sale rows below cannot
@@ -2039,7 +1881,7 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
         <div className="rounded-xl px-3 py-2" style={{ background: 'var(--c-ghost)' }}>
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-medium" style={{ color: 'var(--c-faint)' }}>
-              Opening balance — owed from before the app
+              Opening balance · pre-app
             </span>
             <span className="text-xs font-bold" style={{ color: '#BA7517' }}>{fmt(active.opening)}</span>
           </div>
@@ -2055,7 +1897,7 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
             <button onClick={() => setReceiptFor(active)}
               className="mt-1.5 w-full py-1.5 rounded-lg text-[12px] font-semibold"
               style={{ background: 'rgba(138,154,91,0.12)', color: '#8A9A5B' }}>
-              + Record receipt against this balance
+              + Record Receipt
             </button>
           )}
         </div>
@@ -2072,45 +1914,30 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
         />
       )}
 
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full text-xs">
-          <thead>
-            <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-              {['Date','Plot / Crop','Qty (qtl)','Rate','Net Amount','Status'].map(h => (
-                <th key={h} className="px-3 py-2 text-left font-medium" style={{ color: 'var(--c-faint)' }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-4 text-center" style={{ color: 'var(--c-faint)' }}>
-                No sales recorded for this buyer in this period.
-              </td></tr>
-            )}
-            {rows.map(r => {
-              const paid    = r.paymentStatus === 'paid'
-              const partial = !paid && Number(r.amountReceived || 0) > 0
-              return (
-                <tr key={r.id} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-                  <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-faint)' }}>{fmtDate(r.date)}</td>
-                  <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>{r.treeLabel || cropPlotLabel(r) || '—'}</td>
-                  <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>{r.treeLabel ? '—' : Number(r.qtyQtl || 0).toFixed(2)}</td>
-                  <td className="px-3 py-2" style={{ color: 'var(--c-text)' }}>{r.treeLabel ? '—' : `₹${r.ratePerQtl}`}</td>
-                  <td className="px-3 py-2 font-bold" style={{ color: 'var(--c-text)' }}>{fmt(r.netAmount)}</td>
-                  <td className="px-3 py-2">
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
-                      style={{
-                        background: paid ? 'rgba(138,154,91,0.15)' : 'rgba(186,117,23,0.15)',
-                        color:      paid ? '#8A9A5B'               : '#BA7517',
-                      }}>
-                      {paid ? 'Received' : partial ? `Part — ${fmt(r.amountReceived)}` : 'Pending'}
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      <Card className="p-0 overflow-hidden">
+        <SectionHead emoji="🌾" color="#BA7517" title="Sales"
+          meta={`${rows.length} this period · net of commission`} />
+        <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
+          {rows.length === 0 && (
+            <div className="px-3 py-4 text-center text-xs" style={{ color: 'var(--c-faint)' }}>
+              No sales in this period.
+            </div>
+          )}
+          {rows.map(r => {
+            const paid    = r.paymentStatus === 'paid'
+            const partial = !paid && Number(r.amountReceived || 0) > 0
+            return (
+              <ListRow key={r.id}
+                title={r.treeLabel || cropPlotLabel(r) || '—'}
+                meta={[dayMon(r.date),
+                  r.treeLabel ? null : `${Number(r.qtyQtl || 0).toFixed(2)} qtl @ ₹${r.ratePerQtl}`].filter(Boolean).join(' · ')}
+                amount={fmt(r.netAmount)}
+                pill={paid ? <Pill tone="good">Received</Pill>
+                  : partial ? <Pill tone="warn">Part · {fmt(r.amountReceived)}</Pill>
+                  : <Pill tone="warn">Pending</Pill>} />
+            )
+          })}
+        </div>
       </Card>
     </div>
   )
@@ -2122,7 +1949,7 @@ function BuyersTab({ sales, buyers, harvestSessions, cropCycles, cropMaster, tre
 // this is how it comes down: one cash entry, keyed to the buyer.
 function BuyerReceiptModal({ buyer, onClose, onSave }) {
   const [form, setForm] = useState({
-    date:   new Date().toISOString().slice(0, 10),
+    date:   localIsoDate(),
     amount: '',
     mode:   'cash',
     notes:  '',
@@ -2138,8 +1965,7 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
   return (
     <Modal title={`Receipt — ${buyer.name}`} onClose={onClose}>
       <p className="text-[12px] mb-2" style={{ color: 'var(--c-faint)' }}>
-        Money received against the old (opening) balance. Receipts for a specific
-        sale are marked on the sale itself — Harvest for crops, Trees for tree deals.
+        Against the opening balance only — a sale is marked paid on the sale.
       </p>
       {err && <p className="text-[12px] mb-2" style={{ color: '#E24B4A' }}>{err}</p>}
       <Field label="Date">
@@ -2187,8 +2013,16 @@ function BuyerReceiptModal({ buyer, onClose, onSave }) {
 // explanation?" So the sentences are gone and the rule is expressed as the
 // button itself: one door per group, at the foot of the entries it settles.
 const GROUP_PAY_DOOR = {
-  vendor_purchase: 'Pay in Party Ledger',
-  salary:          'Pay in Manpower → Salary',
+  vendor_purchase: 'Pay In Party Khata',
+  salary:          'Pay In Manpower',
+}
+
+// One icon per expense group — the tile at the head of its card.
+const GROUP_EMOJI = {
+  vendor_purchase: '🧾', salary: '👷', labour: '🧑‍🌾', farm_expense: '📋',
+  feed: '🌾', veterinary: '🩺', inventory_purchase: '📦', capital_purchase: '🛠',
+  small_equipment: '🛠', machinery: '🚜', maintenance: '🔧', construction: '🏗',
+  fuel: '⛽', utilities: '💡', administrative: '🗂', other: '•',
 }
 
 // v_expense_ledger reports inventory purchases one row per line item — the same
@@ -2228,35 +2062,14 @@ function collapseBills(rows, purchaseById) {
 function SalaryMonths({ rows, onGoSalary }) {
   return (
     <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
-      <table className="w-full text-xs">
-        <thead>
-          <tr style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-            {['Month', 'Wages earned', 'Paid', 'Pending'].map((h, i) => (
-              <th key={h} className={`px-3 py-2 font-medium ${i ? 'text-right' : 'text-left'}`}
-                style={{ color: 'var(--c-faint)' }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.month} style={{ borderBottom: '0.5px solid var(--c-border)' }}>
-              <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--c-text)' }}>
-                {r.label}
-                <span className="ml-1.5 text-[11px]" style={{ color: 'var(--c-faint)' }}>
-                  · {r.workers} {r.workers === 1 ? 'worker' : 'workers'}
-                </span>
-              </td>
-              <td className="px-3 py-2 text-right font-medium" style={{ color: 'var(--c-text)' }}>{fmt(r.earned)}</td>
-              <td className="px-3 py-2 text-right" style={{ color: '#8A9A5B' }}>{fmt(r.paid)}</td>
-              <td className="px-3 py-2 text-right font-medium"
-                style={{ color: r.pending > 0 ? '#BA7517' : 'var(--c-faint)' }}>
-                {r.pending > 0 ? fmt(r.pending) : '—'}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
+      {rows.map(r => (
+        <ListRow key={r.month}
+          title={r.label}
+          meta={`${r.workers} ${r.workers === 1 ? 'worker' : 'workers'} · Earned ${fmt(r.earned)} · Paid ${fmt(r.paid)}`}
+          amount={r.pending > 0 ? fmt(r.pending) : '—'}
+          amountColor={r.pending > 0 ? '#BA7517' : 'var(--c-faint)'}
+          pill={r.pending > 0 ? <Pill tone="warn">Pending</Pill> : <Pill tone="good">Settled</Pill>} />
+      ))}
       <PayDoor label={GROUP_PAY_DOOR.salary} onClick={onGoSalary} />
     </div>
   )
@@ -2265,12 +2078,18 @@ function SalaryMonths({ rows, onGoSalary }) {
 // The one door out of a group that is settled somewhere else. It replaced a
 // sentence explaining where to go and a repeated per-row link saying the same.
 const PayDoor = ({ label, onClick }) => (
-  <div className="px-3 py-3">
-    <button onClick={onClick}
-      className="w-full py-2.5 rounded-xl text-[13px] font-semibold"
-      style={{ background: '#8A9A5B', color: '#fff', border: 'none', cursor: 'pointer' }}>
-      {label} →
+  <div className="px-3 py-3" style={{ borderTop: '0.5px solid var(--c-border)' }}>
+    <button onClick={onClick} className="btn-primary w-full" style={{ minHeight: 42 }}>
+      {label} <ChevronRight size={15} />
     </button>
+  </div>
+)
+
+// Paid share of a group, as a thin bar under its head.
+const PaidBar = ({ paid, total }) => (
+  <div className="mx-3 mb-2.5 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--c-ghost)' }}>
+    <div className="h-full rounded-full" style={{
+      width: `${total > 0 ? Math.min(100, Math.max(0, paid / total * 100)) : 0}%`, background: '#8A9A5B' }} />
   </div>
 )
 
@@ -2279,35 +2098,10 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
                        canPay = false, onPayRow, onGoVendors, onGoSalary,
                        purchases = [], inventoryMaster = [], labourLogs = [],
                        openingCost = 0 }) {
-  // Group by expense_type / category.
-  // NOTE: vendor_purchase rows never carry a real is_paid flag — vendor
-  // payments are lump-sum against a vendor's running balance, not matched to
-  // one specific purchase invoice. So for that category we use the actual
-  // total paid to vendors (real cash, from vendor_payments) instead of the
-  // per-row flag — otherwise "Paid" would always show ₹0 even after a vendor
-  // is fully settled.
-  const totalVendorPaid = vendorPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const grouped = {}
-  expenseLedger.forEach(row => {
-    const key = row.expense_type || row.category || 'other'
-    if (!grouped[key]) grouped[key] = { total: 0, paid: 0, rows: [] }
-    grouped[key].total += Number(row.amount || 0)
-    if (row.is_paid) grouped[key].paid += Number(row.amount || 0)
-    grouped[key].rows.push(row)
-  })
-  if (grouped.vendor_purchase) {
-    grouped.vendor_purchase.paid = Math.min(grouped.vendor_purchase.total, totalVendorPaid)
-  }
-  // Salary is NOT a payable and this group does not pretend it is. A wage is
-  // settled by a salary payment OR by the advances the worker already took, and
-  // the split is arithmetic per worker-month (lib/salaryLedger.js) — never a
-  // per-row flag, which read ₹0 forever, and never a group-level clamp, which
-  // let one man's surplus advance pay another man's wage.
-  const salary = salaryTotals(salaryRows)
-  if (grouped.salary) {
-    grouped.salary.total = salary.earned
-    grouped.salary.paid  = salary.paid
-  }
+  // Grouping and the paid rules (vendor = cash paid to vendors, clamped;
+  // salary = settled per worker-month) live in lib/ledgerView.js.
+  const groups = expenseGroups({ expenseLedger, vendorPayments, salaryRows })
+  const totals = expenseTotals(groups)
 
   const [expanded, setExpanded] = useState(null)
   const [openRows, setOpenRows] = useState({})   // bill key → showing line items
@@ -2322,40 +2116,25 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
 
   return (
     <div className="flex flex-col gap-3 pt-3">
-      <div>
-        <div className="text-xs font-semibold" style={{ color: 'var(--c-text)' }}>Expense Accounts</div>
-        <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-          Total incurred vs paid, by category
-        </div>
-      </div>
+      <StatGrid items={[
+        { label: 'Total',   value: fmt(totals.total),   color: '#E24B4A' },
+        { label: 'Paid',    value: fmt(totals.paid),    color: '#8A9A5B' },
+        { label: 'Pending', value: fmt(totals.pending), color: '#BA7517' },
+      ]} />
 
-      {/* Deliberately NOT a category card. A year with lakhs of real cost behind
-          it should not read as near-empty here, but this money has no "paid"
-          side to show: it was settled before the app existed, which is precisely
-          why the opening cash balance is the figure it is. Rendering it as a
-          normal group would put it in the Pending column and invent a payable. */}
+      {/* Deliberately NOT a category card: this money has no "paid" side — it
+          was settled before the app existed, which is why the opening cash
+          balance is the figure it is. As a group it would invent a payable. */}
       {openingCost > 0 && (
-        <Card>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-medium" style={{ color: 'var(--c-text)' }}>
-                Spent before the app
-              </div>
-              {/* One line, not a paragraph. It earns its place by answering the
-                  only question the row raises — why there is no Pay button. */}
-              <div className="text-[12px] mt-0.5" style={{ color: 'var(--c-faint)' }}>
-                Already settled · not payable
-              </div>
-            </div>
-            <div className="text-xs font-bold shrink-0" style={{ color: '#E24B4A' }}>
-              {fmt(openingCost)}
-            </div>
-          </div>
+        <Card className="p-0">
+          <SectionHead emoji="🕰" color="#64748B" title="Spent Before The App"
+            meta="Already settled · not payable"
+            right={<div className="text-[14px] font-bold tabular-nums" style={{ color: 'var(--c-text)' }}>{fmt(openingCost)}</div>} />
         </Card>
       )}
 
-      {Object.entries(grouped).map(([key, data]) => {
-        const pending = data.total - data.paid
+      {groups.map(data => {
+        const key = data.key
         const isOpen = expanded === key
         // Purchases collapse by bill, labour by job. Two different readings of
         // the same complaint: the ledger reports the parts, the books owe one line.
@@ -2365,40 +2144,34 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
             ? groupLabourRows(data.rows, labourById)
             : collapseBills(data.rows, purchaseById)
         return (
-          <Card key={key} className="p-0">
-            <button className="w-full flex items-center justify-between px-4 py-3"
-              onClick={() => setExpanded(isOpen ? null : key)}>
-              <div className="flex flex-col items-start gap-0.5">
-                <span className="text-xs font-medium" style={{ color: 'var(--c-text)' }}>
-                  {CATEGORY_LABELS[key] || key}
-                </span>
-                <span className="text-[12px]" style={{ color: 'var(--c-faint)' }}>
-                  {entries.length} {key === 'salary'
-                    ? (entries.length === 1 ? 'month' : 'months')
-                    : (entries.length === 1 ? 'entry' : 'entries')} · Pending {fmt(pending)}
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-xs font-bold" style={{ color: '#E24B4A' }}>{fmt(data.total)}</div>
-                  <div className="text-[11px]" style={{ color: '#8A9A5B' }}>Paid: {fmt(data.paid)}</div>
-                </div>
-                <ChevronDown size={14} style={{
-                  color: 'var(--c-faint)',
-                  transform: isOpen ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 0.2s',
-                }} />
-              </div>
+          <Card key={key} className="p-0 overflow-hidden">
+            <button className="w-full text-left" onClick={() => setExpanded(isOpen ? null : key)}
+              style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <SectionHead emoji={GROUP_EMOJI[key] || '•'} color="#E24B4A"
+                title={CATEGORY_LABELS[key] || key}
+                meta={`${entries.length} ${key === 'salary'
+                  ? (entries.length === 1 ? 'month' : 'months')
+                  : (entries.length === 1 ? 'entry' : 'entries')}`}
+                right={<div className="flex items-center gap-2">
+                  <div>
+                    <div className="text-[14px] font-bold tabular-nums" style={{ color: 'var(--c-text)' }}>{fmt(data.total)}</div>
+                    <div className="text-[11px] tabular-nums" style={{ color: data.pending > 0 ? '#BA7517' : '#8A9A5B' }}>
+                      {data.pending > 0 ? `${fmt(data.pending)} pending` : 'All paid'}
+                    </div>
+                  </div>
+                  <ChevronDown size={15} style={{
+                    color: 'var(--c-faint)', transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s',
+                  }} />
+                </div>} />
+              <PaidBar paid={data.paid} total={data.total} />
             </button>
 
             {isOpen && key === 'salary' && (
               <SalaryMonths rows={entries} onGoSalary={onGoSalary} />
             )}
 
-            {/* A list, not a 4-column table. On a 360px phone that table gave
-                the description ~90px and wrapped "New Ankur · Bill #4703" over
-                five lines (owner, 3 Sep: "when expanded the look isnt good").
-                The name leads; date, bill and item count sit under it. */}
+            {/* A list, not a 4-column table: on a 360px phone the table gave the
+                description ~90px. The name leads; date, bill and count sit under. */}
             {isOpen && key !== 'salary' && (
               <div style={{ borderTop: '0.5px solid var(--c-border)' }}>
                 {entries.slice(0, 20).map((row, i) => {
@@ -2427,44 +2200,34 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
                             )}
                           </div>
                           <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>
-                            {[fmtDate(row.entry_date), row.meta].filter(Boolean).join(' · ')}
+                            {[dayMon(row.entry_date), row.meta].filter(Boolean).join(' · ')}
                           </div>
                         </button>
 
-                        <div className="text-right shrink-0">
-                          <div className="text-[13px] font-bold" style={{ color: 'var(--c-text)' }}>
+                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                          <div className="text-[13px] font-bold tabular-nums" style={{ color: 'var(--c-text)' }}>
                             {fmt(row.amount)}
                           </div>
-                          <div className="mt-1">
-                            {/* Vendor rows carry no per-row link any more: every
-                                one pointed at the same screen, so the group's
-                                single Pay button below says it once instead. */}
-                            {key === 'vendor_purchase' ? (
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                                style={{ background: 'rgba(186,117,23,0.15)', color: '#BA7517' }}>
-                                Pending
-                              </span>
-                            ) : row.is_paid ? (
-                              /* The method is written to paid_via on every payment
-                                 but was read back nowhere, so a bank payment was
-                                 indistinguishable from a cash one. */
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
-                                style={{ background: 'rgba(138,154,91,0.15)', color: '#8A9A5B' }}>
-                                Paid{row.paid_date ? ` ${fmtDate(row.paid_date)}` : ''}{payModeLabel(row.payment_mode)}
-                              </span>
-                            ) : canPay && (row.expense_type === 'labour' || row.expense_type === 'farm_expense') ? (
-                              <button onClick={() => onPayRow?.(row)}
-                                className="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap"
-                                style={{ background: '#8A9A5B', color: '#fff' }}>
-                                Pay {fmt(row.amount)}
-                              </button>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                                style={{ background: 'rgba(186,117,23,0.15)', color: '#BA7517' }}>
-                                Pending
-                              </span>
-                            )}
-                          </div>
+                          {/* Vendor rows carry no per-row link: every one pointed
+                              at the same screen, so the group's single Pay door
+                              below says it once instead. */}
+                          {key === 'vendor_purchase' ? (
+                            <Pill tone="warn">Pending</Pill>
+                          ) : row.is_paid ? (
+                            /* paid_via is read back so a bank payment is not
+                               indistinguishable from a cash one. */
+                            <Pill tone="good">
+                              Paid{row.paid_date ? ` ${dayMon(row.paid_date)}` : ''}{payModeLabel(row.payment_mode)}
+                            </Pill>
+                          ) : canPay && (row.expense_type === 'labour' || row.expense_type === 'farm_expense') ? (
+                            <button onClick={() => onPayRow?.(row)}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap"
+                              style={{ background: '#8A9A5B', color: '#fff' }}>
+                              Pay {fmt(row.amount)}
+                            </button>
+                          ) : (
+                            <Pill tone="warn">Pending</Pill>
+                          )}
                         </div>
                       </div>
 
@@ -2485,10 +2248,10 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
         )
       })}
 
-      {Object.keys(grouped).length === 0 && (
+      {groups.length === 0 && (
         <Card>
           <div className="text-center text-xs py-6" style={{ color: 'var(--c-faint)' }}>
-            No expense records found.
+            No expenses in this period.
           </div>
         </Card>
       )}
@@ -2498,79 +2261,62 @@ export function ExpensesTab({ expenseLedger, vendorPayments = [], salaryRows = [
 
 // ── Tab: P&L ──────────────────────────────────────────────────────────────────
 
-// One crop can stand in five plots; at crop level those cycles merge into a
-// single line. Margin is actual once revenue exists, expected until then.
-function mergeByCrop(cropPnl) {
-  const byCrop = {}
-  for (const row of cropPnl) {
-    const key = row.crop_name || '—'
-    const agg = byCrop[key] || { crop: key, cycles: 0, acres: 0, cost: 0, revenue: 0, expected: 0 }
-    byCrop[key] = {
-      ...agg,
-      cycles:   agg.cycles + 1,
-      acres:    agg.acres + Number(row.acres || 0),
-      cost:     agg.cost + Number(row.total_cost || 0),
-      revenue:  agg.revenue + Number(row.revenue || 0),
-      expected: agg.expected + Number(row.expected_revenue || 0),
-    }
-  }
-  return Object.values(byCrop).sort((a, b) => b.cost - a.cost)
-}
-
-function MarginPill({ actualPct, expectedPct, isActual }) {
-  const pct = isActual ? Number(actualPct || 0) : Number(expectedPct || 0)
+function MarginPill({ pct, isActual }) {
+  const n = Number(pct || 0)
   return (
-    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold"
-      style={{
-        background: pct >= 0 ? '#8A9A5B/15' : '#E24B4A/15',
-        color:      pct >= 0 ? '#8A9A5B'    : '#E24B4A',
-      }}>
-      {pct}%{isActual ? '' : ' est.'}
-    </span>
+    <Pill tone={n >= 0 ? 'good' : 'bad'}>{n}%{isActual ? '' : ' est.'}</Pill>
   )
 }
 
 // One line of a report: what it is, how it did, and the figures behind it in a
-// fused breakdown grid — the house style for a breakdown INSIDE a card. It
-// replaced a 4-column table that could not fit "Est. Revenue" and "Actual
-// Revenue" side by side on a phone (owner, 3 Sep: "the cards for reports should
-// be better designed for clarity").
-function ReportRow({ title, sub, right, cells }) {
+// fused breakdown grid — the house style for a breakdown INSIDE a card.
+function ReportRow({ title, sub, right, cells, lead }) {
   return (
     <div className="px-3 py-3 border-b last:border-b-0" style={{ borderColor: 'var(--c-border)' }}>
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</div>
-          {sub && <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{sub}</div>}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {lead}
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{title}</div>
+            {sub && <div className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{sub}</div>}
+          </div>
         </div>
         {right}
       </div>
-      <div className="grid gap-px rounded-lg overflow-hidden"
-        style={{ background: 'var(--c-border)', gridTemplateColumns: `repeat(${cells.length}, minmax(0,1fr))` }}>
-        {cells.map(c => (
-          // The label box is two lines tall whether or not the label needs both,
-          // so "Actual Revenue" wrapping cannot drop its figure below the others.
-          <div key={c.label} className="px-2 py-1.5 text-center" style={{ background: 'var(--c-ghost)' }}>
-            <div className="text-[11px] leading-tight min-h-[26px] flex items-center justify-center"
-              style={{ color: 'var(--c-faint)' }}>{c.label}</div>
-            <div className="text-[13px] font-bold leading-tight whitespace-nowrap"
-              style={{ color: c.tone || 'var(--c-text)' }}>{c.value}</div>
-          </div>
-        ))}
-      </div>
+      <BreakdownGrid cells={cells} />
     </div>
   )
 }
 
-const ReportCard = ({ title, note, children }) => (
-  <Card className="p-0">
-    <div className="px-3 pt-3 pb-2">
-      <div className="text-[13px] font-bold" style={{ color: 'var(--c-text)' }}>{title}</div>
-      {note && <div className="text-[11px] mt-0.5" style={{ color: 'var(--c-faint)' }}>{note}</div>}
+function BreakdownGrid({ cells }) {
+  return (
+    <div className="grid gap-px rounded-lg overflow-hidden"
+      style={{ background: 'var(--c-border)', gridTemplateColumns: `repeat(${cells.length}, minmax(0,1fr))` }}>
+      {cells.map(c => (
+        <div key={c.label} className="px-1 py-1.5 text-center min-w-0" style={{ background: 'var(--c-ghost)' }}>
+          <div className="text-[10px] leading-tight truncate" style={{ color: 'var(--c-faint)' }}>{c.label}</div>
+          <div className="text-[12px] font-bold leading-tight whitespace-nowrap tabular-nums mt-0.5"
+            style={{ color: c.tone || 'var(--c-text)' }}>{c.value}</div>
+        </div>
+      ))}
     </div>
-    <div className="border-t" style={{ borderColor: 'var(--c-border)' }}>{children}</div>
+  )
+}
+
+const ReportCard = ({ Icon, color, title, note, total, children }) => (
+  <Card className="p-0 overflow-hidden">
+    <SectionHead Icon={Icon} color={color} title={title} meta={note} />
+    <div style={{ borderTop: '0.5px solid var(--c-border)' }}>{children}</div>
+    {total && (
+      <div className="px-3 py-2.5" style={{ background: 'var(--c-ghost)', borderTop: '0.5px solid var(--c-border)' }}>
+        <div className="text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--c-faint)' }}>Total</div>
+        <BreakdownGrid cells={total} />
+      </div>
+    )}
   </Card>
 )
+
+const signed = (n) => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`
 
 // Exported for the dev-only /uikit harness — this tab is pure props, so it can
 // be drawn there without a session. Keep it that way.
@@ -2579,94 +2325,104 @@ export function PnlTab({ totalIncome, totalExpenses, openingCost = 0, livestockP
   const animalPnl  = livestockPnl.filter(row => !isPet(row))
   // A shortfall is only a LOSS when there is nothing left to sell — see
   // lib/pnlHeadline.js. Standing cane and paddy are money in the ground.
-  const position = pnlPosition({
-    income: totalIncome, expenses: totalExpenses, expectedAhead: pendingExpected(cropPnl),
-  })
-  const POS_TONE = { good: '#8A9A5B', bad: '#E24B4A', neutral: 'var(--c-text)' }
+  const expectedAhead = pendingExpected(cropPnl)
+  const position = pnlPosition({ income: totalIncome, expenses: totalExpenses, expectedAhead })
+  const POS_TONE = { good: '#8A9A5B', bad: '#E24B4A', neutral: '#4169E1' }
+  const cropSum  = cropTotals(cropPnl)
+  // The total's margin is the crop lines' margins added — each line actual
+  // once sold, expected until then — not one rule over the summed columns,
+  // which would let a single sold cycle hide every standing crop's forecast.
+  const cropNet  = { amount: cropMerged.reduce((s, r) => s + cropMargin(r).amount, 0) }
+  const marginTone = (n) => (n >= 0 ? '#8A9A5B' : '#E24B4A')
+
+  const cropCells = (cost, expected, revenue, margin) => [
+    { label: 'Cost',     value: fmt(cost),     tone: '#E24B4A' },
+    { label: 'Est. Rev', value: fmt(expected) },
+    { label: 'Actual',   value: fmt(revenue),  tone: revenue > 0 ? '#8A9A5B' : 'var(--c-faint)' },
+    { label: 'Margin',   value: signed(margin), tone: marginTone(margin) },
+  ]
+
   return (
     <div className="flex flex-col gap-3 pt-3">
-      {/* Under a month, the crop tables are absent on purpose — say why, or
-          their disappearance reads as data loss. */}
+      {/* Under a month the crop tables are absent on purpose — one line says
+          why, or their disappearance reads as data loss. */}
       {isMonthView && (
         <div className="text-[12px] rounded-xl px-3 py-2"
           style={{ color: 'var(--c-faint)', background: 'var(--c-ghost)', border: '0.5px solid var(--c-border)' }}>
-          A month shows only what was recorded in it. Whole-crop figures — opening
-          cost, expected revenue, the crop tables — live in the Standing Crops and
-          FY views.
+          Crop figures show in Standing Crops and FY views.
         </div>
       )}
-      {/* One line, not a card: the Summary already carries these numbers. This
-          tab's value is the breakdown — which crop, which plot, which animal. */}
-      <div className="flex items-end justify-between gap-3 px-1">
-        <div className="min-w-0">
-          <span className="text-[13px]" style={{ color: 'var(--c-sub)' }}>
-            {fmt(totalExpenses)} spent · {fmt(totalIncome)} earned
-          </span>
-          {/* Names the reconciliation outright. Without it the "spent" figure and
-              the crop cost below it look like two rival answers. */}
+
+      {/* The headline: what the gap is CALLED decides the colour, never the sign */}
+      <Card className="p-0 overflow-hidden">
+        <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+          <IconTile emoji={position.key === 'profit' ? '📈' : position.key === 'loss' ? '📉' : '🌱'}
+            color={POS_TONE[position.tone]} size={40} />
+          <div className="min-w-0">
+            <div className="text-[12px]" style={{ color: 'var(--c-faint)' }}>{position.label}</div>
+            <div className="text-2xl font-bold tabular-nums leading-tight" style={{ color: POS_TONE[position.tone] }}>
+              {fmt(position.amount)}
+            </div>
+          </div>
+        </div>
+        <div className="px-3 pb-3">
+          <BreakdownGrid cells={[
+            { label: 'Spent',  value: fmt(totalExpenses), tone: '#E24B4A' },
+            { label: 'Earned', value: fmt(totalIncome),   tone: totalIncome > 0 ? '#8A9A5B' : 'var(--c-faint)' },
+            { label: 'To Come', value: fmt(expectedAhead), tone: '#4169E1' },
+          ]} />
+          {/* Names the reconciliation, or "spent" and the crop cost below it
+              read as two rival answers. */}
           {openingCost > 0 && (
-            <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>
-              incl. {fmt(openingCost)} spent before the app
+            <div className="text-[11px] mt-1.5 px-0.5" style={{ color: 'var(--c-faint)' }}>
+              Spent incl. {fmt(openingCost)} pre-app
             </div>
           )}
         </div>
-        <div className="text-right shrink-0">
-          <div className="text-[11px]" style={{ color: 'var(--c-faint)' }}>{position.label}</div>
-          <div className="text-sm font-bold" style={{ color: POS_TONE[position.tone] }}>
-            {fmt(position.amount)}
-          </div>
-        </div>
-      </div>
+      </Card>
 
       {/* Crops first, then plots, then livestock — this is a farm app, and the
           crop is the business (owner, 3 Sep). */}
       {cropMerged.length > 0 && (
-        <ReportCard title="Crop P&L" note="Every plot of a crop, added together">
+        <ReportCard Icon={Sprout} color="#8A9A5B" title="Crop P&L"
+          note={`${cropMerged.length} ${cropMerged.length === 1 ? 'crop' : 'crops'} · all plots merged`}
+          total={cropCells(cropSum.cost, cropSum.expected, cropSum.revenue, cropNet.amount)}>
           {cropMerged.map((row) => {
-            const isActual = row.revenue > 0
-            const rev      = isActual ? row.revenue : row.expected
-            const pct      = rev > 0 ? Math.round((rev - row.cost) / rev * 1000) / 10 : 0
+            const m = cropMargin(row)
             return (
               <ReportRow key={row.crop}
                 title={row.crop}
-                sub={`${row.cycles} plot${row.cycles !== 1 ? 's' : ''} · ${row.acres} ac`}
-                right={<MarginPill actualPct={pct} expectedPct={pct} isActual={isActual} />}
-                cells={[
-                  { label: 'Cost',           value: fmt(row.cost),     tone: '#E24B4A' },
-                  { label: 'Est. Revenue',   value: fmt(row.expected) },
-                  { label: 'Actual Revenue', value: fmt(row.revenue),  tone: isActual ? '#8A9A5B' : 'var(--c-faint)' },
-                ]} />
+                sub={`${row.cycles} plot${row.cycles !== 1 ? 's' : ''}${row.acres ? ` · ${row.acres} ac` : ''}`}
+                right={<MarginPill pct={m.pct} isActual={m.isActual} />}
+                cells={cropCells(row.cost, row.expected, row.revenue, m.amount)} />
             )
           })}
         </ReportCard>
       )}
 
       {cropPnl.length > 0 && (
-        <ReportCard title="Plot-wise P&L" note="Each plot's own cycle">
+        <ReportCard Icon={MapPin} color="#BA7517" title="Plot-wise P&L"
+          note={`${cropPnl.length} ${cropPnl.length === 1 ? 'cycle' : 'cycles'} · each plot's own`}>
           {cropPnl.map((row, i) => {
-            const isActual = Number(row.revenue) > 0
+            const m = cycleMargin(row)
             return (
               <ReportRow key={i}
                 title={row.plot_name}
-                sub={`${row.crop_name} · ${row.season}`}
-                right={<MarginPill actualPct={row.margin_pct} expectedPct={row.expected_margin_pct}
-                  isActual={isActual} />}
-                cells={[
-                  { label: 'Cost',           value: fmt(row.total_cost),      tone: '#E24B4A' },
-                  { label: 'Est. Revenue',   value: fmt(row.expected_revenue) },
-                  { label: 'Actual Revenue', value: fmt(row.revenue),         tone: isActual ? '#8A9A5B' : 'var(--c-faint)' },
-                ]} />
+                sub={[row.crop_name, row.acres ? `${Number(row.acres)} ac` : null, row.season].filter(Boolean).join(' · ')}
+                right={<MarginPill pct={m.pct} isActual={m.isActual} />}
+                cells={cropCells(Number(row.total_cost || 0), Number(row.expected_revenue || 0),
+                  Number(row.revenue || 0), m.amount)} />
             )
           })}
         </ReportCard>
       )}
 
-      {/* Livestock last — pets dropped. v_livestock_pnl reports every animal, but
-          a pet has no revenue side, so its row can only ever read as a loss the
-          size of its upkeep. Its cost still counts in the totals above; the
-          running figure lives on the pet's card under Livestock → Pets. */}
+      {/* Livestock last — pets dropped: a pet has no revenue side, so its row
+          could only ever read as a loss the size of its upkeep. Its cost still
+          counts in the totals above. */}
       {animalPnl.length > 0 && (
-        <ReportCard title="Livestock P&L" note="Per animal">
+        <ReportCard Icon={PawPrint} color="#4169E1" title="Livestock P&L"
+          note={`${animalPnl.length} ${animalPnl.length === 1 ? 'animal' : 'animals'} · pets excluded`}>
           {animalPnl.map((row, i) => {
             const pl = Number(row.profit_loss)
             return (
@@ -2686,7 +2442,7 @@ export function PnlTab({ totalIncome, totalExpenses, openingCost = 0, livestockP
       {animalPnl.length === 0 && cropPnl.length === 0 && (
         <Card>
           <div className="text-center text-xs py-4" style={{ color: 'var(--c-faint)' }}>
-            No livestock or crop cycle data available for P&L.
+            No crop or livestock figures for this period.
           </div>
         </Card>
       )}
@@ -2875,6 +2631,11 @@ export default function LedgerPage() {
   // rows as the Dashboard's Expected card (lib/farmOverview.js): an active
   // cycle keeps max(billed, estimate); a finished one collapses to actual.
   const expectedRevenueFY = summarizeCropPnl(cropPnlFY).expected
+  // The Summary's net figure is named by the same rule as the P&L headline:
+  // a shortfall is a loss only when nothing is left to sell (lib/pnlHeadline).
+  const positionFY = pnlPosition({
+    income: totalIncome, expenses: totalExpenses, expectedAhead: pendingExpected(cropPnlFY),
+  })
 
   // Cash Book: list only the period's transactions, but carry forward an
   // opening balance from everything before the period started so the
@@ -3159,7 +2920,12 @@ export default function LedgerPage() {
               .reduce((s, c) => s + Number(c.amount || 0), 0)}
             openingCost={openingCostFY}
             expectedRevenue={expectedRevenueFY}
+            position={positionFY}
+            periodName={periodLabel(fy)}
             onGoSalary={() => navigate('/labour?go=salary')}
+            onGoBuyers={() => { setMoneyInView('buyers'); setTab('moneyin') }}
+            onGoVendors={() => { setMoneyOutView('parties'); setTab('moneyout') }}
+            onGoExpenses={() => { setMoneyOutView('expenses'); setTab('moneyout') }}
             monthlySummary={monthlySummary}
           />
         )}
@@ -3192,7 +2958,7 @@ export default function LedgerPage() {
         {tab === 'moneyin' && (
           <>
             <ViewToggle value={moneyInView} onChange={setMoneyInView}
-              options={[['sales', 'Sales & Income'], ['buyers', 'Buyer Khata (who owes me)']]} />
+              options={[['sales', 'Sales'], ['buyers', 'Buyer Khata']]} />
             {moneyInView === 'sales'
               ? <IncomeTab incomeLedger={incomeLedgerFY} cropResiduals={cropResiduals} onRecordSale={recordResidualSale} />
               : <BuyersTab
@@ -3203,14 +2969,16 @@ export default function LedgerPage() {
                   buyerReceipts={buyerReceipts}
                   canRecordReceipt={canManage}
                   onRecordReceipt={addBuyerReceipt}
+                  totalDue={totalReceivables}
                 />}
           </>
         )}
         {tab === 'moneyout' && moneyOutView === 'parties' && (
           <>
             <ViewToggle value={moneyOutView} onChange={setMoneyOutView}
-              options={[['expenses', 'Expenses'], ['parties', 'Party Khata (whom I owe)']]} />
+              options={[['expenses', 'Expenses'], ['parties', 'Party Khata']]} />
             <VendorTab
+              totalDue={totalVendorDues}
               vendors={vendors}
               selectedVendor={selectedVendor}
               setSelectedVendor={setSelectedVendor}
@@ -3225,7 +2993,7 @@ export default function LedgerPage() {
         {tab === 'moneyout' && moneyOutView === 'expenses' && (
           <>
           <ViewToggle value={moneyOutView} onChange={setMoneyOutView}
-            options={[['expenses', 'Expenses'], ['parties', 'Party Khata (whom I owe)']]} />
+            options={[['expenses', 'Expenses'], ['parties', 'Party Khata']]} />
           <ExpensesTab
             expenseLedger={expenseLedgerFY} vendorPayments={vendorPaymentsFY}
             salaryRows={salaryRows}
@@ -3262,7 +3030,7 @@ export default function LedgerPage() {
               await markLabourGroupPaid(payRow, { paidVia: mode })
             } else {
               await addExpensePayment({
-                payment_date: new Date().toISOString().slice(0, 10),
+                payment_date: localIsoDate(),
                 amount:       payRow.amount,
                 expense_type: 'farm_expense',
                 reference_id: payRow.id,

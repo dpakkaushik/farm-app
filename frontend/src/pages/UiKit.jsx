@@ -19,6 +19,7 @@ import Livestock from './Livestock'
 import LedgerPage from './LedgerPage'
 import Trees from './Trees'
 import Field from './Field'
+import { machineFuelSource } from './Assets'
 import { PnlTab, ExpensesTab } from './LedgerPage'
 import PlotDrawScreen from '../components/PlotDrawScreen'
 import ProfileMenu from '../components/ProfileMenu'
@@ -61,9 +62,13 @@ const CROPS = [
     yield_per_acre: 350, yieldPerAcre: 350, color: '#4FA36B', pricePerQtl: 370, varietyCategory: 'early',
     activities: [{ day: 45, type: 'weeding', label: 'First weeding' }, { day: 90, type: 'fertilizer', label: 'Fertilizer' }] },
   { id: 'c2', name: 'Paddy', emoji: '🌾', duration_days: 120, harvest_window_days: 14,
-    yield_per_acre: 25, yieldPerAcre: 25, color: '#D4B44A', pricePerQtl: 2300, activities: [{ day: 20, type: 'irrigation', label: 'Irrigation' }] },
+    yield_per_acre: 25, yieldPerAcre: 25, color: '#D4B44A', pricePerQtl: 2300,
+    // Today's calendar: one missed, one due today (sown d(-100))
+    activities: [{ day: 20, type: 'irrigation', label: 'Irrigation' }, { day: 97, type: 'weeding', label: 'Second weeding' },
+      { day: 100, type: 'fertilizer', label: 'Top dressing' }] },
   { id: 'c3', name: 'Wheat', emoji: '🌾', duration_days: 140, harvest_window_days: 14,
-    yield_per_acre: 20, yieldPerAcre: 20, color: '#C98A3A', pricePerQtl: 2400, activities: [{ day: 30, type: 'fertilizer', label: 'Top dressing' }] },
+    yield_per_acre: 20, yieldPerAcre: 20, color: '#C98A3A', pricePerQtl: 2400,
+    activities: [{ day: 30, type: 'fertilizer', label: 'Top dressing' }, { day: 139, type: 'spray', label: 'Fungicide spray' }] },
 ]
 
 const CYCLES = [
@@ -95,6 +100,8 @@ const PURCHASES = [
     billId: 'b1', invoiceNo: '4348', billFileUrl: null, unitPrice: 1350 },
   { id: 'pu3', itemId: 'i4', qty: 250, vendor: 'Kisan Seeds', totalCost: 10500, date: d(-40), entryDate: d(-40),
     billId: null, invoiceNo: '77', unitPrice: 42 },
+  { id: 'pu4', itemId: 'i3', qty: 50, vendor: 'Palia Fuels', totalCost: 4700, date: TODAY_STR, entryDate: TODAY_STR,
+    billId: null, invoiceNo: '9921', unitPrice: 94 },
 ]
 const ISSUES = [
   { id: 'is1', itemId: 'i1', qty: 8, unitCost: 266, totalCost: 2128, date: d(-2), plotId: 'p1',
@@ -105,6 +112,10 @@ const ISSUES = [
     plotLabel: 'Plot F', stage: 'active', purpose: 'Basal dose' },
   { id: 'is4', itemId: 'i1', qty: 6, unitCost: 266, totalCost: 1596, date: d(-20), plotId: null,
     plotLabel: 'Farm-wide', stage: 'farm_wide', purpose: '' },
+  { id: 'is5', itemId: 'i1', qty: 4, unitCost: 266, totalCost: 1064, date: TODAY_STR, plotId: 'p1',
+    plotLabel: 'Plot E1', stage: 'active', purpose: 'Top dressing' },
+  { id: 'is6', itemId: 'i1', qty: 3, unitCost: 266, totalCost: 798, date: TODAY_STR, plotId: 'p2',
+    plotLabel: 'Plot F', stage: 'active', purpose: 'Top dressing' },
 ]
 
 // A stand-in photo for the register cards and the detail page's hero.
@@ -121,6 +132,25 @@ const MACHINERY = [
   { id: 'm2', name: 'Rotavator', type: 'implement', make: 'Shaktiman', quantity: 1, requiresDiesel: false,
     status: 'under_repair', purchaseDate: d(-500), purchasePrice: 145000, isActive: true },
 ]
+// A machine's fuel, in the raw shapes machineFuelSource.load returns — the
+// columns its two queries select, embeds included. Mahindra 575 (m1) has
+// diesel off the fuel shelf and two pump fills; the ploughing activity below
+// (ac4) is its one job, so the list mixes both kinds.
+const MACHINE_FUEL = {
+  m1: {
+    issues: [
+      { id: 'fi1', issue_date: d(-1), quantity: 40, total_cost: 3760, unit_cost_at_issue: 94, cost_per_unit: 94,
+        purpose: 'Ploughing', plots: { name: 'Plot E1' }, inventory_items: { name: 'Diesel', unit: 'ltr' } },
+      { id: 'fi2', issue_date: d(-15), quantity: 25.5, total_cost: null, unit_cost_at_issue: 92, cost_per_unit: 92,
+        purpose: 'Trolley haul', plots: null, inventory_items: { name: 'Diesel', unit: 'ltr' } },
+    ],
+    diesel: [
+      { id: 'dl1', fill_date: d(-8), quantity_litres: 30, cost_per_litre: 93.5, total_cost: 2805, purpose: 'Rotavator', plots: { name: 'Plot F' } },
+      { id: 'dl2', fill_date: d(-30), quantity_litres: 50, cost_per_litre: 91, total_cost: null, purpose: '', plots: null },
+    ],
+  },
+}
+
 const ASSETS = [
   { id: 'a1', name: 'Trolly', category: 'equipment', quantity: 2, status: 'in_use', location: 'Main shed',
     purchaseDate: d(-700), purchasePrice: 92000, usefulLife: 8, isActive: true },
@@ -189,6 +219,7 @@ const LIVESTOCK_HEALTH = [
   { id: 'h2', livestockId: 'l2', date: d(-2), healthStatus: 'sick', symptoms: 'Fever, off feed', treatment: 'Antibiotic course, 5 days', vetName: 'Dr. Ramesh', nextCheckup: d(3), notes: '' },
   { id: 'h3', livestockId: 'l3', date: d(-35), healthStatus: 'healthy', symptoms: 'Ranikhet vaccination', treatment: 'Lasota in water', vetName: '', nextCheckup: d(-4), notes: '' },
   { id: 'h4', livestockId: 'l4', date: d(-90), healthStatus: 'healthy', symptoms: 'Rabies shot', treatment: 'Anti-rabies', vetName: 'Pet clinic', nextCheckup: d(275), notes: '' },
+  { id: 'h5', livestockId: 'l2', date: TODAY_STR, healthStatus: 'sick', symptoms: 'Fever, off feed', treatment: 'Antibiotic, day 3', vetName: 'Dr. Ramesh', nextCheckup: d(2), notes: '' },
 ]
 const LIVESTOCK_COUNTS = [
   { id: 'c1', livestockId: 'l3', date: d(-40), changeType: 'add', reason: 'purchased', quantity: 130, notes: '' },
@@ -222,7 +253,91 @@ const TREES = {
   loaded: true, loading: false, load: async () => {},
 }
 
+// ── The Ledger's own slices ─────────────────────────────────────────────────
+// loadLedgerData / loadCropPnl are stubbed below, so these survive the page's
+// mount. The cash book is generated oldest → newest with real running figures
+// (farm-level and per account), the shape v_cash_book hands back.
+const LEDGER_ACCOUNTS = [
+  { id: 'ac0', name: 'Cash in hand', type: 'cash' },
+  { id: 'ac1', name: 'Punjab & Sind — Vipul Nanda', partner_id: 'pa1', type: 'bank' },
+  { id: 'ac2', name: 'UP Gramin (joint)', partner_id: 'pa1', type: 'bank' },
+  { id: 'ac3', name: 'SBI — Puneet Nanda', partner_id: 'pa2', type: 'bank' },
+]
+const CASH_BOOK = (() => {
+  const raw = [
+    [-110, 'ac0', 'in',  11979, 'Opening cash'],
+    [-110, 'ac1', 'in',  39405, 'Opening balance'],
+    [-100, 'ac0', 'out', 6520,  'Spraying — 7 plots · 163 tanks @ ₹40'],
+    [-90,  'ac0', 'in',  5000,  'Recovered from Deepak Kumar'],
+    [-60,  'ac1', 'out', 21000, 'Ankur Traders — Bill 4703'],
+    [-40,  'ac2', 'in',  6000,  'Cane payment — Parchi 4417'],
+    [-20,  'ac3', 'out', 2500,  'Diesel for tractor'],
+    [-10,  'ac0', 'out', 9210,  'Salary — Ram Bachan (Nov)'],
+    [-3,   'ac0', 'in',  3000,  'Moved from bank'],
+  ]
+  let run = 0
+  const acct = {}
+  return raw.map(([n, account_id, direction, amount, particulars], i) => {
+    const s = direction === 'in' ? amount : -amount
+    run += s
+    acct[account_id] = (acct[account_id] || 0) + s
+    return {
+      id: `cb${i}`, entry_date: d(n), account_id, direction, amount, particulars,
+      account_name: LEDGER_ACCOUNTS.find(a => a.id === account_id).name,
+      receipt_amount: direction === 'in' ? amount : 0, payment_amount: direction === 'out' ? amount : 0,
+      running_balance: run, account_running_balance: acct[account_id],
+    }
+  })
+})()
+const LEDGER = {
+  loadLedgerData: async () => {}, loadCropPnl: async () => {},
+  accounts: LEDGER_ACCOUNTS,
+  cashBook: CASH_BOOK,
+  incomeLedger: [
+    { source_type: 'crop', entry_date: d(-138), description: 'Paddy — Plot F · 148 qtl', buyer_name: 'Ankur Traders', amount: 336000, amount_received: 200000, payment_status: 'partial' },
+    { source_type: 'crop', entry_date: d(-40), description: 'Sugarcane — Parchi 4417', buyer_name: 'Bajaj Hindusthan Sugar Mill', amount: 6000, amount_received: 6000, payment_status: 'paid' },
+    { source_type: 'tree', entry_date: d(-60), description: 'Fruit lease — Mango', buyer_name: 'Ramesh thekedar', amount: 85000, amount_received: 40000, payment_status: 'partial' },
+    { source_type: 'livestock', entry_date: d(-3), description: 'Milk — 40 litres', buyer_name: 'Parag Dairy', amount: 2400, amount_received: 2400, payment_status: 'paid' },
+    { source_type: 'crop_residual', entry_date: d(-25), description: 'Paddy straw', buyer_name: '', amount: 4500, amount_received: 0, payment_status: 'pending' },
+  ],
+  expenseLedger: [
+    { id: 'pu1', entry_date: d(-9), description: 'Purchase from Ankur Traders', amount: 10640, expense_type: 'vendor_purchase', is_paid: false },
+    { id: 'pu2', entry_date: d(-9), description: 'Purchase from Ankur Traders', amount: 27000, expense_type: 'vendor_purchase', is_paid: false },
+    { id: 'lb1', entry_date: d(-100), description: 'Spraying — 163 tanks @ ₹40', amount: 6520, expense_type: 'labour', category: 'labour', is_paid: true, paid_date: d(-100), payment_mode: 'cash' },
+    { id: 'lb2', entry_date: d(-6), description: 'Weeding — 12 labourers', amount: 4800, expense_type: 'labour', category: 'labour', is_paid: false },
+    { id: 'e1', entry_date: d(-20), description: 'Diesel for tractor', amount: 2500, expense_type: 'farm_expense', category: 'farm_expense', is_paid: true, paid_date: d(-20), payment_mode: 'bank' },
+    { id: 'e2', entry_date: d(-4), description: 'Medicine', amount: 900, expense_type: 'farm_expense', category: 'farm_expense', is_paid: false },
+  ],
+  monthlySummary: [
+    { month: `${d(0).slice(0, 7)}-01`, total_income: 2400, total_expenses: 13440, net_profit: -11040 },
+    { month: `${d(-30).slice(0, 7)}-01`, total_income: 6000, total_expenses: 9210, net_profit: -3210 },
+    { month: `${d(-60).slice(0, 7)}-01`, total_income: 85000, total_expenses: 21000, net_profit: 64000 },
+  ],
+  cropPnl: [
+    { cycle_id: 'y1', plot_name: 'Plot E1', crop_name: 'Sugarcane', season: 'kharif_2025', cycle_status: 'active', acres: 4.5, sow_date: d(-300), total_cost: 159109, opening_cost: 125000, revenue: 0, expected_revenue: 2516150, margin_pct: 0, expected_margin_pct: 93.7 },
+    { cycle_id: 'y2', plot_name: 'Plot F', crop_name: 'Paddy', season: 'kharif_2026', cycle_status: 'active', acres: 6, sow_date: d(-100), total_cost: 18539, opening_cost: 0, revenue: 0, expected_revenue: 345000, margin_pct: 0, expected_margin_pct: 94.6 },
+    { cycle_id: 'y3', plot_name: 'Back field', crop_name: 'Wheat', season: 'rabi_2026', cycle_status: 'active', acres: 3.2, sow_date: d(-135), total_cost: 22400, opening_cost: 0, revenue: 0, expected_revenue: 153600, margin_pct: 0, expected_margin_pct: 85.4 },
+    { cycle_id: 'y4', plot_name: 'Plot F', crop_name: 'Paddy', season: 'kharif_2025', cycle_status: 'harvested', acres: 6, sow_date: d(-260), total_cost: 125868, opening_cost: 0, revenue: 336000, expected_revenue: 345000, margin_pct: 62.5, expected_margin_pct: 63.5 },
+  ],
+  livestockPnl: [
+    { animal_name: 'Ganga', species: 'cow', total_cost: 3800, total_revenue: 2400, profit_loss: -1400 },
+    { animal_name: 'Kaali', species: 'buffalo', total_cost: 1200, total_revenue: 0, profit_loss: -1200 },
+    { animal_name: 'Broiler — Batch 1', species: 'poultry', total_cost: 5116, total_revenue: 0, profit_loss: -5116 },
+    { animal_name: 'Sheru', species: 'dog', total_cost: 900, total_revenue: 0, profit_loss: -900 },
+  ],
+  salaryDues: [
+    { labourer_id: 'w1', name: 'Deepak Kumar', sub_type: 'regular', status: 'active', opening_balance: -13933, total_earned: 0, total_advances: -5000, total_paid: 0, balance_due: -8933 },
+    { labourer_id: 'w2', name: 'Ram Bachan', sub_type: 'regular', status: 'active', opening_balance: -1790, total_earned: 11786, total_advances: 0, total_paid: 9210, balance_due: 786 },
+    { labourer_id: 'w3', name: 'Harinder', sub_type: 'permanent', status: 'active', opening_balance: 3080, total_earned: 10000, total_advances: 0, total_paid: 10000, balance_due: 3080 },
+  ],
+  salaryAccrual: [],
+  vendorBalances: [{ vendor_id: 'v1', vendor_name: 'Ankur Traders', balance_due: 66640, opening_balance: 50000, total_purchased: 37640, total_paid: 21000 }],
+  vendorPayments: [{ id: 'vp1', vendor_id: 'v1', amount: 21000, payment_date: d(-60), payment_mode: 'bank_transfer', vendors: { name: 'Ankur Traders' } }],
+  vendorAllocations: [], capitalPurchases: [], ownerCashEntries: [], expensePayments: [], bills: [],
+}
+
 const FIXTURE = {
+  ...LEDGER,
   plots: PLOTS, cropMaster: CROPS, cropCycles: CYCLES,
   inventoryMaster: ITEMS, purchases: PURCHASES, issues: ISSUES,
   activities: ACTIVITIES, activityTypes: ACTIVITY_TYPES,
@@ -235,19 +350,24 @@ const FIXTURE = {
     { id: 'b3', name: 'Parag Dairy', isActive: true, type: 'dairy', buys: ['dairy'], address: 'Lakhimpur', contact: '05872 123456' },
   ],
   partners: [{ id: 'pa1', name: 'Vipul Nanda' }, { id: 'pa2', name: 'Puneet Nanda' }, { id: 'pa3', name: 'Sai Kiran Nanda' }],
-  accounts: [
-    { id: 'ac1', name: 'Punjab & Sind — Vipul Nanda', partner_id: 'pa1', type: 'bank' },
-    { id: 'ac2', name: 'UP Gramin (joint)', partner_id: 'pa1', type: 'bank' },
-    { id: 'ac3', name: 'SBI — Puneet Nanda', partner_id: 'pa2', type: 'bank' },
-  ],
-  cashBook: [
-    { account_id: 'ac1', account_running_balance: 18405 },
-    { account_id: 'ac2', account_running_balance: 6000 },
-    { account_id: 'ac3', account_running_balance: -2500 },
-  ],
+  // accounts and cashBook come from LEDGER above — its per-account running
+  // figures land where Partners read them (ac1 18,405 · ac2 6,000 · ac3 −2,500).
   loadAccountBalances: async () => {},
-  vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
-  cropResiduals: [], labourLogs: [], advances: [], salaryPayments: [],
+  vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true, opening_balance: 50000, opening_balance_date: d(-130) }],
+  cropResiduals: [],
+  // Today's day card: a contract job split over two plots, an advance, a
+  // recovery and a salary payment — every money row the card draws.
+  labourLogs: [
+    { id: 'll1', labourName: 'Ramesh gang', labourMasterId: null, plotId: 'p1', plotLabel: 'Plot E1', date: TODAY_STR,
+      workers: 6, ratePerDay: 40, totalCost: 2600, purpose: 'spraying', contractType: 'tank_wise', contractQty: 163, isPaid: false },
+    { id: 'll2', labourName: 'Ramesh gang', labourMasterId: null, plotId: 'p2', plotLabel: 'Plot F', date: TODAY_STR,
+      workers: 6, ratePerDay: 40, totalCost: 3920, purpose: 'spraying', contractType: 'tank_wise', contractQty: 163, isPaid: false },
+  ],
+  advances: [
+    { id: 'ad1', labourerId: 'w1', date: TODAY_STR, amount: 2000, reason: 'Medical', paymentMode: 'upi' },
+    { id: 'ad2', labourerId: 'w2', date: d(-1), amount: -1500, reason: '', paymentMode: 'cash' },
+  ],
+  salaryPayments: [{ id: 'sp1', labourerId: 'w2', date: TODAY_STR, amount: 9210, month: d(-30).slice(0, 7), paymentMode: 'bank' }],
   livestockMaster: LIVESTOCK, livestockCountLogs: LIVESTOCK_COUNTS,
   livestockHealthLogs: LIVESTOCK_HEALTH,
   livestockRevenue: [{ id: 'lr1', livestockId: LIVESTOCK[0].id, revenueDate: d(-3), revenueType: 'milk', quantity: 40, unit: 'litres', amount: 2400, paymentMode: 'cash' }],
@@ -255,6 +375,7 @@ const FIXTURE = {
     { id: 'fe1', expenseDate: d(-4), category: 'feed', amount: 3200, description: 'Cattle feed — 2 bags', attributedTo: 'livestock', livestockId: null },
     { id: 'fe3', expenseDate: d(-20), category: 'veterinary', amount: 600, description: 'FMD + HS vaccine', attributedTo: 'livestock', livestockId: 'l1' },
     { id: 'fe2', expenseDate: d(-9), category: 'plants', amount: 4500, description: '30 mango saplings', attributedTo: 'general', livestockId: null, paidTo: 'Nursery' },
+    { id: 'fe4', expenseDate: TODAY_STR, category: 'utilities', amount: 1850, description: 'electricity bill', attributedTo: 'general', livestockId: null, paidTo: 'UPPCL', paymentMode: 'upi' },
   ],
 }
 
@@ -421,6 +542,10 @@ export default function UiKit() {
     const apply = () => useAppStore.setState(FIXTURE)
     useAuthStore.setState(AUTH)
     useTreeStore.setState(TREES)
+    // A machine page's Fuel & work reads Supabase directly — serve the fixture.
+    machineFuelSource.load = async (id) => MACHINE_FUEL[id] || { issues: [], diesel: [] }
+    // A Playwright script stubs store actions through this (dev-only page).
+    window.__uikitStore = useAppStore
     apply()
     setSeeded(true)
     return useAppStore.subscribe(s => { if (s.cropCycles !== CYCLES) apply() })

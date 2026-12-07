@@ -218,7 +218,7 @@ function CropsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add crop</AddButton>
+      <AddButton onClick={() => { setEnterCustom(false); setForm({}) }}>Add Crop</AddButton>
 
       {form !== null && (
         <FormSheet title={form.id ? 'Edit crop' : 'New crop'} onClose={() => { if (!saving) setForm(null) }}>
@@ -467,7 +467,7 @@ function InventoryMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => setForm({ category: 'fertilizer' })}>Add item</AddButton>
+      <AddButton onClick={() => setForm({ category: 'fertilizer' })}>Add Item</AddButton>
 
       {inventoryMaster.length > 0 && (
         <StatGrid items={[
@@ -595,7 +595,7 @@ function ActivityTypesMaster() {
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
       {toast && <Toast msg={toast.m} type={toast.type} />}
 
-      <AddButton onClick={() => setForm({ label: '', emoji: '📋' })}>Add activity</AddButton>
+      <AddButton onClick={() => setForm({ label: '', emoji: '📋' })}>Add Activity</AddButton>
 
       {/* Yours first — they are the ones you can change. A tile with a lock is
           built in; the lock says "cannot be removed" without a sentence. */}
@@ -917,7 +917,7 @@ function LabourMaster() {
 
       {/* ── Permanent Staff ── */}
       {tab === 'staff' && (<>
-        <AddButton onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}>Add staff</AddButton>
+        <AddButton onClick={() => setForm({ monthlySalary: '', dailyRate: '', openingBalance: '0' })}>Add Staff</AddButton>
         <div className="flex items-center gap-3 bg-[var(--c-nav)] border border-[var(--c-border)] rounded-2xl px-4 py-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#7B2D8B22', color: '#7B2D8B' }}>
             <CalendarDays size={18} />
@@ -1004,7 +1004,7 @@ function LabourMaster() {
 
       {/* ── Regular Labour ── */}
       {tab === 'regular' && (<>
-        <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add labourer</AddButton>
+        <AddButton onClick={() => setForm({ workType: 'Farm Worker', openingBalance: '0' })}>Add Labourer</AddButton>
         {form !== null && (
           <FormSheet title={form.id ? 'Edit labourer' : 'New regular labourer'}
             onClose={() => { if (!saving) { setForm(null); setPhotoFile(null) } }}>
@@ -1069,7 +1069,7 @@ function LabourMaster() {
         {allTracked.length === 0 ? (
           <p className="text-xs text-[var(--c-faint)] text-center py-6">Add staff or regular labour first to record advances.</p>
         ) : (<>
-          <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record advance</AddButton>
+          <AddButton onClick={() => setAdvForm({ labourerId: '', amount: '', date: today, reason: '' })} icon={Wallet}>Record Advance</AddButton>
 
 
           {advForm !== null && (
@@ -1573,7 +1573,7 @@ function PlotsMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => openForm({ ...EMPTY_PLOT })}>Add plot</AddButton>
+      <AddButton onClick={() => openForm({ ...EMPTY_PLOT })}>Add Plot</AddButton>
 
       {plots.length > 0 && (() => {
         const total   = plots.reduce((s, pl) => s + (Number(pl.area_acres) || 0), 0)
@@ -2160,7 +2160,7 @@ function BuyersMaster() {
 
   return (
     <div className="p-4 space-y-3 pb-6">
-      <AddButton onClick={() => setForm(blank())}>Add buyer</AddButton>
+      <AddButton onClick={() => setForm(blank())}>Add Buyer</AddButton>
 
       <QuickFilters items={buyers} defs={buyDefs} value={filter} onChange={setFilter}
         query={query} onQuery={setQuery} placeholder="Search buyers" />
@@ -2371,7 +2371,7 @@ function CyclesMaster() {
     try {
       if (editCost.itemised) await saveOpeningCostBreakup(editCost.cycleId, editCost.lines)
       else await setCycleOpeningCost(editCost.cycleId, editCost.value === '' ? null : parseFloat(editCost.value))
-      showToast('Pre-app spend saved ✓')
+      showToast('Pre-App Spend saved ✓')
       setEditCost(null)
     } catch (e) { showToast('Failed: ' + e.message, 'warn') }
   }
@@ -2379,7 +2379,7 @@ function CyclesMaster() {
   const handleEndCycle = (c) => {
     const crop = cropMaster.find(cr => cr.id === c.cropId)
     setConfirm({
-      title: `End cycle for ${c.plotLabel}?`,
+      title: `End Cycle for ${c.plotLabel}?`,
       message: `Marks the ${crop?.name || 'crop'} cycle harvested. This cannot be undone.`,
       confirmLabel: 'End Cycle',
       onConfirm: async () => {
@@ -2399,7 +2399,7 @@ function CyclesMaster() {
     <div className="p-4 space-y-3 pb-6">
       {/* One form starts a cycle, and it is Harvest's (7 Dec) — this used to be a
           second, slightly different copy. This list keeps End and pre-app spend. */}
-      <AddButton onClick={() => navigate('/harvest?new=1')}>New cycle</AddButton>
+      <AddButton onClick={() => navigate('/harvest?new=1')}>New Cycle</AddButton>
 
       {cropCycles.length > 0 && (
         <StatGrid items={[
@@ -2455,8 +2455,8 @@ function CyclesMaster() {
                 : { label: 'Harvest', value: shortDate(c.harvestDate) },
             ]}
             actions={[
-              preApp && { label: 'Pre-app spend', icon: <Wallet size={13} />, tone: 'warn', onClick: () => openCostEditor(c) },
-              { label: 'End cycle', icon: <Flag size={13} />, tone: 'neutral', onClick: () => handleEndCycle(c) },
+              preApp && { label: 'Pre-App Spend', icon: <Wallet size={13} />, tone: 'warn', onClick: () => openCostEditor(c) },
+              { label: 'End Cycle', icon: <Flag size={13} />, tone: 'neutral', onClick: () => handleEndCycle(c) },
             ]}
           />
         )

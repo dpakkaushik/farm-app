@@ -8,10 +8,27 @@
 export const ROLE_ORDER = ['admin', 'manager', 'view_only']
 
 export const ROLE_META = {
-  admin:     { label: 'Admin',     color: '#8A9A5B', desc: 'Everything, including setup and money' },
-  manager:   { label: 'Manager',   color: '#BA7517', desc: 'Logs work, stock, harvest and payments' },
-  view_only: { label: 'View only', color: '#4169E1', desc: 'Sees the farm, adds photos' },
+  admin:     { label: 'Admin',     color: '#8A9A5B', desc: 'Everything, including setup, team and deleting' },
+  manager:   { label: 'Manager',   color: '#BA7517', desc: 'Records and edits the daily work' },
+  view_only: { label: 'View Only', color: '#4169E1', desc: 'Sees the farm, changes nothing' },
 }
+
+// What each role may do — the database's own rules (RLS: SELECT for any member,
+// INSERT/UPDATE from manager, DELETE and team/setup from admin), written for
+// people. View only used to read "adds photos": media inserts need manager, so
+// that was never true.
+export const PERMISSIONS = [
+  { key: 'see',    label: 'See the farm, map, money and reports', roles: ['admin', 'manager', 'view_only'] },
+  { key: 'record', label: 'Record work, stock, harvest, photos',   roles: ['admin', 'manager'] },
+  { key: 'pay',    label: 'Record payments and expenses',          roles: ['admin', 'manager'] },
+  { key: 'edit',   label: 'Edit records',                          roles: ['admin', 'manager'] },
+  { key: 'delete', label: 'Delete records',                        roles: ['admin'] },
+  { key: 'setup',  label: 'Masters and opening balances',          roles: ['admin'] },
+  { key: 'team',   label: 'Invite people and change roles',        roles: ['admin'] },
+]
+
+/** Can this role do that? Unknown roles can do nothing. */
+export const can = (role, key) => !!PERMISSIONS.find(p => p.key === key)?.roles.includes(role)
 
 const rank = r => { const i = ROLE_ORDER.indexOf(r); return i < 0 ? ROLE_ORDER.length : i }
 export const memberName = m => (m?.user_profiles?.full_name || m?.user_profiles?.email || '').trim()

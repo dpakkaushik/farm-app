@@ -17,7 +17,7 @@ import AddButton from '../components/AddButton'
 import SelectField from '../components/SelectField'
 import StatGrid from '../components/StatGrid'
 import QuickFilters from '../components/QuickFilters'
-import { CardThumb, CardChip } from '../components/RegisterCard'
+import { CardThumb, CardChip, EditButton } from '../components/RegisterCard'
 import { cycleClock, earlyHarvestNote, localIsoDate } from '../lib/harvestWindow'
 import { applyQuick } from '../lib/quickFilters'
 import {
@@ -85,14 +85,7 @@ function HarvestCard({ crop, title, onEdit, subline, chips, figure, figureColor,
           <div className="flex items-center gap-3 min-w-0">
             <CardThumb emoji={crop?.emoji || '🌾'} tint={cropTint(crop)} />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <p className="text-sm font-semibold truncate text-[var(--c-text)]">{title}</p>
-                {onEdit && (
-                  <button onClick={onEdit} aria-label="Mill details" className="p-1 -m-1 shrink-0 text-[var(--c-muted)]">
-                    <Pencil size={12} />
-                  </button>
-                )}
-              </div>
+              <p className="text-[15px] font-semibold truncate text-[var(--c-text)]">{title}</p>
               {subline && <p className="text-[12px] mt-0.5 truncate text-[var(--c-muted)]">{subline}</p>}
               {chips && <div className="flex items-center gap-1 flex-wrap mt-1">{chips}</div>}
             </div>
@@ -103,6 +96,7 @@ function HarvestCard({ crop, title, onEdit, subline, chips, figure, figureColor,
               {figureLabel && <p className="text-[11px] mt-1 text-[var(--c-faint)]">{figureLabel}</p>}
             </div>
           )}
+          {onEdit && <EditButton onClick={onEdit} label="Mill Details" />}
         </div>
         {children}
       </div>
@@ -765,7 +759,7 @@ export default function Harvest() {
         className="shrink-0 px-4 pt-2" />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 space-y-3">
-        <AddButton onClick={openNewCycle}>New crop cycle</AddButton>
+        <AddButton onClick={openNewCycle}>New Crop Cycle</AddButton>
 
         {anyCycles ? (
           <>

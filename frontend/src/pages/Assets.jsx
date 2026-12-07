@@ -320,6 +320,26 @@ function RegisterTab({ items, kind, stats, onOpen, onPhoto, onAdd, onIssueDiesel
   )
 }
 
+// A machine's raw fuel rows, read when its page opens: inventory_issues tagged
+// with the machine (diesel issued from the fuel shelf) and diesel_logs. An
+// object rather than a bare function only so the dev /uikit harness can swap
+// `load` for fixture rows — there is no session there, so the real query
+// returns nothing and the Fuel & work list could never be looked at.
+// A query that errors contributes no rows rather than failing the page.
+export const machineFuelSource = {
+  load: async (machineId) => {
+    const [iss, dsl] = await Promise.all([
+      supabase.from('inventory_issues')
+        .select('id, issue_date, quantity, total_cost, unit_cost_at_issue, cost_per_unit, purpose, plots(name), inventory_items(name, unit)')
+        .eq('machinery_id', machineId).order('issue_date', { ascending: false }).limit(200),
+      supabase.from('diesel_logs')
+        .select('id, fill_date, quantity_litres, cost_per_litre, total_cost, purpose, plots(name)')
+        .eq('machinery_id', machineId).order('fill_date', { ascending: false }).limit(200),
+    ])
+    return { issues: iss.error ? [] : iss.data, diesel: dsl.error ? [] : dsl.data }
+  },
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 // One register at a time, chosen by the PAGE head, not by a second tab bar of its
 // own: Resources shows Inventory · Machinery · Assets across the top and hands
@@ -378,17 +398,9 @@ export default function Assets({ kind = 'machinery' }) {
     if (!openMachineId) return
     let alive = true
     setFuel(null)
-    ;(async () => {
-      const [iss, dsl] = await Promise.all([
-        supabase.from('inventory_issues')
-          .select('id, issue_date, quantity, total_cost, unit_cost_at_issue, cost_per_unit, purpose, plots(name), inventory_items(name, unit)')
-          .eq('machinery_id', openMachineId).order('issue_date', { ascending: false }).limit(200),
-        supabase.from('diesel_logs')
-          .select('id, fill_date, quantity_litres, cost_per_litre, total_cost, purpose, plots(name)')
-          .eq('machinery_id', openMachineId).order('fill_date', { ascending: false }).limit(200),
-      ])
-      if (alive) setFuel(fuelRows(iss.error ? [] : iss.data, dsl.error ? [] : dsl.data))
-    })().catch(() => { if (alive) setFuel([]) })
+    machineFuelSource.load(openMachineId)
+      .then(({ issues, diesel }) => { if (alive) setFuel(fuelRows(issues, diesel)) })
+      .catch(() => { if (alive) setFuel([]) })
     return () => { alive = false }
   }, [openMachineId])
   const usage = openMachineId && fuel
@@ -500,6 +512,10 @@ export default function Assets({ kind = 'machinery' }) {
   // Diesel is fuel stock: the register hands over to Inventory's fuel shelf,
   // where each item's "→ Issue to Plot" lives. There is no diesel UI elsewhere.
   const issueDiesel = () => navigate('/resources?tab=inventory&cat=fuel')
+  // From the detail page the hop REPLACES the history entry the page parked for
+  // the back gesture. Pushed, that entry stayed behind the fuel shelf with the
+  // same URL as the register under it, so one back press later did nothing.
+  const issueDieselFromPage = () => navigate('/resources?tab=inventory&cat=fuel', { replace: true })
 
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--c-bg)' }}>
@@ -552,7 +568,7 @@ export default function Assets({ kind = 'machinery' }) {
           onPhoto={item => handlePhotoClick(selectedTable, item)}
           onStatus={changeStatus}
           onDispose={item => setDispose({ item, kind: selected.kind })}
-          onIssueDiesel={issueDiesel} />
+          onIssueDiesel={issueDieselFromPage} />
       )}
       {editModal?.kind === 'machinery' && <EditMachineryModal item={editModal.item} onClose={() => setEditModal(null)} onSave={confirmEdit} saving={saving} />}
       {editModal?.kind === 'asset'     && <EditFarmAssetModal item={editModal.item} onClose={() => setEditModal(null)} onSave={confirmEdit} saving={saving} />}
