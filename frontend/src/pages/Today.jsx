@@ -483,14 +483,10 @@ function TodayBoard() {
         </div>
       )}
 
-      {/* Today at a glance — one chip row. Overdue and Due Today open the calendar. */}
-      {(pendingOverdue.length > 0 || pendingToday.length > 0 || loggedToday.length > 0
-        || todayRegularCount > 0 || todayOutsideTotal > 0) && (
+      {/* Today at a glance — what was done. Overdue and Due Today live in the
+          morning brief above (owner, 7 Dec: "remove duplication"). */}
+      {(loggedToday.length > 0 || todayRegularCount > 0 || todayOutsideTotal > 0) && (
         <div className="px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar">
-          {pendingOverdue.length > 0 && <Pill count={pendingOverdue.length} label="Overdue" color="#E24B4A"
-            icon={<AlertTriangle size={12} />} onClick={() => setShowNotif(true)} />}
-          {pendingToday.length > 0 && <Pill count={pendingToday.length} label="Due Today" color="#8A9A5B"
-            icon={<Clock size={12} />} onClick={() => setShowNotif(true)} />}
           {loggedToday.length > 0 && <Pill count={loggedToday.length} label="Logged" color="#4169E1"
             icon={<CheckCircle2 size={12} />} />}
           {todayRegularCount > 0 && <Pill count={todayRegularCount} label="Named Workers" color="#6366f1"

@@ -7,8 +7,10 @@ describe('morningBrief', () => {
     expect(morningBrief({ rainTomorrowPct: 20, vendorDues: [{ name: 'A', balance: 0 }] })).toEqual([])
   })
 
-  it('leads with what is overdue, and today only when nothing is', () => {
-    expect(morningBrief({ overdue: 2, dueToday: 3 })[0]).toMatchObject({ key: 'overdue', text: '2 tasks overdue' })
+  it('leads with what is overdue, then what is due today', () => {
+    const b = morningBrief({ overdue: 2, dueToday: 3 })
+    expect(b[0]).toMatchObject({ key: 'overdue', text: '2 tasks overdue' })
+    expect(b[1]).toMatchObject({ key: 'today', text: '3 tasks due today' })
     expect(morningBrief({ dueToday: 1 })[0]).toMatchObject({ key: 'today', text: '1 task due today' })
   })
 

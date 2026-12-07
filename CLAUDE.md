@@ -128,6 +128,11 @@ form looked like another app. Verified at 360px over `/uikit`, which gained Ledg
 (`?screen=admin&tab=X`), Manpower, Trees, Livestock screens. Trees/Livestock load from Supabase
 and show their error state there — a fixture is needed to look at them.
 
+**17th round, follow-up:** Today's Overdue / Due Today chips are GONE — the morning brief
+carries both lines now (it used to show Due Today only when nothing was overdue); the chip row
+keeps Logged / Named Workers / Outside Labour. The top bar shows "Farm Manager" only (no farm
+name under it).
+
 **17th round — shell, forms, Media, People, Team, and seven of the ten suggestions** (he
 declined #5 undo, #6 repeat-yesterday, #9 hide-nav-on-scroll — do not build them unasked).
 (1) **Top bar** ([`TopBar.jsx`](frontend/src/components/TopBar.jsx)) is full width, runs UP under

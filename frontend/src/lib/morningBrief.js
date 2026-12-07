@@ -23,7 +23,7 @@ export function morningBrief(facts = {}) {
   const { overdue = 0, dueToday = 0, rainTomorrowPct = null, unwell = 0, checkupsOverdue = 0, outOfStock = 0, vendorDues = [] } = facts
 
   if (overdue > 0) out.push({ key: 'overdue', tone: 'danger', text: `${plural(overdue, 'task')} overdue`, to: 'calendar' })
-  else if (dueToday > 0) out.push({ key: 'today', tone: 'warn', text: `${plural(dueToday, 'task')} due today`, to: 'calendar' })
+  if (dueToday > 0) out.push({ key: 'today', tone: 'warn', text: `${plural(dueToday, 'task')} due today`, to: 'calendar' })
 
   if (rainTomorrowPct != null && rainTomorrowPct >= 50) {
     out.push({ key: 'rain', tone: 'info', text: `Rain likely tomorrow · ${Math.round(rainTomorrowPct)}%`, to: 'weather' })
