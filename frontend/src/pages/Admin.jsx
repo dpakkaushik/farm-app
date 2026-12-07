@@ -11,6 +11,7 @@ import StatGrid from '../components/StatGrid'
 import QuickFilters from '../components/QuickFilters'
 import PlotThumb from '../components/PlotThumb'
 import MediaViewer from '../components/MediaViewer'
+import ImageViewer from '../components/ImageViewer'
 import { applyQuick, matchesQuery } from '../lib/quickFilters'
 import { plotLayout } from '../lib/plotThumb'
 import { cycleClock, localIsoDate } from '../lib/harvestWindow'
@@ -1890,11 +1891,13 @@ function PersonCard({ person, accentColor, isLogOpen, onToggleLog, onEdit, onDel
   const initials = String(person.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
   const pay = monthlySalary ? { figure: inrK(monthlySalary), label: 'a month' }
     : ratePerDay ? { figure: inr(ratePerDay), label: 'a day' } : { figure: '—', label: 'no rate' }
-  return (
+  const [viewing, setViewing] = useState(false)
+  // A photo opens full screen; no photo → the edit form, where one is added.
+  return (<>
     <RegisterCard
       thumb={person.photoUrl
-        ? <CardThumb photoUrl={person.photoUrl} alt={person.name} />
-        : <CardThumb icon={<span className="text-[15px] font-bold">{initials}</span>} tint={accentColor} />}
+        ? <CardThumb photoUrl={person.photoUrl} alt={person.name} size={64} onClick={() => setViewing(true)} />
+        : <CardThumb icon={<span className="text-[20px] font-bold">{initials}</span>} tint={accentColor} size={64} onClick={onEdit} />}
       title={person.name}
       onEdit={onEdit}
       subline={subLabel}
@@ -1918,7 +1921,8 @@ function PersonCard({ person, accentColor, isLogOpen, onToggleLog, onEdit, onDel
       ]}>
       {isLogOpen && <SalaryLog personId={person.id} ratePerDay={ratePerDay} monthlySalary={monthlySalary} />}
     </RegisterCard>
-  )
+    {viewing && <ImageViewer value={person.photoUrl} name={person.name} sub={subLabel} onClose={() => setViewing(false)} />}
+  </>)
 }
 function BlankFace({ color }) {
   return (

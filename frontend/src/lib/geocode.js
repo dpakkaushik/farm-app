@@ -73,3 +73,34 @@ export async function searchPlaces(query, { limit = 6, signal } = {}) {
   if (!res.ok) throw new Error('search failed')
   return suggestionsFrom(await res.json())
 }
+
+// "28.507° N, 80.486° E" — the point a figure (the weather) is actually for,
+// printed beside the place name so a vague name is never the only clue.
+export function formatCoords(lat, lon) {
+  const a = Number(lat), o = Number(lon)
+  if (!Number.isFinite(a) || !Number.isFinite(o)) return ''
+  return `${Math.abs(a).toFixed(3)}° ${a >= 0 ? 'N' : 'S'}, ${Math.abs(o).toFixed(3)}° ${o >= 0 ? 'E' : 'W'}`
+}
+
+// The nearest named place to a point, from Photon's reverse endpoint. radius=10
+// (km) matters: on a farm the bare lookup finds nothing within its default reach. Village
+// first: Photon's `name` for a reverse hit is often a road or a field, so a
+// locality/district/state label is built from the area parts instead.
+export function reverseLabel(json) {
+  const p = json?.features?.[0]?.properties
+  if (!p) return ''
+  return formatPlace({
+    name: p.type === 'street' || p.type === 'house' ? null : p.name,
+    city: p.city || p.locality || p.district,
+    county: p.county, state: p.state, country: null,
+  })
+}
+
+export async function reversePlace(lat, lon, { signal } = {}) {
+  const res = await fetch(
+    `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=10&lang=en`,
+    { signal, headers: { Accept: 'application/json' } },
+  )
+  if (!res.ok) throw new Error('reverse lookup failed')
+  return reverseLabel(await res.json())
+}

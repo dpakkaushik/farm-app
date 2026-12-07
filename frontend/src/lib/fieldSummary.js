@@ -111,3 +111,19 @@ export function treePosition(row) {
   if (row.inside > 0 && edge) return `Inside · ${edge.toLowerCase()}`
   return edge || 'Inside'
 }
+
+// The Field head's second line: "68 acres · 17 plots". The farm's own stated
+// area wins; without one, its plots' areas summed. Never "68 ac" — the owner
+// asked for the area "written properly".
+export function farmAreaLabel(totalAcres, plots = []) {
+  const n = plots.length
+  const stated = Number(totalAcres)
+  const acres = stated > 0 ? stated : plots.reduce((s, p) => s + (Number(p.area_acres ?? p.areaAcres) || 0), 0)
+  const parts = []
+  if (acres > 0) {
+    const a = Math.round(acres * 10) / 10
+    parts.push(`${a.toLocaleString('en-IN')} ${a === 1 ? 'acre' : 'acres'}`)
+  }
+  if (n) parts.push(`${n} ${n === 1 ? 'plot' : 'plots'}`)
+  return parts.join(' · ') || 'No plots yet'
+}

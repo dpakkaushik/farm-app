@@ -1,23 +1,35 @@
 // Livestock health: the vet-visit record and the checkup it leaves behind.
 //
-// The livestock_health_logs table and its next_checkup column already existed and
-// already held real visits; nothing in the app read them, so a vaccination that
-// fell due simply passed unnoticed. This is the surface for both halves — the
-// history, and the warning that the next one is owed.
+// The rules — who is unwell, whose checkup is overdue or near, in what order —
+// live in lib/livestockHealth.js (tested). This file draws them:
+//
+//   HealthTab        what needs attention first, then everyone's last/next
+//                    visit, then the history
+//   HealthSummary    one animal's status, last visit, next checkup — the
+//                    detail page and the tab's single-animal view share it
+//   AddHealthModal   the visit form; the page shell owns the one instance
+//
+// A flock is one record with one status, so a flock's visit covers the flock —
+// the words say "flock", the figures stay per record.
 import React, { useState } from 'react'
-import { Trash2, Stethoscope, AlertTriangle } from 'lucide-react'
+import { Trash2, Stethoscope, AlertTriangle, CheckCircle2, X } from 'lucide-react'
 import FilterSelect from '../../components/FilterSelect'
 import AddButton from '../../components/AddButton'
 import StatGrid from '../../components/StatGrid'
+import { CardThumb, CardChip } from '../../components/RegisterCard'
 import { useAppStore } from '../../store'
 import SelectField from '../../components/SelectField'
 import {
-  Modal, FRow, HealthPill, inp, TODAY, HEALTH_OPTIONS,
-  animalLabel, daysFromToday, isActive,
+  attentionList, healthSummary, healthCounts, checkupWords, agoWords, DUE_SOON_DAYS,
+  dayLabel,
+} from '../../lib/livestockHealth'
+import {
+  Modal, FRow, HealthPill, inp, TODAY, HEALTH_OPTIONS, HEALTH_STYLE,
+  animalLabel, daysFromToday, isActive, isPoultry, speciesEmoji,
 } from './ui'
 
-// An animal's outstanding checkup is the one on its most recent visit: a later
-// visit supersedes whatever the previous one scheduled.
+// Every active animal's outstanding checkup (the latest visit's), soonest first.
+// Kept for the card chips' callers.
 export function pendingCheckups(animals, logs) {
   return animals
     .filter(isActive)
@@ -32,73 +44,86 @@ export function pendingCheckups(animals, logs) {
     .sort((x, y) => (x.date > y.date ? 1 : -1))
 }
 
-// Overdue, or falling due inside a fortnight — near enough to act on.
-export const DUE_SOON_DAYS = 14
+export { DUE_SOON_DAYS }
 export const isDue = c => c.days <= DUE_SOON_DAYS
 
-export function CheckupBanner({ checkups, onOpen }) {
-  const due = checkups.filter(isDue)
-  if (due.length === 0) return null
-  const overdue = due.filter(c => c.days < 0)
-  const worst   = overdue.length > 0 ? overdue[0] : due[0]
-  const color   = overdue.length > 0 ? '#E24B4A' : '#BA7517'
-  const text    = overdue.length > 0
-    ? `${animalLabel(worst.animal)}'s checkup is ${Math.abs(worst.days)} days overdue`
-    : `${animalLabel(worst.animal)}'s checkup is due in ${worst.days} day${worst.days === 1 ? '' : 's'}`
+const RED = '#E24B4A', AMBER = '#BA7517', SAGE = '#8A9A5B'
+const checkupColor = s => s.checkup === 'overdue' ? RED : s.checkup === 'due' ? AMBER : 'var(--c-sub)'
 
+/** The chips that say what is wrong — the same on a card, a row and the detail page. */
+export function HealthChips({ summary: s, showHealthy = false }) {
+  const h = HEALTH_STYLE[s.status] || HEALTH_STYLE.healthy
+  return (
+    <>
+      {(s.unwell || showHealthy) && <CardChip color={h.color}>{h.label}</CardChip>}
+      {(s.checkup === 'overdue' || s.checkup === 'due') && (
+        <CardChip color={s.checkup === 'overdue' ? RED : AMBER}>
+          checkup {checkupWords(s.nextDays)}
+        </CardChip>
+      )}
+    </>
+  )
+}
+
+// The strip under the page head when anything needs care: the most urgent
+// animal by name, and how many more. Opens the Health tab.
+export function CheckupBanner({ attention, onOpen }) {
+  if (!attention?.length) return null
+  const { animal, summary: s } = attention[0]
+  const color = s.unwell || s.checkup === 'overdue' ? RED : AMBER
+  const what  = s.unwell
+    ? (HEALTH_STYLE[s.status]?.label || '').replace(/^\S+\s/, '').toLowerCase()
+    : `checkup ${checkupWords(s.nextDays)}`
   return (
     <button onClick={onOpen}
       className="w-full mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-left"
       style={{ background: color + '14', border: `1px solid ${color}40` }}>
       <AlertTriangle size={14} style={{ color, flexShrink: 0 }} />
-      <p className="text-[13px] font-semibold flex-1" style={{ color }}>
-        {text}{due.length > 1 ? ` · +${due.length - 1} more` : ''}
+      <p className="text-[13px] font-semibold flex-1 truncate" style={{ color }}>
+        {animalLabel(animal)} · {what}{attention.length > 1 ? ` · +${attention.length - 1} more` : ''}
       </p>
       <span className="text-[12px] font-bold" style={{ color }}>View</span>
     </button>
   )
 }
 
-// The cross-animal list of what is owed. It cannot sit on a single animal's card —
-// a due list is inherently about several at once — so on the faces that have no
-// Health tab it goes above the cards on the list tab, the only other surface that
-// sees the whole group. Rows are tappable there and inert here, where the animal
-// is already on screen.
-export function DueList({ checkups, onPick }) {
-  const due = checkups.filter(isDue)
-  if (due.length === 0) return null
-
+/** One animal's health at a glance: status, last visit, next checkup, visits. */
+export function HealthSummary({ animal, summary: s, onLog }) {
+  const last = s.lastVisit
+  const cells = [
+    { label: 'Last visit', value: last ? agoWords(s.lastDays) : 'None', sub: last ? dayLabel(last.date) : '—' },
+    { label: 'Next checkup', value: s.next ? checkupWords(s.nextDays) : 'Not set', sub: s.next ? dayLabel(s.next) : '—', color: checkupColor(s) },
+    { label: 'Visits', value: s.visits, sub: last?.vetName || ' ' },
+  ]
+  const h = HEALTH_STYLE[s.status] || HEALTH_STYLE.healthy
   return (
-    <div className="rounded-2xl border overflow-hidden" style={{ borderColor: '#BA751740', background: 'var(--c-nav)' }}>
-      <p className="px-4 py-2 text-[12px] font-bold uppercase tracking-widest"
-        style={{ color: '#BA7517', background: '#BA751710' }}>Checkups due</p>
-      <div className="divide-y divide-[var(--c-border)]">
-        {due.map(c => {
-          const overdue = c.days < 0
-          const Row     = onPick ? 'button' : 'div'
-          return (
-            <Row key={c.animal.id} onClick={onPick ? () => onPick(c.animal.id) : undefined}
-              className="w-full flex items-center justify-between px-4 py-2.5 text-left">
-              <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--c-text)' }}>{animalLabel(c.animal)}</p>
-                <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>Due {c.date}</p>
-              </div>
-              <span className="text-[12px] font-bold px-2 py-1 rounded-full"
-                style={{ background: (overdue ? '#E24B4A' : '#BA7517') + '18', color: overdue ? '#E24B4A' : '#BA7517' }}>
-                {overdue ? `${Math.abs(c.days)}d overdue` : `in ${c.days}d`}
-              </span>
-            </Row>
-          )
-        })}
+    <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--c-nav)', borderColor: s.unwell ? `${h.color}55` : 'var(--c-border)' }}>
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+        <span className="text-[13px] font-bold px-2.5 py-1 rounded-full" style={{ background: h.color + '1F', color: h.color }}>{h.label}</span>
+        {animal && isPoultry(animal) && <span className="text-[12px]" style={{ color: 'var(--c-muted)' }}>whole flock</span>}
+        {onLog && (
+          <button onClick={onLog} className="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border"
+            style={{ background: '#8A9A5B18', borderColor: '#8A9A5B40', color: SAGE }}>
+            <Stethoscope size={12} />Log visit
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-3 gap-px mx-4 mb-3 rounded-xl overflow-hidden border"
+        style={{ background: 'var(--c-border)', borderColor: 'var(--c-border)' }}>
+        {cells.map(c => (
+          <div key={c.label} className="px-1.5 py-2 text-center min-w-0" style={{ background: 'var(--c-nav)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wide truncate" style={{ color: 'var(--c-faint)' }}>{c.label}</p>
+            <p className="text-[14px] font-bold truncate" style={{ color: c.color || 'var(--c-text)' }}>{c.value}</p>
+            <p className="text-[11px] truncate" style={{ color: 'var(--c-faint)' }}>{c.sub}</p>
+          </div>
+        ))}
       </div>
     </div>
   )
 }
 
-// One visit, rendered the same way wherever it shows up — the Health tab's history
-// and the panel on a card are the same record, and letting them drift apart would
-// mean two places to change when the wording changes. `framed` is the difference:
-// a standalone card in the list, a divided row inside one.
+// One visit, rendered the same way wherever it shows up. `framed` is the
+// difference: a standalone card in the list, a divided row inside one.
 export function VisitRow({ log: h, animalName, framed = true, onDelete }) {
   const body = (
     <>
@@ -110,10 +135,10 @@ export function VisitRow({ log: h, animalName, framed = true, onDelete }) {
             )}
             <HealthPill status={h.healthStatus} />
           </div>
-          <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-muted)' }}>{h.date}</p>
+          <p className="text-[12px] mt-0.5" style={{ color: 'var(--c-muted)' }}>{dayLabel(h.date)}</p>
         </div>
         {onDelete && (
-          <button onClick={onDelete} className="p-1 shrink-0" style={{ color: 'var(--c-muted)' }}>
+          <button onClick={onDelete} className="p-1 shrink-0" style={{ color: 'var(--c-muted)' }} aria-label="Delete visit">
             <Trash2 size={13} />
           </button>
         )}
@@ -130,7 +155,7 @@ export function VisitRow({ log: h, animalName, framed = true, onDelete }) {
           )}
           {h.nextCheckup && (
             <span className="px-1.5 py-0.5 rounded" style={{ background: 'var(--c-ghost)' }}>
-              Next: {h.nextCheckup}
+              Next: {dayLabel(h.nextCheckup)}
             </span>
           )}
         </div>
@@ -144,22 +169,22 @@ export function VisitRow({ log: h, animalName, framed = true, onDelete }) {
 }
 
 // ── Add Visit Modal ───────────────────────────────────────────────────────────
-// `preselect` is what a card passes: the visit is about the animal you tapped, so
-// the picker opens on it. The picker itself stays, because the wrong card is an
-// easy tap and correcting it should not mean closing the modal.
-function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
+// `preselect` is the animal the visit was started from. The picker stays, because
+// the wrong card is an easy tap and correcting it should not mean closing the form.
+export function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
   const [f, setF] = useState({
     livestockId: preselect || '', date: TODAY, healthStatus: 'healthy',
     symptoms: '', treatment: '', vetName: '', nextCheckup: '', notes: '',
   })
   const u = (k, v) => setF(p => ({ ...p, [k]: v }))
+  const picked = animals.find(a => a.id === f.livestockId)
+  const flock  = picked ? isPoultry(picked) : animals.length > 0 && animals.every(isPoultry)
 
   return (
-    <Modal title="Log a vet visit" onClose={onClose}>
-      <FRow label="Animal *">
-        <SelectField className={inp} value={f.livestockId} onChange={e => u('livestockId', e.target.value)}
-          style={{ background: 'var(--c-ghost)' }}>
-          <option value="">— Select animal —</option>
+    <Modal title="Log a vet visit" subtitle={picked ? animalLabel(picked) : undefined} onClose={onClose}>
+      <FRow label={flock ? 'Flock *' : 'Animal *'}>
+        <SelectField className={inp} value={f.livestockId} onChange={e => u('livestockId', e.target.value)}>
+          <option value="">— Select —</option>
           {animals.filter(isActive).map(a => (
             <option key={a.id} value={a.id}>{animalLabel(a)} ({a.species})</option>
           ))}
@@ -170,7 +195,7 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
         <input type="date" className={inp} value={f.date} onChange={e => u('date', e.target.value)} />
       </FRow>
 
-      <FRow label="Condition after this visit">
+      <FRow label={flock ? 'Flock after this visit' : 'Condition after this visit'}>
         <div className="grid grid-cols-2 gap-2">
           {HEALTH_OPTIONS.map(([v, l]) => (
             <button key={v} onClick={() => u('healthStatus', v)}
@@ -184,16 +209,15 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
             </button>
           ))}
         </div>
-
       </FRow>
 
       <FRow label="Reason / Symptoms">
-        <input className={inp} placeholder="e.g. Annual vaccination, mild fever"
+        <input className={inp} placeholder={flock ? 'e.g. 4 birds off feed, vaccination' : 'e.g. Annual vaccination, mild fever'}
           value={f.symptoms} onChange={e => u('symptoms', e.target.value)} />
       </FRow>
 
       <FRow label="Treatment given">
-        <input className={inp} placeholder="e.g. FMD + HS vaccine"
+        <input className={inp} placeholder={flock ? 'e.g. Ranikhet vaccine in water' : 'e.g. FMD + HS vaccine'}
           value={f.treatment} onChange={e => u('treatment', e.target.value)} />
       </FRow>
 
@@ -208,7 +232,6 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
         </FRow>
       </div>
 
-
       <FRow label="Notes">
         <input className={inp} placeholder="Optional"
           value={f.notes} onChange={e => u('notes', e.target.value)} />
@@ -222,22 +245,64 @@ function AddHealthModal({ animals, preselect, onClose, onConfirm, saving }) {
   )
 }
 
+function SectionHead({ children, right }) {
+  return (
+    <div className="flex items-center justify-between pt-1">
+      <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--c-muted)' }}>{children}</p>
+      {right}
+    </div>
+  )
+}
+
+// One animal in the Health tab's lists: photo, name, what is wrong, when it
+// was last seen. Tap opens its detail page; the button logs a visit for it.
+function HealthRow({ animal, summary: s, onOpen, onLog }) {
+  const last = s.lastVisit
+  const sub = [
+    last ? `Seen ${agoWords(s.lastDays)}` : 'No visit on record',
+    s.next && s.checkup === 'later' ? `next ${s.next}` : null,
+    isPoultry(animal) ? `${animal.currentCount ?? 0} birds` : null,
+  ].filter(Boolean).join(' · ')
+  return (
+    <div onClick={() => onOpen(animal)} role="button"
+      className="flex items-center gap-3 px-3 py-2.5 cursor-pointer active:bg-[var(--c-ghost)]">
+      <CardThumb photoUrl={animal.photoUrl} emoji={speciesEmoji(animal)} alt={animal.name} size={44} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold truncate" style={{ color: 'var(--c-text)' }}>{animalLabel(animal)}</p>
+        <p className="text-[12px] truncate" style={{ color: 'var(--c-muted)' }}>{sub}</p>
+        {s.attention && <div className="flex items-center gap-1 flex-wrap mt-1"><HealthChips summary={s} /></div>}
+      </div>
+      {onLog && (
+        <button onClick={e => { e.stopPropagation(); onLog(animal) }} aria-label={`Log visit for ${animalLabel(animal)}`}
+          className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl border"
+          style={{ background: '#8A9A5B18', borderColor: '#8A9A5B40', color: SAGE }}>
+          <Stethoscope size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function ListCard({ children, tint }) {
+  return (
+    <div className="rounded-2xl border overflow-hidden divide-y divide-[var(--c-border)]"
+      style={{ background: 'var(--c-nav)', borderColor: tint ? `${tint}40` : 'var(--c-border)' }}>
+      {children}
+    </div>
+  )
+}
+
 // ── Health Tab ────────────────────────────────────────────────────────────────
-// The one home for health on every livestock page (7 Dec). Scoped to the group
-// on screen — a dog's vaccination record has no business in the buffalo shed's
-// history — but one vet trip really does cover the buffalo and the dog, so the
-// whole farm is one tap away. `focusId` is the card's Health button: the tab
-// opens filtered to that animal.
-export default function HealthTab({ animals, allAnimals, face, focusId }) {
-  const { livestockHealthLogs, addLivestockHealthLog, deleteLivestockHealthLog } = useAppStore(s => ({
-    livestockHealthLogs:     s.livestockHealthLogs,
-    addLivestockHealthLog:   s.addLivestockHealthLog,
+// Scoped to the group on screen, with the whole farm one tap away (one vet trip
+// covers the buffalo and the dog). `focusId` is ?animal=: the tab opens on that
+// animal — its summary, then its visits.
+export default function HealthTab({ animals, allAnimals, face, focusId, onLogVisit, onOpen }) {
+  const { livestockHealthLogs, deleteLivestockHealthLog } = useAppStore(s => ({
+    livestockHealthLogs:      s.livestockHealthLogs,
     deleteLivestockHealthLog: s.deleteLivestockHealthLog,
   }))
-  const [showAdd, setShowAdd] = useState(false)
-  const [saving,  setSaving]  = useState(false)
-  const [filter,  setFilter]  = useState(focusId && animals.some(a => a.id === focusId) ? focusId : 'all')
-  const [wide,    setWide]    = useState(false)
+  const [filter, setFilter] = useState(focusId && animals.some(a => a.id === focusId) ? focusId : 'all')
+  const [wide,   setWide]   = useState(false)
 
   const inScope   = wide ? allAnimals.filter(isActive) : animals
   const scopeIds  = new Set(inScope.map(a => a.id))
@@ -245,39 +310,38 @@ export default function HealthTab({ animals, allAnimals, face, focusId }) {
     .filter(h => scopeIds.has(h.livestockId))
     .sort((x, y) => (x.date < y.date ? 1 : -1))
 
-  const checkups = pendingCheckups(inScope, livestockHealthLogs)
-  const logs     = filter === 'all' ? scopeLogs : scopeLogs.filter(h => h.livestockId === filter)
-  const unwell   = inScope.filter(a => a.healthStatus && a.healthStatus !== 'healthy').length
-  const due      = checkups.filter(isDue).length
+  const counts    = healthCounts(inScope, livestockHealthLogs)
+  const attention = attentionList(inScope, livestockHealthLogs)
+  const flagged   = new Set(attention.map(e => e.animal.id))
+  const others    = inScope.filter(a => !flagged.has(a.id))
+    .map(animal => ({ animal, summary: healthSummary(animal, livestockHealthLogs) }))
+  const focused   = filter !== 'all' ? inScope.find(a => a.id === filter) : null
+  const logs      = filter === 'all' ? scopeLogs : scopeLogs.filter(h => h.livestockId === filter)
 
   // Widening or narrowing invalidates a single-animal filter, so drop it.
   const setScope = v => { setWide(v); setFilter('all') }
-
-  async function confirmAdd(form) {
-    setSaving(true)
-    try { await addLivestockHealthLog(form); setShowAdd(false) }
-    catch (e) { alert('Save failed: ' + e.message) }
-    finally { setSaving(false) }
-  }
+  const logFor   = a => onLogVisit?.(a?.id, inScope)
 
   async function confirmDelete(id) {
     if (!confirm('Delete this visit record?')) return
     try { await deleteLivestockHealthLog(id) } catch (e) { alert(e.message) }
   }
 
+  const due = counts.overdue + counts.dueSoon
+
   return (
     <div className="space-y-3 pb-4">
       <StatGrid items={[
-        { label: 'Vet visits',   value: scopeLogs.length, color: '#8A9A5B' },
-        { label: 'Checkups due', value: due,    color: due    ? '#BA7517' : '#8A9A5B' },
-        { label: 'Not healthy',  value: unwell, color: unwell ? '#E24B4A' : '#8A9A5B' },
+        { label: 'Unwell',       value: counts.unwell,  color: counts.unwell  ? RED   : SAGE },
+        { label: 'Overdue',      value: counts.overdue, color: counts.overdue ? RED   : SAGE },
+        { label: 'Due in 14d',   value: counts.dueSoon, color: counts.dueSoon ? AMBER : SAGE },
       ]} />
 
-      <AddButton onClick={() => setShowAdd(true)}>Log a vet visit</AddButton>
+      <AddButton onClick={() => logFor(focused)}>Log a vet visit</AddButton>
 
-      {/* Scope — this page's animals, or every animal on the farm */}
+      {/* Scope — this group, or every animal on the farm */}
       <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--c-ghost)' }}>
-        {[[false, face.title], [true, 'All animals']].map(([v, label]) => (
+        {[[false, face.title], [true, 'All livestock']].map(([v, label]) => (
           <button key={label} onClick={() => setScope(v)}
             className="flex-1 py-1.5 rounded-lg text-[13px] font-semibold transition-all"
             style={wide === v
@@ -288,31 +352,64 @@ export default function HealthTab({ animals, allAnimals, face, focusId }) {
         ))}
       </div>
 
-      <DueList checkups={checkups} onPick={id => setFilter(id)} />
+      {focused ? (
+        <>
+          <SectionHead right={
+            <button onClick={() => setFilter('all')} className="flex items-center gap-1 text-[12px] font-semibold" style={{ color: 'var(--c-muted)' }}>
+              <X size={12} />Everyone
+            </button>
+          }>{animalLabel(focused)}</SectionHead>
+          <HealthSummary animal={focused} summary={healthSummary(focused, livestockHealthLogs)} onLog={() => logFor(focused)} />
+        </>
+      ) : inScope.length > 0 && (
+        <>
+          {attention.length > 0 ? (
+            <>
+              <SectionHead>Needs attention · {attention.length}</SectionHead>
+              <ListCard tint={due || counts.unwell ? AMBER : undefined}>
+                {attention.map(e => (
+                  <HealthRow key={e.animal.id} {...e} onOpen={onOpen} onLog={logFor} />
+                ))}
+              </ListCard>
+            </>
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl"
+              style={{ background: '#8A9A5B14', border: '1px solid #8A9A5B33' }}>
+              <CheckCircle2 size={15} style={{ color: SAGE }} />
+              <p className="text-[13px] font-semibold" style={{ color: SAGE }}>All well · no checkup due</p>
+            </div>
+          )}
 
-      {inScope.length > 0 && (
+          {others.length > 0 && (
+            <>
+              <SectionHead>{attention.length ? 'Everyone else' : (wide ? 'All livestock' : face.title)} · {others.length}</SectionHead>
+              <ListCard>
+                {others.map(e => (
+                  <HealthRow key={e.animal.id} {...e} onOpen={onOpen} onLog={logFor} />
+                ))}
+              </ListCard>
+            </>
+          )}
+        </>
+      )}
+
+      <SectionHead>Visit history · {logs.length}</SectionHead>
+      {inScope.length > 0 && !focused && scopeLogs.length > 0 && (
         <FilterSelect value={filter} onChange={setFilter} title="Animal"
-          options={[['all', wide ? 'All animals' : `All ${face.title.toLowerCase()}`], ...inScope.map(a => [a.id, animalLabel(a)])]} />
+          options={[['all', wide ? 'All livestock' : `All ${face.title.toLowerCase()}`], ...inScope.map(a => [a.id, animalLabel(a)])]} />
       )}
 
       {logs.length === 0 ? (
-        <div className="text-center py-10">
-          <Stethoscope size={28} style={{ color: 'var(--c-faint)' }} className="mx-auto mb-2" />
-          <p className="text-sm" style={{ color: 'var(--c-muted)' }}>
-            {filter === 'all' ? 'No vet visits recorded' : 'No visits for this animal'}
-          </p>
+        <div className="text-center py-8">
+          <Stethoscope size={26} style={{ color: 'var(--c-faint)' }} className="mx-auto mb-2" />
+          <p className="text-sm" style={{ color: 'var(--c-muted)' }}>No vet visits recorded</p>
         </div>
       ) : (
         logs.map(h => (
           <VisitRow key={h.id} log={h}
-            animalName={animalLabel(inScope.find(a => a.id === h.livestockId)) || 'Unknown animal'}
+            animalName={focused ? null : (animalLabel(inScope.find(a => a.id === h.livestockId)) || 'Unknown animal')}
             onDelete={() => confirmDelete(h.id)} />
         ))
-      )}
-
-      {showAdd && (
-        <AddHealthModal animals={inScope} preselect={filter !== 'all' ? filter : undefined}
-          onClose={() => setShowAdd(false)} onConfirm={confirmAdd} saving={saving} />
       )}
     </div>
   )

@@ -19,15 +19,18 @@ const TONES = {
   neutral: { background: 'var(--c-ghost)', borderColor: 'var(--c-border)', color: 'var(--c-sub)' },
 }
 
-/** The 44px tile on the left of a card: a photo when there is one, else an emoji.
+/** The tile on the left of a card: a photo when there is one, else an emoji.
+ *  44px by default; `size` (px) makes it bigger — registers whose items have
+ *  photos (livestock, resources, people) use 64–72 so the photo reads.
  *  Pass onClick to make it a button (photo pick / view). */
-export function CardThumb({ photoUrl, emoji, icon, tint, onClick, alt = '' }) {
+export function CardThumb({ photoUrl, emoji, icon, tint, onClick, alt = '', size = 44 }) {
   // `tint` paints the tile in a colour of its own (a crop's map colour, a
   // category's hue); `icon` is a lucide node drawn in that colour instead of an emoji.
+  const box = { width: size, height: size, borderRadius: size >= 60 ? 16 : 12 }
   const body = photoUrl
-    ? <img src={photoUrl} alt={alt} className="w-11 h-11 rounded-xl object-cover" />
-    : <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl"
-        style={{ background: tint ? `${tint}24` : 'var(--c-ghost)', color: tint || 'var(--c-sub)' }}>{icon || emoji}</div>
+    ? <img src={photoUrl} alt={alt} className="object-cover" style={box} />
+    : <div className="flex items-center justify-center"
+        style={{ ...box, fontSize: Math.round(size * 0.45), background: tint ? `${tint}24` : 'var(--c-ghost)', color: tint || 'var(--c-sub)' }}>{icon || emoji}</div>
   return onClick
     ? <button onClick={e => { e.stopPropagation(); onClick() }} className="shrink-0" aria-label="Photo">{body}</button>
     : <div className="shrink-0">{body}</div>

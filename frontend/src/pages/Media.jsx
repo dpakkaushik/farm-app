@@ -409,7 +409,7 @@ export default function Media() {
                       </span>
                       <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md backdrop-blur-sm"
                         style={{ background: actColor(item.activity).bg + 'cc', color: actColor(item.activity).text }}>
-                        {item.activity}
+                        {cap(item.activity || '')}
                       </span>
                     </div>
                     <p className="text-[11px] text-white/70">{fmtDate(item.date)}</p>
@@ -543,7 +543,7 @@ export default function Media() {
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {m.activity && (
                     <span className="text-xs font-semibold px-2.5 py-1 rounded-lg"
-                      style={{ background: actColor(m.activity).bg, color: actColor(m.activity).text }}>{m.activity}</span>
+                      style={{ background: actColor(m.activity).bg, color: actColor(m.activity).text }}>{cap(m.activity)}</span>
                   )}
                   {m.duration && <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/15 text-white/85">{m.duration}</span>}
                 </div>

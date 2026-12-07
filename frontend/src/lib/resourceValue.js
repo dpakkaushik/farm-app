@@ -60,6 +60,31 @@ export function itemValue(item, asOfIso) {
   return { cost, book: Math.round(cost * left) }
 }
 
+/**
+ * One machine or asset, for its detail page: the money and its age.
+ *   cost, book   — itemValue (both 0 once retired)
+ *   worn         — cost − book; `wornPct` of cost, whole %
+ *   ageYears     — since purchase, one decimal; null without a purchase date
+ *   life         — useful life in years; null when not set
+ *   usedPct      — age as % of life, capped at 100; null unless both known
+ *   leftYears    — life − age, never below 0; null unless both known
+ */
+export function assetDetail(item, asOfIso) {
+  const { cost, book } = itemValue(item, asOfIso)
+  const worn = Math.max(0, cost - book)
+  const age  = item?.purchaseDate ? yearsBetween(item.purchaseDate, asOfIso) : null
+  const life = num(item?.usefulLife) > 0 ? num(item.usefulLife) : null
+  const both = life !== null && age !== null
+  return {
+    cost, book, worn,
+    wornPct:   cost > 0 ? Math.round((worn / cost) * 100) : 0,
+    ageYears:  age === null ? null : Math.round(age * 10) / 10,
+    life,
+    usedPct:   both ? Math.min(100, Math.round((age / life) * 100)) : null,
+    leftYears: both ? Math.max(0, Math.round((life - age) * 10) / 10) : null,
+  }
+}
+
 /** A register (machinery or farm assets): { cost, book, inUse, retired } */
 export function registerValue(items = [], asOfIso) {
   let cost = 0, book = 0, inUse = 0, retired = 0

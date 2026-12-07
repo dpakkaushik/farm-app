@@ -13,7 +13,7 @@ import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachmen
 import { CAT_EMOJI } from './assets/vocab'
 import { fmtINR as fmt, humanise } from './assets/assetFacts'
 import StatGrid from '../components/StatGrid'
-import { registerFacts } from '../lib/resourceLogs'
+import { registerFacts, fuelRows, machineUsage } from '../lib/resourceLogs'
 import { localIsoDate } from '../lib/harvestWindow'
 import AssetCard  from './assets/AssetCard'
 import AssetSheet from './assets/AssetSheet'
@@ -21,7 +21,8 @@ import useBackClose from '../hooks/useBackClose'
 import SelectField from '../components/SelectField'
 import FormSheet from '../components/FormSheet'
 
-const TODAY = new Date().toISOString().slice(0, 10)
+// LOCAL date parts — toISOString() is yesterday on an Indian evening.
+const TODAY = localIsoDate()
 // Exported: the purchase-bill screen offers the same vocabularies when a bill
 // line turns out to be a machine or an asset rather than stock.
 export const MACHINE_TYPES = ['tractor','implement','generator','engine','sprayer','water_motor','trailer','grass_cutter','wood_cutter','vehicle','other']
@@ -110,7 +111,9 @@ function SegPicker({ value, options, onChange, danger }) {
 // ── Edit Machinery Modal ──────────────────────────────────────────────────────
 function EditMachineryModal({ item, onClose, onSave, saving }) {
   const [f, setF] = useState({
-    name: item.name || '', type: item.type || 'tractor', make: item.make || '',
+    // model rides along: updateMachinery writes it, so a form without it
+    // blanked a machine's model on every save.
+    name: item.name || '', type: item.type || 'tractor', make: item.make || '', model: item.model || '',
     quantity: item.quantity || 1, requiresDiesel: item.requiresDiesel || false,
     status: item.status || 'in_use', purchaseDate: item.purchaseDate || '',
     purchasePrice: item.purchasePrice || '', notes: item.notes || '',
@@ -133,20 +136,20 @@ function EditMachineryModal({ item, onClose, onSave, saving }) {
       </div>
       <div className="grid grid-cols-2 gap-3">
         <FRow label="Make / Brand"><input className={inp} placeholder="e.g. John Deere" value={f.make} onChange={e => u('make', e.target.value)} /></FRow>
-        <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
+        <FRow label="Model"><input className={inp} placeholder="e.g. 575 DI" value={f.model} onChange={e => u('model', e.target.value)} /></FRow>
       </div>
       <div className="grid grid-cols-2 gap-3">
+        <FRow label="Quantity"><input type="number" className={inp} min="1" value={f.quantity} onChange={e => u('quantity', e.target.value)} /></FRow>
         <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
-        <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       </div>
+      <FRow label="Purchase Price (₹)"><input type="number" className={inp} placeholder="0" value={f.purchasePrice} onChange={e => u('purchasePrice', e.target.value)} /></FRow>
       <label className="flex items-center gap-2 cursor-pointer py-1">
         <input type="checkbox" checked={f.requiresDiesel} onChange={e => u('requiresDiesel', e.target.checked)} className="w-4 h-4 accent-[#8A9A5B]" />
         <span className="text-sm" style={{ color: 'var(--c-text)' }}>⛽ Requires diesel</span>
       </label>
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
-      <button onClick={() => onSave(f)} disabled={saving || !f.name}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50" style={{ background: '#8A9A5B' }}>
-        {saving ? 'Saving…' : 'Save Changes'}
+      <button onClick={() => onSave(f)} disabled={saving || !f.name} className="w-full btn-primary">
+        {saving ? 'Saving…' : 'Save'}
       </button>
     </Modal>
   )
@@ -181,9 +184,8 @@ function EditFarmAssetModal({ item, onClose, onSave, saving }) {
       </div>
       <FRow label="Purchase Date"><input type="date" className={inp} value={f.purchaseDate} onChange={e => u('purchaseDate', e.target.value)} /></FRow>
       <FRow label="Notes"><input className={inp} placeholder="Optional" value={f.notes} onChange={e => u('notes', e.target.value)} /></FRow>
-      <button onClick={() => onSave(f)} disabled={saving || !f.name}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50" style={{ background: '#8A9A5B' }}>
-        {saving ? 'Saving…' : 'Save Changes'}
+      <button onClick={() => onSave(f)} disabled={saving || !f.name} className="w-full btn-primary">
+        {saving ? 'Saving…' : 'Save'}
       </button>
     </Modal>
   )
@@ -283,7 +285,7 @@ function AddFarmAssetModal({ onClose, onConfirm, saving, vendors, moneyFields })
 // One component for machinery and farm assets: filter chips by kind, Add, and a
 // column of glance-cards. Everything else about an item lives in the sheet the
 // card opens — the register is for finding a thing, not reading its file.
-function RegisterTab({ items, kind, stats, onOpen, onAdd, onIssueDiesel }) {
+function RegisterTab({ items, kind, stats, onOpen, onPhoto, onAdd, onIssueDiesel }) {
   const [filter, setFilter] = useState('all')
   const [quick,  setQuick]  = useState('all')
   const [query,  setQuery]  = useState('')
@@ -306,7 +308,7 @@ function RegisterTab({ items, kind, stats, onOpen, onAdd, onIssueDiesel }) {
             options={[['all', 'All types'], ...kinds.map(k => [k, label(k)])]} />
         </QuickFilters>
         {list.map(item => (
-          <AssetCard key={item.id} item={item} kind={kind} onOpen={onOpen} onIssueDiesel={onIssueDiesel} />
+          <AssetCard key={item.id} item={item} kind={kind} onOpen={onOpen} onPhoto={onPhoto} onIssueDiesel={onIssueDiesel} />
         ))}
         {list.length === 0 && (
           <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>
@@ -332,7 +334,7 @@ export default function Assets({ kind = 'machinery' }) {
     disposeMachinery, disposeFarmAsset,
     addMachinery, addFarmAsset,
     updateMachinery, updateFarmAsset,
-    updateAssetPhoto,
+    updateAssetPhoto, activities,
   } = useAppStore()
 
   const navigate = useNavigate()
@@ -367,7 +369,43 @@ export default function Assets({ kind = 'machinery' }) {
     return () => { alive = false }
   }, [])
 
+  // A machine's fuel, fetched when its page opens: the store's issues do not
+  // carry the machine, and diesel_logs is not loaded at all. Jobs come from the
+  // store's activities (ploughing records its tractor). lib/resourceLogs.
+  const [fuel, setFuel] = useState(null)   // null while loading
+  const openMachineId = selected?.kind === 'machinery' ? selected.id : null
+  useEffect(() => {
+    if (!openMachineId) return
+    let alive = true
+    setFuel(null)
+    ;(async () => {
+      const [iss, dsl] = await Promise.all([
+        supabase.from('inventory_issues')
+          .select('id, issue_date, quantity, total_cost, unit_cost_at_issue, cost_per_unit, purpose, plots(name), inventory_items(name, unit)')
+          .eq('machinery_id', openMachineId).order('issue_date', { ascending: false }).limit(200),
+        supabase.from('diesel_logs')
+          .select('id, fill_date, quantity_litres, cost_per_litre, total_cost, purpose, plots(name)')
+          .eq('machinery_id', openMachineId).order('fill_date', { ascending: false }).limit(200),
+      ])
+      if (alive) setFuel(fuelRows(iss.error ? [] : iss.data, dsl.error ? [] : dsl.data))
+    })().catch(() => { if (alive) setFuel([]) })
+    return () => { alive = false }
+  }, [openMachineId])
+  const usage = openMachineId && fuel
+    ? machineUsage({ fuel, activities, machineId: openMachineId })
+    : null
+
   const showToast = (msg, type = 'success') => { setToast({ msg, type }); setTimeout(() => setToast(null), 3000) }
+
+  // One tap on the detail page's status switch. The whole record goes back, as
+  // Edit sends it, so nothing else on the row changes.
+  const changeStatus = async (item, status) => {
+    try {
+      if (selected?.kind === 'machinery') await updateMachinery(item.id, { ...item, status })
+      else                                await updateFarmAsset(item.id, { ...item, status })
+      showToast(`${item.name} · ${humanise(status)}`)
+    } catch (e) { showToast('Failed: ' + e.message, 'error') }
+  }
 
   // A photo that exists opens in the viewer (which carries Change and Remove).
   // Only an empty slot jumps straight to the picker.
@@ -501,15 +539,18 @@ export default function Assets({ kind = 'machinery' }) {
           ]} />
         }
         onOpen={item => setSelected({ kind: isMachinery ? 'machinery' : 'asset', id: item.id })}
+        onPhoto={item => handlePhotoClick(isMachinery ? 'machinery_master' : 'farm_assets', item)}
         onAdd={() => setAddModal(isMachinery ? 'machinery' : 'asset')}
         onIssueDiesel={issueDiesel} />
 
       {selectedItem && (
         <AssetSheet item={selectedItem} kind={selected.kind}
           vendorName={vendors.find(v => v.id === selectedItem.vendorId)?.name}
+          usage={usage}
           onClose={() => setSelected(null)}
           onEdit={item => setEditModal({ kind: selected.kind, item })}
           onPhoto={item => handlePhotoClick(selectedTable, item)}
+          onStatus={changeStatus}
           onDispose={item => setDispose({ item, kind: selected.kind })}
           onIssueDiesel={issueDiesel} />
       )}

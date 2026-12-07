@@ -7,7 +7,7 @@
 // here, never in a component. Dates are ISO strings compared lexically; "today"
 // is always passed in (built from LOCAL parts by the caller), never read here.
 
-import { stockSummary, registerValue } from './resourceValue'
+import { stockSummary, registerValue, shelfValue } from './resourceValue'
 
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const pad = n => String(n).padStart(2, '0')
@@ -191,6 +191,156 @@ export function logTotals(rows = [], field) {
     total: Math.round(rows.reduce((t, r) => t + num(r.totalCost), 0)),
     count: rows.length,
     distinct,
+  }
+}
+
+// ── Detail pages ────────────────────────────────────────────────────────────
+// Owner, 7 Dec: "better detail page for the cards". What an inventory item's
+// page and a machine's page print, computed here and nowhere else.
+
+const newestFirst = (a, b) =>
+  String(b.date || '').localeCompare(String(a.date || ''))
+  || String(b.entryDate || '').localeCompare(String(a.entryDate || ''))
+
+/**
+ * Where a shelf stands against its minimum, for the stock bar.
+ *   state   — 'out' (zero or below) · 'low' (under a set minimum) · 'ok'
+ *   pct     — stock as % of the bar; the bar runs to max(stock, 2 × min, 1)
+ *   minPct  — where the minimum's tick sits on that bar; null with no minimum
+ */
+export function stockLevel(item) {
+  const stock = num(item?.currentStock)
+  const min   = Math.max(0, num(item?.minThreshold))
+  const state = stock <= 0 ? 'out' : (min > 0 && stock < min ? 'low' : 'ok')
+  const scale = Math.max(stock, min * 2, 1)
+  return {
+    stock, min, state,
+    pct:    Math.round((Math.max(0, stock) / scale) * 100),
+    minPct: min > 0 ? Math.round((min / scale) * 100) : null,
+  }
+}
+
+/**
+ * Everything an inventory item's detail page shows, from the store's rows.
+ *   level      — stockLevel
+ *   value      — stock × weighted-average cost (shelfValue), whole rupees
+ *   avgCost    — the weighted-average cost per unit the shelf carries
+ *   bought     — { qty, cost, count, avgPaid } over every purchase line
+ *   used       — { qty, cost, count } over every issue
+ *   lastPaid   — the newest purchase's unit price; null when never bought
+ *   byPlot     — issues summed per plot, most quantity first; `share` is that
+ *                plot's % of the quantity issued. Unplotted issues group under
+ *                their stage label ('Farm-wide', 'Preparation').
+ *   vendors    — purchases summed per vendor, most money first
+ *   purchases  — the newest `limit` purchase lines
+ *   issues     — the newest `limit` issues, each with `plotName`
+ */
+export function itemDetail(item, purchases = [], issues = [], plots = [], limit = 5) {
+  const id = item?.id
+  const plotById = new Map(plots.map(p => [p.id, p]))
+  const mine  = purchases.filter(p => p.itemId === id).sort(newestFirst)
+  const used  = issues.filter(i => i.itemId === id)
+    .map(i => ({ ...i, plotName: plotById.get(i.plotId)?.name || i.plotLabel || '—' }))
+    .sort(newestFirst)
+
+  const boughtQty  = mine.reduce((t, p) => t + num(p.qty), 0)
+  const boughtCost = mine.reduce((t, p) => t + num(p.totalCost), 0)
+  const usedQty    = used.reduce((t, i) => t + num(i.qty), 0)
+  const usedCost   = used.reduce((t, i) => t + num(i.totalCost), 0)
+
+  const plotMap = new Map()
+  for (const i of used) {
+    const key = i.plotId || `stage:${i.plotName}`
+    const g = plotMap.get(key) || { key, name: i.plotName, qty: 0, cost: 0, count: 0 }
+    g.qty += num(i.qty); g.cost += num(i.totalCost); g.count++
+    plotMap.set(key, g)
+  }
+  const byPlot = [...plotMap.values()]
+    .map(g => ({ ...g, qty: Math.round(g.qty * 100) / 100, cost: Math.round(g.cost),
+                 share: usedQty > 0 ? Math.round((g.qty / usedQty) * 100) : 0 }))
+    .sort((a, b) => b.qty - a.qty || b.cost - a.cost)
+
+  const vMap = new Map()
+  for (const p of mine) {
+    const name = p.vendor || '—'
+    const g = vMap.get(name) || { name, qty: 0, cost: 0, count: 0 }
+    g.qty += num(p.qty); g.cost += num(p.totalCost); g.count++
+    vMap.set(name, g)
+  }
+  const vendors = [...vMap.values()]
+    .map(g => ({ ...g, cost: Math.round(g.cost) }))
+    .sort((a, b) => b.cost - a.cost)
+
+  return {
+    level:   stockLevel(item),
+    value:   Math.round(shelfValue(item)),
+    avgCost: num(item?.costPerUnit),
+    bought:  { qty: Math.round(boughtQty * 100) / 100, cost: Math.round(boughtCost), count: mine.length,
+               avgPaid: boughtQty > 0 ? Math.round((boughtCost / boughtQty) * 100) / 100 : null },
+    used:    { qty: Math.round(usedQty * 100) / 100, cost: Math.round(usedCost), count: used.length },
+    lastPaid: mine.length ? num(mine[0].unitPrice) : null,
+    byPlot, vendors,
+    purchases: mine.slice(0, limit),
+    issues:    used.slice(0, limit),
+  }
+}
+
+/**
+ * A machine's fuel, from the two places it is recorded: inventory issues tagged
+ * with the machine (the Issue form's "Machine" field) and the older diesel_logs
+ * table. Raw Supabase rows in, one shape out:
+ *   { id, date, qty, unit, cost, item, plot, purpose }
+ */
+export function fuelRows(issueRows = [], dieselRows = []) {
+  const a = (issueRows || []).map(r => {
+    const qty = num(r.quantity)
+    return {
+      id: `i:${r.id}`, date: r.issue_date, qty,
+      unit: r.inventory_items?.unit || 'ltr',
+      cost: num(r.total_cost) || qty * num(r.unit_cost_at_issue || r.cost_per_unit),
+      item: r.inventory_items?.name || 'Diesel',
+      plot: r.plots?.name || '', purpose: r.purpose || '',
+    }
+  })
+  const b = (dieselRows || []).map(r => {
+    const qty = num(r.quantity_litres)
+    return {
+      id: `d:${r.id}`, date: r.fill_date, qty, unit: 'ltr',
+      cost: num(r.total_cost) || qty * num(r.cost_per_litre),
+      item: 'Diesel', plot: r.plots?.name || '', purpose: r.purpose || '',
+    }
+  })
+  return [...a, ...b]
+}
+
+/**
+ * A machine's history for its detail page: fuel (fuelRows) and the jobs it
+ * did (activities carrying its machineryId — ploughing records the tractor).
+ *   fuelQty, fuelUnit, fuelCost, fills — fuel totals
+ *   jobs   — activities it worked
+ *   last   — the newest date in either
+ *   rows   — both merged, newest first, at most `limit`;
+ *            fuel rows have kind 'fuel', jobs kind 'job' with `title`
+ *   total  — how many rows there are before the limit
+ */
+export function machineUsage({ fuel = [], activities = [], machineId, limit = 8 } = {}) {
+  const jobs = (activities || []).filter(a => machineId && a.machineryId === machineId)
+    .map(a => ({
+      id: `a:${a.id}`, kind: 'job', date: a.date, plot: a.plotLabel || '',
+      title: String(a.type || 'work').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()),
+      purpose: a.notes || '',
+    }))
+  const fills = fuel.map(f => ({ ...f, kind: 'fuel' }))
+  const all = [...fills, ...jobs].sort(newestFirst)
+  return {
+    fuelQty:  Math.round(fills.reduce((t, f) => t + num(f.qty), 0) * 100) / 100,
+    fuelUnit: fills[0]?.unit || 'ltr',
+    fuelCost: Math.round(fills.reduce((t, f) => t + num(f.cost), 0)),
+    fills:    fills.length,
+    jobs:     jobs.length,
+    last:     all[0]?.date || null,
+    rows:     all.slice(0, limit),
+    total:    all.length,
   }
 }
 

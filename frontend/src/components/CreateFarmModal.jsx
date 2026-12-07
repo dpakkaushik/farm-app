@@ -44,7 +44,7 @@ export default function CreateFarmModal({ onClose }) {
       // Plots are the next thing a new farm needs, and the plot picker opens on
       // the centre just chosen — so this hands straight over instead of dropping
       // the user on an empty map.
-      navigate('/field?panel=master:plots')
+      navigate('/admin?tab=Plots')
     } catch (err) {
       setError(err.message || 'Failed to create farm')
     } finally {

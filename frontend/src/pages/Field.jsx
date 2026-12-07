@@ -10,7 +10,7 @@ import useWeather from '../hooks/useWeather'
 import useBackClose from '../hooks/useBackClose'
 import { weatherEmoji } from '../lib/weather'
 import { cycleClock } from '../lib/harvestWindow'
-import { cropGroups, farmTotals, divideGroups, treesOnPlot, treePosition, TREE_SIDES } from '../lib/fieldSummary'
+import { cropGroups, farmTotals, divideGroups, treesOnPlot, treePosition, TREE_SIDES, farmAreaLabel } from '../lib/fieldSummary'
 import { treeEmoji } from '../lib/treeIcon'
 import { scaleBar } from '../lib/plotThumb'
 import WeatherSheet from '../components/WeatherSheet'
@@ -158,7 +158,7 @@ export default function Field() {
   const [centreLat, setCentreLat]               = useState(null)   // for our own scale bar
   const [keyOpen, setKeyOpen]                   = useState(false)  // the bottom-left map key
   // Shared with the Today header — one fetch, one set of code→emoji maps.
-  const { current: weather, daily: forecast, hourly } = useWeather()
+  const { current: weather, daily: forecast, hourly, lat: wxLat, lon: wxLon } = useWeather(activeFarm?.map_state?.center)
   const [weatherOpen, setWeatherOpen] = useState(false)
   const [cropPanelOpen,   setCropPanelOpen]   = useState(false)
 
@@ -576,7 +576,7 @@ export default function Field() {
   // tap, not three. Only admins can write plots, so only they see it.
   const canAddPlot = isAdmin(activeFarm?.role)
   // Opens Masters → Plots INSIDE the drawer, step 1 already open (12th round).
-  const goAddPlot  = () => navigate({ search: '?panel=master:plots&new=1' })
+  const goAddPlot  = () => navigate('/admin?tab=Plots&new=1')
 
   return (
     <div className="relative w-full h-full">
@@ -618,9 +618,10 @@ export default function Field() {
         <div className="map-glass rounded-2xl flex items-center gap-1 pl-3.5 pr-1.5 py-1.5">
           <div className="min-w-0 pr-1">
             <p className="text-[15px] font-bold text-white truncate leading-tight">{activeFarm?.farm_name || activeFarm?.name || 'Farm'}</p>
-            <p className="text-[12px] text-white/65 truncate leading-tight mt-0.5">
-              {useAuthStore.getState().profile?.full_name?.split(' ')[0] || 'You'}
-              {activeFarm?.total_acres ? ` · ${activeFarm.total_acres} ac` : ''}
+            {/* Area spelled out, from the farm's own figure, else its plots'
+                (owner, 7 Dec: "area written properly … name can be removed"). */}
+            <p className="text-[12px] text-white/75 truncate leading-tight mt-0.5 tabular-nums">
+              {farmAreaLabel(activeFarm?.total_acres, plots)}
               {todayWorkers > 0 ? ` · ${todayWorkers} at work` : ''}
             </p>
           </div>
@@ -765,7 +766,8 @@ export default function Field() {
         trees={treeTotals} scale={scaleBar(centreLat, currentZoom, 64)} />
       {weatherOpen && (
         <WeatherSheet current={weather} daily={forecast} hourly={hourly}
-          place={activeFarm?.farm_location || activeFarm?.farm_name} onClose={() => setWeatherOpen(false)} />
+          farmName={activeFarm?.farm_name} typedPlace={activeFarm?.farm_location} lat={wxLat} lon={wxLon}
+          onClose={() => setWeatherOpen(false)} />
       )}
 
       {selectedPlot && (

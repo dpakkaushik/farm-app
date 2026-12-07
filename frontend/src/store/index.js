@@ -1921,7 +1921,7 @@ const useAppStore = create((set, get) => ({
     }
     const { error } = await supabase.from('machinery_master').update(payload).eq('id', id)
     if (error) throw error
-    set(s => ({ machineryMaster: s.machineryMaster.map(m => m.id === id ? { ...m, name: payload.name, type: payload.machinery_type, make: payload.make, quantity: payload.quantity, requiresDiesel: payload.requires_diesel, status: payload.status, purchaseDate: payload.purchase_date, purchasePrice: payload.purchase_price, notes: payload.notes } : m) }))
+    set(s => ({ machineryMaster: s.machineryMaster.map(m => m.id === id ? { ...m, name: payload.name, type: payload.machinery_type, make: payload.make, model: payload.model, quantity: payload.quantity, requiresDiesel: payload.requires_diesel, status: payload.status, purchaseDate: payload.purchase_date, purchasePrice: payload.purchase_price, notes: payload.notes } : m) }))
   },
 
   updateFarmAsset: async (id, data) => {

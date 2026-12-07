@@ -14,8 +14,6 @@ import CreateFarmModal from './CreateFarmModal'
 import { AboutContent } from './AboutModal'
 import SetupChecklist from './SetupChecklist'
 import Profile from '../pages/Profile'
-import { MasterBody } from '../pages/Admin'
-import { adminTabFor } from '../lib/adminSections'
 import useBackClose from '../hooks/useBackClose'
 
 // ── The profile drawer, reimagined (owner, 7 Dec) ────────────────────────────
@@ -45,10 +43,11 @@ const WORK_ITEMS = [
 ]
 
 // Masters is ALL of farm setup (owner, 7 Dec: "teams and roles, opening balances
-// also in masters … divide the sections into right parts"). Since the 11th round
-// it is not a long dropdown any more but a PANEL of its own ("masters options
-// open and placed differently in the left panel"): four coloured sections, a
-// grid of icon tiles in each. A tile with `panel`/`action` opens in place.
+// also in masters … divide the sections into right parts"). Since the 12th
+// round's correction the tiles sit ON the drawer's root — "just needed option
+// visible on the outside of the left panel" — one compact grid, each section in
+// its own colour. A `group` tile opens its master PAGE (/admin/<slug>); `panel`
+// and `action` tiles open in place.
 const MASTER_SECTIONS = [
   { title: 'Land & crops', color: '#8A9A5B', items: [
     { group: 'plots',     label: 'Plots',     Icon: LandPlot  },
@@ -70,36 +69,27 @@ const MASTER_SECTIONS = [
   ] },
 ]
 
-function MastersPanel({ current, onPage, onPanel, onOpening }) {
+function MasterTiles({ current, onPage, onPanel, onOpening }) {
+  const tiles = MASTER_SECTIONS.flatMap(sec => sec.items.map(it => ({ ...it, color: sec.color })))
   return (
-    <div className="space-y-5">
-      {MASTER_SECTIONS.map(sec => (
-        <div key={sec.title}>
-          <p className="flex items-center gap-2 px-1 pb-2 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--c-muted)' }}>
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: sec.color }} />{sec.title}
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {sec.items.map(it => {
-              const on = it.group && current === it.group
-              const act = it.group ? () => onPage(it.group) : it.panel ? () => onPanel(it.panel) : onOpening
-              return (
-                <button key={it.label} onClick={act}
-                  className="relative rounded-2xl border px-1.5 pt-3 pb-2.5 flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
-                  style={{ background: on ? `${sec.color}1F` : 'var(--c-card)', borderColor: on ? sec.color : 'var(--c-border)' }}>
-                  <span className="w-10 h-10 rounded-xl flex items-center justify-center"
-                    style={{ background: `${sec.color}24`, color: sec.color }}>
-                    <it.Icon size={20} strokeWidth={2} />
-                  </span>
-                  <span className="text-[12px] font-semibold text-center leading-tight" style={{ color: on ? sec.color : 'var(--c-text)' }}>
-                    {it.label}
-                  </span>
-                  {!it.group && <ChevronRight size={12} className="absolute top-2 right-2" style={{ color: 'var(--c-faint)' }} />}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ))}
+    <div className="grid grid-cols-4 gap-1.5 px-3">
+      {tiles.map(it => {
+        const on = it.group && current === it.group
+        const act = it.group ? () => onPage(it.group) : it.panel ? () => onPanel(it.panel) : onOpening
+        return (
+          <button key={it.label} onClick={act}
+            className="rounded-xl px-0.5 pt-2 pb-1.5 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+            style={{ background: on ? `${it.color}1F` : 'transparent' }}>
+            <span className="w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{ background: `${it.color}24`, color: it.color }}>
+              <it.Icon size={18} strokeWidth={2} />
+            </span>
+            <span className="text-[10.5px] font-semibold text-center leading-tight" style={{ color: on ? it.color : 'var(--c-sub)' }}>
+              {it.label}
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -112,13 +102,8 @@ const VIEWER_PATHS = new Set(['/harvest'])
 // the drawer mounts a sheet-only copy so Opening balances opens in place.
 const CHECKLIST_PAGES = new Set(['/field'])
 
-const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'Help & Support', masters: 'Masters' }
-// A master opens INSIDE the drawer as 'master:<slug>' (12th round: "master open
-// inside the left panel only not a separate page"); its back returns to Masters.
-const isMasterPanel = p => typeof p === 'string' && p.startsWith('master:')
-const panelTitle = p => isMasterPanel(p)
-  ? (p === 'master:team' ? 'Team & Roles' : adminTabFor(p.slice(7)))
-  : PANEL_TITLES[p]
+const PANEL_TITLES = { profile: 'Your profile', team: 'Team & Roles', about: 'Help & Support' }
+const panelTitle = p => PANEL_TITLES[p]
 
 // One line per row — the label is the door (owner, 7 Dec: "reduce text").
 // The current page wears a soft sage pill. A row that opens a panel ends in ›.
@@ -177,8 +162,6 @@ export default function ProfileMenu() {
   // is the one a back gesture reaches first.
   useBackClose(close, open)
   useBackClose(() => setPanel(null), open && !!panel)
-  // Newer than the panel trap, so a back inside a master lands on Masters.
-  useBackClose(() => setPanel('masters'), open && isMasterPanel(panel))
 
   // Any route change made from inside the drawer (a master's "New cycle" →
   // Harvest) closes it; the drawer is not a place to watch a page change under.
@@ -210,7 +193,7 @@ export default function ProfileMenu() {
     navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
     // 'farm' has no panel any more — it opens the drawer on the farm list.
     if (want === 'farm') { setOpen(true); setFarmsOpen(true); return }
-    if (!panelTitle(want) || ((want === 'team' || want === 'masters' || isMasterPanel(want)) && !admin)) return
+    if (!panelTitle(want) || (want === 'team' && !admin)) return
     setOpen(true); setPanel(want)
   }, [location.search])
   const go = (path) => { navigate(path); close() }
@@ -296,7 +279,7 @@ export default function ProfileMenu() {
           /* ── PANEL ─────────────────────────────────────────────────────── */
           <>
             <div className="shrink-0 flex items-center gap-1 px-2 pt-3 pb-2 border-b" style={{ borderColor: 'var(--c-border)' }}>
-              <button onClick={() => setPanel(isMasterPanel(panel) ? 'masters' : null)} aria-label="Back"
+              <button onClick={() => setPanel(null)} aria-label="Back"
                 className="w-9 h-9 flex items-center justify-center rounded-full" style={{ color: 'var(--c-sub)' }}>
                 <ChevronLeft size={20} />
               </button>
@@ -312,18 +295,7 @@ export default function ProfileMenu() {
               {panel === 'profile' && <Profile embedded />}
               {panel === 'team' && <TeamRoles />}
               {panel === 'about' && <AboutContent />}
-              {panel === 'master:team' && <TeamRoles />}
-              {isMasterPanel(panel) && panel !== 'master:team' && (
-                <div className="-mx-4 -mt-3"><MasterBody tab={adminTabFor(panel.slice(7))} /></div>
-              )}
-              {panel === 'masters' && (
-                <MastersPanel
-                  current={location.pathname.startsWith('/admin/') ? location.pathname.slice(7)
-                    : location.pathname === '/admin' ? (new URLSearchParams(location.search).get('tab') || 'crops').toLowerCase() : null}
-                  onPage={g => setPanel(`master:${g}`)}
-                  onPanel={p => setPanel(`master:${p}`)}
-                  onOpening={openOpening} />
-              )}
+
             </div>
           </>
         ) : (
@@ -415,9 +387,13 @@ export default function ProfileMenu() {
 
               {admin && (
                 <>
-                  <SectionLabel>Farm setup</SectionLabel>
-                  <Row icon={Database} label="Masters" onClick={() => setPanel('masters')}
-                    active={onPath('/admin') || location.pathname === '/go-live'} trailing={<Opens />} />
+                  <SectionLabel>Masters</SectionLabel>
+                  <MasterTiles
+                    current={location.pathname.startsWith('/admin/') ? location.pathname.slice(7)
+                      : location.pathname === '/admin' ? (new URLSearchParams(location.search).get('tab') || 'crops').toLowerCase() : null}
+                    onPage={g => go(`/admin/${g}`)}
+                    onPanel={p => setPanel(p)}
+                    onOpening={openOpening} />
                   {profile?.is_super_admin && (
                     <Row icon={Shield} label="Super admin"
                       onClick={() => go('/super-admin')} active={location.pathname === '/super-admin'} />

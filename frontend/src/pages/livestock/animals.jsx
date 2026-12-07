@@ -2,44 +2,49 @@
 //
 // A flock is a number you add to and take from. An animal is a name with a price
 // against it. A pet is a name with only a running cost. Same card shape for all
-// three (components/RegisterCard — the one Resources and Trees use too, owner
-// 7 Dec: "fix their cards as well … make them similar"); what differs is only
-// the figure on the right.
+// three (components/RegisterCard — the one Resources and Trees use too); what
+// differs is only the figure on the right.
 //
-// Health is NOT on the card any more. It has one home on every page — the
-// Health tab — and the card's Health button opens that tab on this animal.
+// The card is short on purpose: a big photo, the name, what it is, what is wrong
+// with it, and one quick act (Log visit; a flock also Add / Remove). Tapping the
+// card opens its detail page (./detail.jsx), which carries the rest — health
+// history, facts, money, count history, Off farm.
 import React, { useState } from 'react'
-import { Plus, Minus, ChevronDown, ChevronUp, Archive, Stethoscope } from 'lucide-react'
+import { Plus, Minus, ChevronDown, ChevronUp, Stethoscope } from 'lucide-react'
 import AddButton from '../../components/AddButton'
 import SummaryBox from '../../components/SummaryBox'
 import QuickFilters from '../../components/QuickFilters'
 import { livestockQuick, applyQuick, matchesQuery } from '../../lib/quickFilters'
-import RegisterCard, { CardThumb, CardChip } from '../../components/RegisterCard'
+import { healthSummary } from '../../lib/livestockHealth'
+import RegisterCard, { CardThumb } from '../../components/RegisterCard'
 import { useAppStore } from '../../store'
-import { pendingCheckups, isDue } from './health'
+import { HealthChips } from './health'
 import {
-  HEALTH_STYLE, STATUS_STYLE, speciesEmoji, costToDate, fmt, Pill,
+  STATUS_STYLE, speciesEmoji, costToDate, fmt, Pill,
 } from './ui'
 
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
+const THUMB = 68
 
-export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, onCount, onPhoto, onAdd, onClose, onHealth }) {
+export default function AnimalsTab({ animals, closed, face, onEdit, onCount, onPhoto, onAdd, onOpen, onLogVisit }) {
   const { farmExpenses, livestockHealthLogs } = useAppStore(s => ({
     farmExpenses:        s.farmExpenses,
     livestockHealthLogs: s.livestockHealthLogs,
   }))
-  const [openCounts,   setOpenCounts]   = useState(null)
   const [showInactive, setShowInactive] = useState(false)
 
   const isPets  = face.key === 'pets'
   const isBirds = face.key === 'birds'
 
-  const checkups = pendingCheckups(animals, livestockHealthLogs)
-  const dueBy    = new Map(checkups.filter(isDue).map(c => [c.animal.id, c]))
+  const summaries = new Map(animals.map(l => [l.id, healthSummary(l, livestockHealthLogs)]))
+  const dueIds    = new Set(animals.filter(l => {
+    const c = summaries.get(l.id).checkup
+    return c === 'overdue' || c === 'due'
+  }).map(l => l.id))
 
   const [quick, setQuick] = useState('all')
   const [query, setQuery] = useState('')
-  const quickDefs = livestockQuick(new Set(dueBy.keys()))
+  const quickDefs = livestockQuick(dueIds)
   const searched  = animals.filter(l => matchesQuery(l, query, ['name', 'tagId', 'breed', 'species']))
   const shown     = applyQuick(searched, quickDefs, quick)
 
@@ -61,27 +66,14 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
              meta: [{ value: `${n} head` }] }
   })()
 
-  const healthChips = l => {
-    const h   = HEALTH_STYLE[l.healthStatus] || HEALTH_STYLE.healthy
-    const due = dueBy.get(l.id)
-    return (
-      <>
-        <CardChip color={h.color}>{h.label}</CardChip>
-        {due && (
-          <CardChip color={due.days < 0 ? '#E24B4A' : '#BA7517'}>
-            {due.days < 0 ? `${Math.abs(due.days)}d overdue` : `checkup in ${due.days}d`}
-          </CardChip>
-        )}
-      </>
-    )
-  }
-
-  // "Close" was accounting language for four different events — sold, rehomed,
-  // died, culled. What they share is that the animal is no longer on the farm.
-  const health  = l => ({ label: 'Health',   icon: <Stethoscope size={12} />, onClick: () => onHealth(l) })
-  const offFarm = l => ({ label: 'Off farm', icon: <Archive size={12} />, tone: 'danger', onClick: () => onClose(l) })
-  const thumb   = l => <CardThumb photoUrl={l.photoUrl} emoji={speciesEmoji(l)} alt={l.name}
+  const chips   = l => <HealthChips summary={summaries.get(l.id)} />
+  const logVisit = l => ({ label: 'Log visit', icon: <Stethoscope size={12} />, onClick: () => onLogVisit(l) })
+  const thumb   = l => <CardThumb photoUrl={l.photoUrl} emoji={speciesEmoji(l)} alt={l.name} size={THUMB}
                           onClick={() => onPhoto('livestock_master', l)} />
+  const borderFor = l => {
+    const s = summaries.get(l.id)
+    return s.unwell || s.checkup === 'overdue' ? '#E24B4A55' : s.checkup === 'due' ? '#BA751755' : undefined
+  }
 
   const individualCard = l => {
     const cost = isPets ? costToDate(l, farmExpenses) : 0
@@ -90,61 +82,48 @@ export default function AnimalsTab({ animals, closed, countLogs, face, onEdit, o
         thumb={thumb(l)}
         title={l.name || l.tagId}
         onEdit={() => onEdit(l)}
+        onClick={() => onOpen(l)}
+        borderColor={borderFor(l)}
         subline={[cap(l.species || 'Buffalo'), l.breed, cap(l.gender)].filter(Boolean).join(' · ')}
-        chips={healthChips(l)}
+        chips={chips(l)}
         figure={isPets
           ? (cost ? fmt(cost) : '—')
           : (l.purchasePrice ? fmt(l.purchasePrice) : '—')}
         figureColor={isPets ? (cost ? '#E24B4A' : 'var(--c-faint)') : (l.purchasePrice ? '#8A9A5B' : 'var(--c-faint)')}
         figureLabel={isPets ? 'cost to date' : l.purchasePrice ? 'bought for' : l.acquisitionType === 'born' ? 'born here' : 'price not set'}
-        actions={[health(l), offFarm(l)]} />
+        actions={[logVisit(l)]} />
     )
   }
 
-  // The count is the flock's whole story; tapping the card opens its log.
-  const poultryCard = l => {
-    const logs   = countLogs.filter(c => c.livestockId === l.id)
-    const isOpen = openCounts === l.id
-    return (
-      <RegisterCard key={l.id} id={`ls-${l.id}`}
-        thumb={thumb(l)}
-        title={l.name || 'Flock'}
-        onEdit={() => onEdit(l)}
-        subline={cap(l.species || 'Poultry')}
-        chips={healthChips(l)}
-        figure={l.currentCount ?? 0}
-        figureColor="#4169E1"
-        figureLabel={<span className="inline-flex items-center gap-0.5">birds {isOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}</span>}
-        onClick={() => setOpenCounts(o => o === l.id ? null : l.id)}
-        actions={[
-          { label: 'Add',    icon: <Plus  size={12} />, onClick: () => onCount(l, 'add') },
-          { label: 'Remove', icon: <Minus size={12} />, tone: 'warn', onClick: () => onCount(l, 'reduce') },
-          health(l),
-          offFarm(l),
-        ]}>
-        {isOpen && (
-          <div className="divide-y divide-[var(--c-border)]">
-            {logs.length === 0 ? (
-              <p className="px-4 py-3 text-[12px]" style={{ color: 'var(--c-faint)' }}>No count changes logged yet</p>
-            ) : logs.slice(0, 10).map(log => (
-              <div key={log.id} className="flex items-center justify-between px-4 py-2">
-                <p className="text-[12px]" style={{ color: 'var(--c-text)' }}>{log.changeType === 'add' ? '+' : '−'}{log.quantity} · {log.reason}</p>
-                <p className="text-[11px]" style={{ color: 'var(--c-faint)' }}>{log.date}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </RegisterCard>
-    )
-  }
+  // The count is the flock's whole story; the detail page holds its log.
+  const poultryCard = l => (
+    <RegisterCard key={l.id} id={`ls-${l.id}`}
+      thumb={thumb(l)}
+      title={l.name || 'Flock'}
+      onEdit={() => onEdit(l)}
+      onClick={() => onOpen(l)}
+      borderColor={borderFor(l)}
+      subline={cap(l.species || 'Poultry')}
+      chips={chips(l)}
+      figure={(l.currentCount ?? 0).toLocaleString('en-IN')}
+      figureColor="#4169E1"
+      figureLabel="birds"
+      actions={[
+        { label: 'Add',    icon: <Plus  size={12} />, onClick: () => onCount(l, 'add') },
+        { label: 'Remove', icon: <Minus size={12} />, tone: 'warn', onClick: () => onCount(l, 'reduce') },
+        logVisit(l),
+      ]} />
+  )
 
-  // A closed account is a record, not a working animal — no actions.
+  // A closed account is a record, not a working animal — no actions; its page
+  // still opens, read-only.
   const closedCard = a => {
     const s = STATUS_STYLE[a.status] || STATUS_STYLE.sold
     return (
       <RegisterCard key={a.id} dimmed
-        thumb={<CardThumb emoji={speciesEmoji(a)} />}
+        thumb={<CardThumb photoUrl={a.photoUrl} emoji={speciesEmoji(a)} alt={a.name} size={48} />}
         title={a.name || a.tagId}
+        onClick={() => onOpen(a)}
         subline={[a.soldDate ? `${s.dateLabel || 'Closed'} ${a.soldDate}` : null,
                   a.purchasePrice ? `bought ${fmt(a.purchasePrice)}` : null].filter(Boolean).join(' · ') || cap(a.species)}
         figure={<Pill status={a.status} />} />

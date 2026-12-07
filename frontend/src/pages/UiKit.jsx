@@ -101,17 +101,29 @@ const ISSUES = [
     plotLabel: 'Plot E1', stage: 'active', purpose: 'Top dressing' },
   { id: 'is2', itemId: 'i4', qty: 30, unitCost: 42, totalCost: 1260, date: d(-6), plotId: 'p2',
     plotLabel: 'Plot F', stage: 'preparation', purpose: 'Sowing' },
+  { id: 'is3', itemId: 'i1', qty: 14, unitCost: 266, totalCost: 3724, date: d(-12), plotId: 'p2',
+    plotLabel: 'Plot F', stage: 'active', purpose: 'Basal dose' },
+  { id: 'is4', itemId: 'i1', qty: 6, unitCost: 266, totalCost: 1596, date: d(-20), plotId: null,
+    plotLabel: 'Farm-wide', stage: 'farm_wide', purpose: '' },
 ]
 
+// A stand-in photo for the register cards and the detail page's hero.
+const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0" stop-color="#5d7a3a"/><stop offset="1" stop-color="#c2492f"/></linearGradient></defs>' +
+  '<rect width="400" height="300" fill="url(#g)"/><circle cx="120" cy="210" r="48" fill="#222"/><circle cx="300" cy="225" r="32" fill="#222"/>' +
+  '<rect x="150" y="120" width="140" height="80" rx="10" fill="#b8352a"/></svg>')
+
 const MACHINERY = [
-  { id: 'm1', name: 'Mahindra 575', type: 'tractor', make: 'Mahindra', model: '575 DI', regNo: 'UP32 AB 1234',
-    quantity: 1, requiresDiesel: true, status: 'in_use', purchaseDate: d(-900), purchasePrice: 780000, usefulLife: 10, isActive: true },
+  { id: 'm1', displayId: 'M-001', name: 'Mahindra 575', type: 'tractor', make: 'Mahindra', model: '575 DI', regNo: 'UP32 AB 1234',
+    quantity: 1, requiresDiesel: true, status: 'in_use', purchaseDate: d(-900), purchasePrice: 780000, usefulLife: 10, isActive: true,
+    photoUrl: PHOTO, notes: 'Serviced at Palia workshop', billFileUrl: PHOTO, billInvoiceNo: '2231', vendorId: 'v1' },
   { id: 'm2', name: 'Rotavator', type: 'implement', make: 'Shaktiman', quantity: 1, requiresDiesel: false,
     status: 'under_repair', purchaseDate: d(-500), purchasePrice: 145000, isActive: true },
 ]
 const ASSETS = [
   { id: 'a1', name: 'Trolly', category: 'equipment', quantity: 2, status: 'in_use', location: 'Main shed',
-    purchaseDate: d(-700), purchasePrice: 92000, isActive: true },
+    purchaseDate: d(-700), purchasePrice: 92000, usefulLife: 8, isActive: true },
   { id: 'a2', name: 'Water pump', category: 'appliance', quantity: 1, status: 'spare', location: 'Store',
     purchasePrice: null, purchaseDate: null, isActive: true },
 ]
@@ -132,7 +144,7 @@ const ACTIVITIES = [
   { id: 'ac3', plotId: 'p3', plotLabel: 'Back field', type: 'weeding', date: d(-1), notes: 'Second weeding',
     regularWorkerIds: ['w2'], outsideLabourCount: 2, workers: 3 },
   { id: 'ac4', plotId: 'p1', plotLabel: 'Plot E1', type: 'ploughing', date: d(-3), notes: '',
-    regularWorkerIds: [], outsideLabourCount: 0, workers: 0 },
+    regularWorkerIds: [], outsideLabourCount: 0, workers: 0, machineryId: 'm1' },
 ]
 
 // 1×1 transparent gif — the grid's <img> needs a src that resolves, not a photo.
@@ -151,15 +163,37 @@ const WORKERS = [
   { id: 'w2', name: 'Ram Bachan',   isActive: true, subType: 'regular', dailyBaseRate: 400, monthlySalary: 11000 },
 ]
 
+// A stand-in photo (a soft field-and-sky gradient) so the livestock cards and
+// detail page show the photo path, not only the emoji placeholder.
+const LIVESTOCK_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">' +
+  '<stop offset="0" stop-color="#9cc3e0"/><stop offset="0.55" stop-color="#cfe0c3"/><stop offset="0.56" stop-color="#7d9b4f"/>' +
+  '<stop offset="1" stop-color="#4f6b2e"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/>' +
+  '<ellipse cx="200" cy="190" rx="90" ry="45" fill="#6b4a32"/><circle cx="290" cy="165" r="28" fill="#6b4a32"/></svg>')
+
 const LIVESTOCK = [
   { id: 'l1', tagId: 'C-01', name: 'Ganga', species: 'cow', trackingMode: 'individual', breed: 'Sahiwal', gender: 'female',
-    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased', purchasePrice: 65000, purchaseDate: d(-400) },
+    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased', purchasePrice: 65000, purchaseDate: d(-400),
+    dob: d(-1200), plotId: 'p1', notes: 'Gives 8–10 L a day', photoUrl: LIVESTOCK_PHOTO },
   { id: 'l2', tagId: 'B-01', name: 'Kaali', species: 'buffalo', trackingMode: 'individual', breed: 'Murrah', gender: 'female',
-    healthStatus: 'sick', isActive: true, status: 'active', acquisitionType: 'born' },
+    healthStatus: 'sick', isActive: true, status: 'active', acquisitionType: 'born', dob: d(-700) },
   { id: 'l3', tagId: '', name: 'Broiler — Batch 1', species: 'poultry', trackingMode: 'count', currentCount: 120,
-    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased' },
+    healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'purchased', purchaseDate: d(-40), purchasePrice: 9000 },
   { id: 'l4', tagId: '', name: 'Sheru', species: 'dog', trackingMode: 'individual', gender: 'male',
     healthStatus: 'healthy', isActive: true, status: 'active', acquisitionType: 'born' },
+  { id: 'l5', tagId: 'B-02', name: 'Moti', species: 'buffalo', trackingMode: 'individual', breed: 'Murrah', gender: 'male',
+    healthStatus: 'healthy', isActive: false, status: 'sold', soldDate: d(-30), acquisitionType: 'purchased', purchasePrice: 40000 },
+]
+const LIVESTOCK_HEALTH = [
+  { id: 'h1', livestockId: 'l1', date: d(-20), healthStatus: 'healthy', symptoms: 'Annual vaccination', treatment: 'FMD + HS', vetName: 'Dr. Ramesh', nextCheckup: d(5), notes: '' },
+  { id: 'h2', livestockId: 'l2', date: d(-2), healthStatus: 'sick', symptoms: 'Fever, off feed', treatment: 'Antibiotic course, 5 days', vetName: 'Dr. Ramesh', nextCheckup: d(3), notes: '' },
+  { id: 'h3', livestockId: 'l3', date: d(-35), healthStatus: 'healthy', symptoms: 'Ranikhet vaccination', treatment: 'Lasota in water', vetName: '', nextCheckup: d(-4), notes: '' },
+  { id: 'h4', livestockId: 'l4', date: d(-90), healthStatus: 'healthy', symptoms: 'Rabies shot', treatment: 'Anti-rabies', vetName: 'Pet clinic', nextCheckup: d(275), notes: '' },
+]
+const LIVESTOCK_COUNTS = [
+  { id: 'c1', livestockId: 'l3', date: d(-40), changeType: 'add', reason: 'purchased', quantity: 130, notes: '' },
+  { id: 'c2', livestockId: 'l3', date: d(-12), changeType: 'reduce', reason: 'dead', quantity: 4, notes: 'heat' },
+  { id: 'c3', livestockId: 'l3', date: d(-3), changeType: 'reduce', reason: 'sold', quantity: 6, notes: '' },
 ]
 
 // Trees live in their own store and load themselves from Supabase on mount —
@@ -214,11 +248,12 @@ const FIXTURE = {
   loadAccountBalances: async () => {},
   vendors: [{ id: 'v1', name: 'Ankur Traders', is_active: true }],
   cropResiduals: [], labourLogs: [], advances: [], salaryPayments: [],
-  livestockMaster: LIVESTOCK, livestockCountLogs: [],
-  livestockHealthLogs: [{ id: 'h1', livestockId: LIVESTOCK[0].id, date: d(-20), healthStatus: 'healthy', symptoms: 'Annual vaccination', treatment: 'FMD + HS', vetName: 'Dr. Ramesh', nextCheckup: d(5), notes: '' }],
+  livestockMaster: LIVESTOCK, livestockCountLogs: LIVESTOCK_COUNTS,
+  livestockHealthLogs: LIVESTOCK_HEALTH,
   livestockRevenue: [{ id: 'lr1', livestockId: LIVESTOCK[0].id, revenueDate: d(-3), revenueType: 'milk', quantity: 40, unit: 'litres', amount: 2400, paymentMode: 'cash' }],
   farmExpenses: [
     { id: 'fe1', expenseDate: d(-4), category: 'feed', amount: 3200, description: 'Cattle feed — 2 bags', attributedTo: 'livestock', livestockId: null },
+    { id: 'fe3', expenseDate: d(-20), category: 'veterinary', amount: 600, description: 'FMD + HS vaccine', attributedTo: 'livestock', livestockId: 'l1' },
     { id: 'fe2', expenseDate: d(-9), category: 'plants', amount: 4500, description: '30 mango saplings', attributedTo: 'general', livestockId: null, paidTo: 'Nursery' },
   ],
 }

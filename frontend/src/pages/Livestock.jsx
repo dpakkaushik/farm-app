@@ -21,20 +21,23 @@ import ImageViewer from '../components/ImageViewer'
 import ImageCropper from '../components/ImageCropper'
 import PageHeader from '../components/PageHeader'
 import { uploadAttachment, deleteAttachment, resolveUrl } from '../lib/attachments'
-import HealthTab, { CheckupBanner, pendingCheckups } from './livestock/health'
+import HealthTab, { CheckupBanner, AddHealthModal } from './livestock/health'
 import AnimalsTab from './livestock/animals'
 import FinanceTab from './livestock/finance'
-import { AddLivestockModal, EditLivestockModal, CountModal, CloseModal } from './livestock/modals'
+import AnimalDetail from './livestock/detail'
+import { AddExpenseModal } from './Expenses'
+import { AddLivestockModal, EditLivestockModal, CountModal, CloseModal, RevenueModal } from './livestock/modals'
 import {
   GROUPS, GROUP_KEYS, groupOf, faceOf, isActive, animalLabel,
 } from './livestock/ui'
 import { groupHeadlines, resolveTab } from '../lib/livestockGroups'
+import { attentionList } from '../lib/livestockHealth'
 
 export default function Livestock() {
   const {
-    livestockMaster, livestockCountLogs, livestockHealthLogs, farmExpenses,
+    livestockMaster, livestockHealthLogs,
     addLivestock, updateLivestock, addLivestockCountLog, addLivestockRevenue,
-    closeLivestock, updateAssetPhoto,
+    addLivestockHealthLog, closeLivestock, updateAssetPhoto,
   } = useAppStore()
 
   const { group: routeGroup } = useParams()
@@ -73,6 +76,13 @@ export default function Livestock() {
   const [pendingPhoto, setPendingPhoto] = useState(null)
   const [cropFile,     setCropFile]     = useState(null)
   const [photoView,    setPhotoView]    = useState(null)
+  // The detail page (an id, so it reads the live record after every edit), and
+  // the forms any surface can start for one animal — one instance each, here.
+  const [detailId,   setDetailId]   = useState(null)
+  const [visit,      setVisit]      = useState(null)   // { preselect, animals }
+  const [expenseFor, setExpenseFor] = useState(null)
+  const [revenueFor, setRevenueFor] = useState(null)
+  const openDetail = l => setDetailId(l.id)
 
   const showToast = (msg, type = 'success') => { setToast({ msg, type }); setTimeout(() => setToast(null), 3000) }
 
@@ -165,11 +175,24 @@ export default function Livestock() {
     setSaving(false)
   }
 
+  const confirmVisit = async (form) => {
+    setSaving(true)
+    try {
+      await addLivestockHealthLog(form)
+      showToast('Visit saved'); setVisit(null)
+    } catch (e) { showToast('Failed: ' + e.message, 'error') }
+    setSaving(false)
+  }
+
   const groupAll    = livestockMaster.filter(l => groupOf(l) === group)
   const groupActive = groupAll.filter(isActive)
   const groupClosed = groupAll.filter(l => !isActive(l))
-  const checkups    = pendingCheckups(groupActive, livestockHealthLogs)
+  const attention   = attentionList(groupActive, livestockHealthLogs)
   const headlines   = groupHeadlines(livestockMaster.filter(isActive), groupOf)
+  const logVisit    = (animalOrId, scope) => setVisit({
+    preselect: typeof animalOrId === 'string' ? animalOrId : animalOrId?.id,
+    animals:   scope || groupActive,
+  })
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--c-bg)' }}>
@@ -235,7 +258,7 @@ export default function Livestock() {
         {/* A checkup that has fallen due interrupts wherever you are; it opens
             the Health tab. */}
         {tab !== 'health' && (
-          <CheckupBanner checkups={checkups}
+          <CheckupBanner attention={attention}
             onOpen={() => setTab('health')} />
         )}
       </PageHeader>
@@ -245,20 +268,48 @@ export default function Livestock() {
           <AnimalsTab key={group}
             animals={groupActive}
             closed={groupClosed}
-            countLogs={livestockCountLogs}
             face={face}
             onEdit={setEditModal}
             onCount={(animal, changeType) => setCountModal({ animal, changeType })}
             onPhoto={handlePhotoClick}
             onAdd={() => setAddModal(true)}
-            onClose={setCloseModal}
-            onHealth={openHealth} />
+            onOpen={openDetail}
+            onLogVisit={a => logVisit(a)} />
         )}
-        {tab === 'health' && <HealthTab key={`${group}-${focusId || 'all'}`} animals={groupActive} allAnimals={livestockMaster} face={face} focusId={focusId} />}
+        {tab === 'health' && (
+          <HealthTab key={`${group}-${focusId || 'all'}`} animals={groupActive} allAnimals={livestockMaster}
+            face={face} focusId={focusId} onLogVisit={logVisit} onOpen={openDetail} />
+        )}
         {(tab === 'revenue' || tab === 'expenses') && (
           <FinanceTab key={`${group}-${tab}`} animals={groupAll} face={face} mode={tab} />
         )}
       </div>
+
+      {detailId && (
+        <AnimalDetail animalId={detailId}
+          onClose={() => setDetailId(null)}
+          onPhoto={a => handlePhotoClick('livestock_master', a)}
+          onEdit={setEditModal}
+          onCount={(animal, changeType) => setCountModal({ animal, changeType })}
+          onOffFarm={setCloseModal}
+          onLogVisit={a => logVisit(a)}
+          onAddExpense={setExpenseFor}
+          onAddRevenue={setRevenueFor}
+          onAllVisits={a => { setDetailId(null); openHealth(a) }} />
+      )}
+
+      {visit && (
+        <AddHealthModal animals={visit.animals} preselect={visit.preselect}
+          onClose={() => setVisit(null)} onConfirm={confirmVisit} saving={saving} />
+      )}
+      {expenseFor && (
+        <AddExpenseModal animals={livestockMaster} presetType="livestock"
+          presetLivestockId={expenseFor.id} onClose={() => setExpenseFor(null)} />
+      )}
+      {revenueFor && (
+        <RevenueModal animals={groupActive} group={group} presetLivestockId={revenueFor.id}
+          onClose={() => setRevenueFor(null)} />
+      )}
 
       {editModal  && <EditLivestockModal item={editModal} onClose={() => setEditModal(null)} onSave={confirmEdit} saving={saving} />}
       {countModal && <CountModal animal={countModal.animal} changeType={countModal.changeType} onClose={() => setCountModal(null)} onConfirm={confirmCount} saving={saving} />}

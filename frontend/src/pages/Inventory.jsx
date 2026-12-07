@@ -11,8 +11,9 @@ import QuickFilters from '../components/QuickFilters'
 import { INVENTORY_QUICK, applyQuick, matchesQuery } from '../lib/quickFilters'
 import {
   inventoryFacts, groupBills, groupByPeriod, logTotals, periodBounds, inBounds,
-  LOG_PERIODS, ISSUE_STAGE_QUICK, PURCHASE_CAT_QUICK, monthLabel, monthOf,
+  LOG_PERIODS, ISSUE_STAGE_QUICK, PURCHASE_CAT_QUICK, monthLabel, monthOf, itemDetail,
 } from '../lib/resourceLogs'
+import { DetailPage, DetailSection, FigureStrip, Meter } from './assets/AssetSheet'
 import { localIsoDate } from '../lib/harvestWindow'
 import AddButton from '../components/AddButton'
 import StatGrid from '../components/StatGrid'
@@ -40,6 +41,8 @@ const BLANK_LINE = { kind: 'stock', itemId: '', name: '', subType: '', qty: '', 
 const CATS      = ['seed', 'fertilizer', 'chemical', 'fuel', 'other']
 const CAT_LABEL = { seed: 'Seeds', fertilizer: 'Fertilizers', chemical: 'Chemicals', fuel: 'Fuel', other: 'Other' }
 const CAT_EMOJI = { seed: '🌾', fertilizer: '🧪', chemical: '🧴', fuel: '⛽', other: '📦' }
+// Each category's own hue — the same one its Purchase History chip wears.
+const CAT_TINT  = Object.fromEntries(PURCHASE_CAT_QUICK.map(d => [d.key, d.color]))
 
 // Current Stock IS this page now. Purchases and Issues are the two histories
 // behind it — reference reading, opened from a tile and closed again, not a tab
@@ -62,7 +65,7 @@ const money = n => fmt(Math.round(Number(n) || 0)) || '₹0'
 export default function Inventory() {
   const {
     inventoryMaster, purchases, issues, plots, cropCycles, cropMaster,
-    machineryMaster, vendors, recordBillPurchase, issueItem, addVendor,
+    machineryMaster, vendors, recordBillPurchase, issueItem, addVendor, updateInventoryItem,
   } = useAppStore()
 
   // ?cat=fuel lands on the diesel shelf directly (Assets → "Issue Diesel").
@@ -77,10 +80,26 @@ export default function Inventory() {
   const [toast,     setToast]     = useState(null)
   const [toastType, setToastType] = useState('success')
   const [saving,    setSaving]    = useState(false)
+  // The item's detail page, by id: it re-reads the live row, so an issue or a
+  // purchase made from it shows the moment it saves.
+  const [detailId,  setDetailId]  = useState(null)
+  const [logQuery,  setLogQuery]  = useState('')     // a history opened from an item starts searched on it
+  const [editItem,  setEditItem]  = useState(null)   // the item edit form
 
   // The history overlay is a drill-down, so the back gesture backs out of it —
   // the page's modals get theirs from the Modal shell below.
   useBackClose(() => setLogView(null), !!logView)
+  const openLog = (key, q = '') => { setLogQuery(q); setLogView(key) }
+
+  const saveItem = async () => {
+    if (!editItem?.name?.trim() || !editItem.unit?.trim()) return showToast('Name and unit are needed', 'warn')
+    setSaving(true)
+    try {
+      await updateInventoryItem(editItem.id, { ...editItem, name: editItem.name.trim(), unit: editItem.unit.trim() })
+      showToast('Item updated'); setEditItem(null)
+    } catch (e) { showToast('Save failed: ' + e.message, 'warn') }
+    setSaving(false)
+  }
 
   // Bill purchase state. `date` is the bill's own date and starts EMPTY on
   // purpose — see lib/billdates.js for the ₹1.12 lakh of July data that a
@@ -113,9 +132,12 @@ export default function Inventory() {
   const billTotal    = billLines.reduce((s, l) => s + lineAmount(l), 0)
   const capitalTotal = billLines.filter(l => l.kind !== 'stock').reduce((s, l) => s + lineAmount(l), 0)
 
-  const openBillModal = () => {
+  // From an item's page the first line arrives already on that item.
+  const openBillModal = (item = null) => {
     setBillMeta({ date: '', vendorId: '', vendor: '', invoiceNo: '', notes: '' })
-    setBillLines([{ ...BLANK_LINE }])
+    setBillLines([item
+      ? { ...BLANK_LINE, itemId: item.id, unitPrice: item.costPerUnit ? String(item.costPerUnit) : '' }
+      : { ...BLANK_LINE }])
     setBillFile(null)
     setModal('bill')
   }
@@ -240,7 +262,7 @@ export default function Inventory() {
           shelves. A fixed block above the list ate half a 360px phone. */}
       <div className="flex-1 overflow-y-auto p-4 space-y-2 pb-4">
         {/* Stock only ever arrives on a bill, so "add" here is a purchase. */}
-        <AddButton onClick={openBillModal}>New Purchase</AddButton>
+        <AddButton onClick={() => openBillModal()}>New Purchase</AddButton>
 
         <StatGrid items={[
           { label: 'On the shelf', value: money(facts.value), color: '#8A9A5B',
@@ -253,7 +275,7 @@ export default function Inventory() {
             month's figure, so the tile answers before it is opened. */}
         <div className="grid grid-cols-2 gap-2" data-resource-logs>
           {Object.entries(LOGS).map(([key, { Icon, label, tone }]) => (
-            <button key={key} onClick={() => setLogView(key)}
+            <button key={key} onClick={() => openLog(key)}
               className="flex items-center gap-2 rounded-xl border p-2.5 text-left min-w-0"
               style={{ background: 'var(--c-nav)', borderColor: 'var(--c-border)' }}>
               <span className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center"
@@ -285,8 +307,10 @@ export default function Inventory() {
             // Same card as Machinery / Farm Assets — see components/RegisterCard.
             return (
               <RegisterCard key={item.id}
-                thumb={<CardThumb emoji={CAT_EMOJI[item.category] || '📦'} />}
+                thumb={<CardThumb emoji={CAT_EMOJI[item.category] || '📦'} tint={CAT_TINT[item.category] || CAT_TINT.other}
+                  size={64} onClick={() => setDetailId(item.id)} />}
                 title={item.name}
+                onClick={() => setDetailId(item.id)}
                 subline={`${CAT_LABEL[item.category]} · WAC ₹${item.costPerUnit}/${item.unit}`}
                 figure={item.currentStock}
                 figureColor={isOut ? '#E24B4A' : isLow ? '#BA7517' : undefined}
@@ -303,6 +327,20 @@ export default function Inventory() {
             <p className="text-center py-12 text-sm" style={{ color: 'var(--c-faint)' }}>Nothing in this category</p>
           )}
       </div>
+
+      {/* ── An item's own page (before the histories, which open over it) ── */}
+      {(() => {
+        const item = detailId && inventoryMaster.find(i => i.id === detailId)
+        return item ? (
+          <ItemPage item={item} purchases={purchases} issues={issues} plots={plots}
+            onClose={() => setDetailId(null)}
+            onIssue={() => openIssue(item)}
+            onBuy={() => openBillModal(item)}
+            onEdit={() => setEditItem({ id: item.id, name: item.name, category: item.category || 'other', unit: item.unit,
+              costPerUnit: item.costPerUnit, minThreshold: item.minThreshold })}
+            onAll={key => openLog(key, item.name)} />
+        ) : null
+      })()}
 
       {/* ── The histories, over the page ── */}
       {logView && (
@@ -328,8 +366,8 @@ export default function Inventory() {
             })()}
           </div>
           {logView === 'purchase'
-            ? <PurchaseLogs purchases={purchases} inventoryMaster={inventoryMaster} />
-            : <IssueLogs issues={issues} inventoryMaster={inventoryMaster} plots={plots} />}
+            ? <PurchaseLogs purchases={purchases} inventoryMaster={inventoryMaster} initialQuery={logQuery} />
+            : <IssueLogs issues={issues} inventoryMaster={inventoryMaster} plots={plots} initialQuery={logQuery} />}
         </div>
       )}
 
@@ -630,11 +668,45 @@ export default function Inventory() {
 
             <button onClick={confirmIssue}
               disabled={saving || qtyOverStock || !issueQty || selected.currentStock === 0}
-              className="w-full py-3 bg-[#8A9A5B] text-[var(--c-text)] text-sm font-bold rounded-xl disabled:opacity-40">
+              className="w-full btn-primary">
               {saving ? 'Saving…' : 'Confirm Issue'}
             </button>
           </div>
         </Modal>
+      )}
+
+      {/* ── EDIT ITEM (from its page) — the same fields as Masters → Inventory ── */}
+      {editItem && (
+        <FormSheet title="Edit item" subtitle={editItem.name} onClose={() => { if (!saving) setEditItem(null) }}>
+          <FRow label="Name">
+            <input className="finput" value={editItem.name || ''} onChange={e => setEditItem(p => ({ ...p, name: e.target.value }))} />
+          </FRow>
+          <div className="grid grid-cols-2 gap-2">
+            <FRow label="Category">
+              <SelectField className="finput" value={editItem.category} onChange={e => setEditItem(p => ({ ...p, category: e.target.value }))}>
+                {CATS.map(c => <option key={c} value={c}>{CAT_EMOJI[c]} {CAT_LABEL[c]}</option>)}
+              </SelectField>
+            </FRow>
+            <FRow label="Unit">
+              <input className="finput" placeholder="kg / litre / bag" value={editItem.unit || ''}
+                onChange={e => setEditItem(p => ({ ...p, unit: e.target.value }))} />
+            </FRow>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <FRow label="₹ per unit">
+              <input type="number" className="finput" value={editItem.costPerUnit ?? ''}
+                onChange={e => setEditItem(p => ({ ...p, costPerUnit: e.target.value }))} />
+            </FRow>
+            <FRow label="Warn below">
+              <input type="number" className="finput" placeholder="0" value={editItem.minThreshold || ''}
+                onChange={e => setEditItem(p => ({ ...p, minThreshold: e.target.value }))} />
+            </FRow>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={saveItem} disabled={saving} className="flex-1 btn-primary">{saving ? 'Saving…' : 'Save'}</button>
+            <button onClick={() => setEditItem(null)} className="btn-secondary">Cancel</button>
+          </div>
+        </FormSheet>
       )}
 
       {toast && (
@@ -645,6 +717,145 @@ export default function Inventory() {
 
       <style>{`.finput{width:100%;background:var(--c-input);border:1px solid var(--c-border-md);border-radius:12px;padding:10px 14px;color:var(--c-text);font-size:14px;outline:none;}.finput:focus{border-color:#8A9A5B;}.no-scrollbar::-webkit-scrollbar{display:none;}.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none;}`}</style>
     </div>
+  )
+}
+
+// ── An item's page ────────────────────────────────────────────────────────────
+// Owner, 7 Dec: "better detail page for the cards". The shelf against its
+// minimum, what it costs, where it went, who sold it — every figure from
+// lib/resourceLogs itemDetail. The shell is the machinery page's.
+const LEVEL_TONE = { out: '#E24B4A', low: '#BA7517', ok: '#8A9A5B' }
+const LEVEL_TEXT = { out: 'Out of stock', low: 'Low', ok: 'In stock' }
+const qtyFmt = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+
+function ItemPage({ item, purchases, issues, plots, onClose, onIssue, onBuy, onEdit, onAll }) {
+  const d    = itemDetail(item, purchases, issues, plots)
+  const lv   = d.level
+  const tone = LEVEL_TONE[lv.state]
+  const unit = item.unit || ''
+  const rate = n => n == null ? '—' : `${fmt(n) || '₹0'}/${unit}`
+  const seeAll = (key, count) => count > d[key === 'purchase' ? 'purchases' : 'issues'].length && (
+    <button onClick={() => onAll(key)} className="text-[12px] font-semibold flex items-center" style={{ color: '#8A9A5B' }}>
+      All {count} <ChevronRight size={13} />
+    </button>
+  )
+
+  return (
+    <DetailPage title={item.name} subtitle={`${CAT_LABEL[item.category] || 'Other'} · per ${unit}`} onClose={onClose} onEdit={onEdit}
+      footer={
+        <div className="flex gap-2">
+          <button onClick={onBuy} className="flex-1 btn-secondary"><ShoppingCart size={15} /> Buy</button>
+          <button onClick={onIssue} disabled={lv.stock <= 0} className="flex-[1.6] btn-primary"><ArrowRightLeft size={15} /> Issue to plot</button>
+        </div>
+      }>
+
+      {/* The shelf, large, against its minimum */}
+      <div className="rounded-2xl border p-4" style={{ background: 'var(--c-nav)', borderColor: lv.state === 'ok' ? 'var(--c-border)' : `${tone}59` }}>
+        <div className="flex items-center gap-4">
+          <CardThumb emoji={CAT_EMOJI[item.category] || '📦'} tint={CAT_TINT[item.category] || CAT_TINT.other} size={84} />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--c-faint)' }}>On the shelf</p>
+            <p className="leading-none mt-1 tabular-nums">
+              <span className="text-[34px] font-bold" style={{ color: lv.state === 'ok' ? 'var(--c-text)' : tone }}>{qtyFmt(lv.stock)}</span>
+              <span className="text-[15px] font-semibold ml-1.5" style={{ color: 'var(--c-muted)' }}>{unit}</span>
+            </p>
+            <span className="inline-block mt-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${tone}1F`, color: tone }}>
+              {LEVEL_TEXT[lv.state]}
+            </span>
+          </div>
+        </div>
+        <div className="mt-4 space-y-1.5" data-stock-meter>
+          <Meter pct={lv.pct} color={tone} tick={lv.minPct} />
+          <div className="flex justify-between text-[12px]" style={{ color: 'var(--c-muted)' }}>
+            <span>{lv.min > 0 ? `Minimum ${qtyFmt(lv.min)} ${unit}` : 'No minimum set'}</span>
+            {lv.min > 0 && lv.stock < lv.min && <span className="font-semibold" style={{ color: tone }}>{qtyFmt(lv.min - Math.max(0, lv.stock))} short</span>}
+          </div>
+        </div>
+      </div>
+
+      <FigureStrip cells={[
+        { label: 'Avg cost', value: rate(d.avgCost) },
+        { label: 'Stock value', value: money(d.value), color: '#8A9A5B' },
+        { label: 'Last paid', value: d.lastPaid === null ? '—' : rate(d.lastPaid) },
+      ]} />
+
+      <DetailSection title="In & out">
+        <FigureStrip cells={[
+          { label: 'Bought', value: `${qtyFmt(d.bought.qty)} ${unit}`, sub: money(d.bought.cost) },
+          { label: 'Used', value: `${qtyFmt(d.used.qty)} ${unit}`, sub: money(d.used.cost), color: '#4169E1' },
+        ]} />
+      </DetailSection>
+
+      {d.byPlot.length > 0 && (
+        <DetailSection title="Used most on" Icon={Sprout}>
+          <div className="space-y-2.5">
+            {d.byPlot.slice(0, 6).map(g => (
+              <div key={g.key} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{g.name}</p>
+                  <p className="text-[12px] tabular-nums shrink-0" style={{ color: 'var(--c-muted)' }}>
+                    {qtyFmt(g.qty)} {unit} · {money(g.cost)}
+                  </p>
+                </div>
+                <Meter pct={g.share} color="#4169E1" />
+              </div>
+            ))}
+          </div>
+        </DetailSection>
+      )}
+
+      <DetailSection title="Recent purchases" Icon={ShoppingCart} pad={false} right={seeAll('purchase', d.bought.count)}>
+        {d.purchases.length === 0
+          ? <p className="px-4 pb-4 text-[13px]" style={{ color: 'var(--c-faint)' }}>Never bought</p>
+          : <div className="divide-y border-t" style={{ borderColor: 'var(--c-border)' }}>
+              {d.purchases.map(p => (
+                <div key={p.id} className="px-4 py-2.5 flex items-center gap-2.5" style={{ borderColor: 'var(--c-border)' }}>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{p.vendor || '—'}</p>
+                    <p className="text-[12px] truncate" style={{ color: 'var(--c-muted)' }}>
+                      {billRef(p.invoiceNo, p.invoiceDate || p.date)} · {qtyFmt(p.qty)} {unit} @ ₹{p.unitPrice}
+                    </p>
+                  </div>
+                  {(p.billFileUrl || p.billImagePath) && (
+                    <Attachment variant="chip" value={p.billFileUrl || p.billImagePath} icon="📎" name="Bill" />
+                  )}
+                  <p className="text-[13px] font-bold tabular-nums shrink-0" style={{ color: 'var(--c-text)' }}>{money(p.totalCost)}</p>
+                </div>
+              ))}
+            </div>}
+      </DetailSection>
+
+      <DetailSection title="Recent issues" Icon={ArrowRightLeft} pad={false} right={seeAll('issue', d.used.count)}>
+        {d.issues.length === 0
+          ? <p className="px-4 pb-4 text-[13px]" style={{ color: 'var(--c-faint)' }}>Never issued</p>
+          : <div className="divide-y border-t" style={{ borderColor: 'var(--c-border)' }}>
+              {d.issues.map(i => (
+                <div key={i.id} className="px-4 py-2.5 flex items-center gap-2.5" style={{ borderColor: 'var(--c-border)' }}>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--c-text)' }}>{i.plotName}</p>
+                    <p className="text-[12px] truncate" style={{ color: 'var(--c-muted)' }}>
+                      {[fmtBillDate(i.date), `${qtyFmt(i.qty)} ${unit}`, i.purpose].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <p className="text-[13px] font-bold tabular-nums shrink-0" style={{ color: 'var(--c-text)' }}>{money(i.totalCost)}</p>
+                </div>
+              ))}
+            </div>}
+      </DetailSection>
+
+      {d.vendors.length > 1 && (
+        <DetailSection title="Bought from">
+          <div className="flex flex-wrap gap-1.5">
+            {d.vendors.map(v => (
+              <span key={v.name} className="text-[12px] font-semibold px-2.5 py-1 rounded-full"
+                style={{ background: 'var(--c-ghost)', color: 'var(--c-sub)' }}>
+                {v.name} · {money(v.cost)}
+              </span>
+            ))}
+          </div>
+        </DetailSection>
+      )}
+    </DetailPage>
   )
 }
 
@@ -696,17 +907,17 @@ function GroupHead({ label, total, tone }) {
 }
 
 // One state hook for both logs' filters.
-function useLogFilters() {
+function useLogFilters(initialQuery = '') {
   const [quick,  setQuick]  = useState('all')
-  const [query,  setQuery]  = useState('')
+  const [query,  setQuery]  = useState(initialQuery)
   const [period, setPeriod] = useState('all')
   const [range,  setRange]  = useState({ from: '', to: '' })
   return { quick, setQuick, query, setQuery, period, setPeriod, range, setRange }
 }
 
 // ── Purchase Logs ─────────────────────────────────────────────────────────────
-function PurchaseLogs({ purchases, inventoryMaster }) {
-  const flt = useLogFilters()
+function PurchaseLogs({ purchases, inventoryMaster, initialQuery }) {
+  const flt = useLogFilters(initialQuery)
   const byId = new Map(inventoryMaster.map(i => [i.id, i]))
   const bounds = periodBounds(flt.period, localIsoDate(), flt.range)
   // Each line carries its item's name and category, so search and the
@@ -799,8 +1010,8 @@ function BillCard({ g }) {
 const STAGE_LABEL = { active: 'Active crop', preparation: 'Preparation', farm_wide: 'Farm-wide' }
 const STAGE_COLOR = { active: '#8A9A5B', preparation: '#BA7517', farm_wide: '#4169E1' }
 
-function IssueLogs({ issues, inventoryMaster, plots }) {
-  const flt = useLogFilters()
+function IssueLogs({ issues, inventoryMaster, plots, initialQuery }) {
+  const flt = useLogFilters(initialQuery)
   const byId = new Map(inventoryMaster.map(i => [i.id, i]))
   const bounds = periodBounds(flt.period, localIsoDate(), flt.range)
   const rows = issues

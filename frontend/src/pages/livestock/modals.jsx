@@ -274,14 +274,14 @@ export function CloseModal({ animal, onClose, onConfirm, saving }) {
 }
 
 // ── Revenue Modal ─────────────────────────────────────────────────────────────
-export function RevenueModal({ animals, group, onClose }) {
+export function RevenueModal({ animals, group, onClose, presetLivestockId }) {
   // Only the types this face can actually produce. A flock has no milk.
   const types = revenueTypesFor(group)
   const unit  = group === 'birds' ? 'flock' : 'animal'
   const addLivestockRevenue = useAppStore(s => s.addLivestockRevenue)
   const [form, setForm] = useState({
     revenueDate: TODAY, revenueType: '', amount: '', quantity: '', unit: '',
-    ratePerUnit: '', livestockId: '', buyerName: '', paymentMode: 'cash', notes: '',
+    ratePerUnit: '', livestockId: presetLivestockId || '', buyerName: '', paymentMode: 'cash', notes: '',
   })
   const [attachPath, setAttachPath] = useState(null)
   const [uploading, setUploading] = useState(false)

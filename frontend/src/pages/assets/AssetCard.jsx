@@ -5,11 +5,14 @@ import { isRetired } from './assetFacts'
 // A machine or a farm asset in the shared register-card shape. The figure is the
 // quantity; the action is Issue Diesel for a machine that burns it, Details for
 // everything else. Tapping the card body opens the detail sheet either way.
-export default function AssetCard({ item, kind, onOpen, onIssueDiesel }) {
+// The photo is large (owner, 7 Dec: "bigger photo for resources cards"): a set
+// photo opens the viewer, an empty tile opens the picker — `onPhoto` decides.
+export default function AssetCard({ item, kind, onOpen, onPhoto, onIssueDiesel }) {
   const emoji   = CAT_EMOJI[kind === 'machinery' ? item.type : item.category] || (kind === 'machinery' ? '🔧' : '📦')
   const retired = isRetired(item)
   const status  = STATUS_STYLE[item.status] || STATUS_STYLE.in_use
-  const thumb   = <CardThumb photoUrl={item.photoUrl} emoji={emoji} />
+  const thumb   = <CardThumb photoUrl={item.photoUrl} emoji={emoji} alt={item.name} size={68}
+    onClick={onPhoto ? () => onPhoto(item) : undefined} />
 
   return (
     <RegisterCard

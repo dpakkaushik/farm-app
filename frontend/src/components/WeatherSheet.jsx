@@ -1,4 +1,6 @@
-import { Droplets, Wind, Sunrise, Sunset, Sun, CloudRain, CloudSun as Thermometer, Gauge, Check, AlertTriangle } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Droplets, Wind, Sunrise, Sunset, Sun, CloudRain, CloudSun as Thermometer, Gauge, Check, AlertTriangle, MapPin } from 'lucide-react'
+import { reversePlace, formatCoords } from '../lib/geocode'
 import BottomSheet from './BottomSheet'
 import {
   weatherEmoji, weatherCondition, windCompass, nextHours, farmCalls, clockOf,
@@ -38,8 +40,20 @@ function Detail({ Icon, label, value, sub }) {
   )
 }
 
-export default function WeatherSheet({ current, daily, hourly, place, onClose }) {
+// Where the forecast is FOR (owner, 7 Dec: "location mentioned properly in
+// detailed weather"): the nearest named place to the point the forecast was
+// fetched at, looked up from that point — the farm's typed location is only the
+// fallback while that loads or if Photon fails — with the coordinates beneath.
+export default function WeatherSheet({ current, daily, hourly, farmName, typedPlace, lat, lon, onClose }) {
+  const [found, setFound] = useState('')
+  useEffect(() => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
+    const ctl = new AbortController()
+    reversePlace(lat, lon, { signal: ctl.signal }).then(setFound).catch(() => {})
+    return () => ctl.abort()
+  }, [lat, lon])
   if (!current) return null
+  const placeName = found || typedPlace || ''
   const hours = nextHours(hourly, nowLocalIso(), 24)
   const calls = farmCalls({ current, hours, daily })
   const hi = daily?.temperature_2m_max?.[0], lo = daily?.temperature_2m_min?.[0]
@@ -48,8 +62,20 @@ export default function WeatherSheet({ current, daily, hourly, place, onClose })
   const span = Math.max(1, maxDay - minDay)
 
   return (
-    <BottomSheet title="Weather" subtitle={place} onClose={onClose} maxHeight="88vh">
+    <BottomSheet title={farmName ? `Weather · ${farmName}` : 'Weather'} onClose={onClose} maxHeight="88vh">
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-6 space-y-4">
+
+        {/* Where */}
+        <div className="flex items-center gap-3 rounded-2xl border px-3 py-2.5"
+          style={{ borderColor: 'var(--c-border)', background: 'var(--c-card)' }}>
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#E24B4A1F', color: '#E24B4A' }}>
+            <MapPin size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[14px] font-semibold leading-snug" style={{ color: 'var(--c-text)' }}>{placeName || 'Your farm'}</p>
+            <p className="text-[12px] tabular-nums" style={{ color: 'var(--c-muted)' }}>{formatCoords(lat, lon)}</p>
+          </div>
+        </div>
 
         {/* Hero */}
         <div className="rounded-2xl p-4 flex items-center gap-4"
